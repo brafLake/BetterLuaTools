@@ -457,6 +457,7 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>local copy</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam was updated and this version is not supported yet, so added games may disappear for now. BetterLuaTools keeps checking and will tell you when it is ready.</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>Support for the new Steam version has arrived. Restart Steam to bring your added games back.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools was updated. Click here to restart Steam and finish. Otherwise it finishes the next time you open Steam.</value></data>
 
   <!-- ── Confirm overlay (overwrite diff) ── -->
   <data name="Confirm_OpenSteamDb" xml:space="preserve"><value>Open on SteamDB</value></data>

@@ -407,6 +407,7 @@ Questo elimina i file .lua da Steam\config\stplug-in.</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>copia locale</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam è stato aggiornato e questa versione non è ancora supportata, quindi i giochi aggiunti potrebbero sparire per ora. BetterLuaTools continua a controllare e ti avviserà quando sarà pronto.</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>È arrivato il supporto per la nuova versione di Steam. Riavvia Steam per riavere i giochi aggiunti.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools è stato aggiornato. Fai clic qui per riavviare Steam e completare. Altrimenti verrà completato alla prossima apertura di Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Il plugin BetterLuaTools per Steam! — Ora usa LuaLoader invece di Merdennium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Stato</value></data>

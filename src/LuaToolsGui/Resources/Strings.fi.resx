@@ -407,6 +407,7 @@ Tämä poistaa .lua-tiedostot kansiosta Steam\config\stplug-in.</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>paikallinen kopio</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam päivittyi, eikä tätä versiota tueta vielä, joten lisätyt pelit voivat kadota toistaiseksi. BetterLuaTools jatkaa tarkistamista ja ilmoittaa, kun tuki on valmis.</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>Uutta Steam-versiota tuetaan nyt. Käynnistä Steam uudelleen, niin lisätyt pelit palaavat.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools päivitettiin. Käynnistä Steam uudelleen ja viimeistele napsauttamalla tätä. Muuten päivitys viimeistellään, kun avaat Steamin seuraavan kerran.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools-laajennus</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools-Steam-laajennus! — Käyttää nyt LuaLoaderia Shitteniumin sijaan</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Tila</value></data>

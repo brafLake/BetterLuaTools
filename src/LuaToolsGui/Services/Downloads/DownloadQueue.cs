@@ -138,6 +138,10 @@ public class DownloadQueue : IHostedService
         });
     }
 
+    /// <summary>True while anything is queued, downloading, waiting for an answer or being installed.
+    /// Dispatcher thread only.</summary>
+    public bool HasWork => _installGate.CurrentCount == 0 || Items.Any(i => i.IsActive);
+
     /// <summary>The in-flight item for a dedupe key, or null.</summary>
     public DownloadItem? FindActive(string dedupeKey) =>
         Dispatcher.Invoke(() => FindActiveCore(dedupeKey));

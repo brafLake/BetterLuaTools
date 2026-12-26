@@ -34,7 +34,8 @@ public static class Program
         // BetterLuaTools payload (only present in the Velopack Setup / Portable builds): deploy the
         // bpm-mod frontends and apply the BetterSteamTools hot-add patch to Steam (UAC once). Runs
         // before the single-instance mutex so this fork can take over from an official LuaTools.
-        Services.BetterLuaToolsBootstrap.RunOnStartup();
+        Services.BetterLuaToolsBootstrap.RunOnStartup(
+            background: args.Contains(Services.AppUpdateWatcher.BackgroundArg, StringComparer.OrdinalIgnoreCase));
 
         // Set the UI culture before any WPF element is created, so x:Static resource lookups (which
         // resolve once at parse time) pick up the right language from the first frame.

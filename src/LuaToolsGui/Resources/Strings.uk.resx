@@ -407,6 +407,7 @@
   <data name="Provider_LocalCache" xml:space="preserve"><value>локальна копія</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam оновився, і ця версія ще не підтримується, тому додані ігри можуть тимчасово зникнути. BetterLuaTools продовжує перевіряти й повідомить, коли все буде готово.</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>Нова версія Steam тепер підтримується. Перезапустіть Steam, щоб повернути додані ігри.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools оновлено. Натисніть тут, щоб перезапустити Steam і завершити. Інакше це відбудеться під час наступного запуску Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Плагін BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Плагін BetterLuaTools для Steam! — Тепер використовує LuaLoader замість Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Статус</value></data>

@@ -58,6 +58,7 @@ public partial class App : Application
                 services.AddSingleton<LuaToolsApiClient>();
                 services.AddSingleton<HubcapService>();
                 services.AddSingleton<UpdateService>();
+                services.AddSingleton<AppUpdateWatcher>();
                 // Central download queue. Singleton + hosted service (same pattern as HttpServerService
                 // below): the hosted lifetime runs the scheduler pump, and view models resolve the same
                 // instance to enqueue and observe.
@@ -231,6 +232,10 @@ public partial class App : Application
                 }
             }
             catch { /* offline / feed error: keep running the current app */ }
+
+            // The DLL of an update that arrived in the background waits for Steam to be opened again.
+            if (BetterLuaToolsBootstrap.SteamPatchPending)
+                await Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: false));
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.
             try
@@ -562,6 +567,24 @@ public partial class App : Application
         // Tell the user when a Steam update is not supported yet, and when it is. See the service.
         var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();
         _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));
+
+        // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
+        // that waits for a click here or for the next time Steam opens.
+        if (BetterLuaToolsBootstrap.SteamPatchPending)
+            window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
+                () => _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
+
+        var queue = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
+        var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();
+        _ = Task.Run(() => watcher.RunAsync(
+            look: () => Dispatcher.Invoke(() => new AppUpdateWatcher.Situation(
+                WindowOpen: window.IsVisible && window.WindowState != WindowState.Minimized,
+                Busy: queue.HasWork || _updateFlowGate.CurrentCount == 0,
+                GameRunning: AppUpdateWatcher.GameRunning())),
+            offer: () => settingsVm.RequestUpdateRestartPrompt?.Invoke(),
+            restart: () => Dispatcher.Invoke(() => Updates.ApplyAndRestart(Program.SessionTrayLock
+                ? ["--minimized", "--tray-locked", AppUpdateWatcher.BackgroundArg]
+                : ["--minimized", AppUpdateWatcher.BackgroundArg]))));
     }
 
     protected override async void OnExit(ExitEventArgs e)

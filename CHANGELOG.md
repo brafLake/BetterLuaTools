@@ -43,7 +43,8 @@ Bug-fix audit of the fork.
 - **Ryuu's fixes in the app's Fixes page**. Ryuu's "Online" fixes appear under the Online Fix filter.
 - The fix picker shows the kind of each fix (Online Fix, Bypass...), one per line, so long names are not cut off.
 - **Steam update watch**: the app says when the installed Steam version is not supported yet, and when a restart will bring the added games back.
-- `scripts/Update-BetterSteamTools.ps1`: maintainer bot that moves our DLL patch to a new BetterSteamTools and opens a pull request.
+- **Updates reach an app that is left open**: it looks for a new version every two hours and restarts by itself when the window is hidden, nothing is downloading and no game is running. If the update brings a new Steam DLL, Steam is not closed: a message offers it, or it is done the next time Steam opens.
+- **Upstream bot** (`.github/workflows/upstream-bot.yml`): when LuaTools or BetterSteamTools release a version, it is merged, tested on a clean Windows with Steam and released here automatically.
 
 ### Changed
 

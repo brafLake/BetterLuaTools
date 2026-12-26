@@ -57,7 +57,7 @@ This produces `build\LuaTools.dll` plus the app host, runtimeconfig and dependen
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 ```
 
-Expected: **378 passing** (includes `BigPictureNavigationTests` added by this fork).
+Expected: **384 passing** (includes `BigPictureNavigationTests` added by this fork).
 
 ---
 
@@ -126,7 +126,7 @@ standalone `install.ps1`/`uninstall.ps1` anymore.
 ## 5. Tests
 
 ```powershell
-# C# unit tests (378 tests)
+# C# unit tests (384 tests)
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 
 # JavaScript syntax
@@ -264,19 +264,36 @@ Steam ships a new client every few days. Three different things can break, and e
 | What changed | Sign | What to do |
 | --- | --- | --- |
 | Only the Steam build | Added games vanish right after a Steam update | Nothing to build. The DLL needs `pattern`/`ipc` files for the new build, which the upstream `steam-monitor` robot publishes, usually within hours. `SteamCompatibilityService` waits for them, stores them and tells the user to restart Steam. |
-| Steam internals | Upstream publishes a new BetterSteamTools | Move our patch to it: `scripts\Update-BetterSteamTools.ps1` (below), test in Steam, release. |
-| Steam's web UI | Our buttons are missing or misplaced | Fix the detection in `frontend/luatools.js` / `luatools-bpm.js`. |
+| Steam internals | Upstream publishes a new BetterSteamTools | The upstream bot (below) moves our patch to it and releases. |
+| Steam's web UI | Our buttons are missing or misplaced | Fix the detection in `frontend/luatools.js` / `luatools-bpm.js` by hand. |
 
 Letting the upstream DLL update itself is not an option: its updater replaces the whole file, and our
 hot-add changes are compiled into it. That is why the updater is built out of our DLL.
 
-`scripts\Update-BetterSteamTools.ps1` compares upstream with the pinned commit. When there is something
-new it merges the patch, has an AI (through the opencode desktop app and its account, `-Model`/`-Reasoning`) resolve conflicts
-and review the result, compiles, and opens a pull request from `bot/bst-<commit>`. The AI can only edit the
-source copy: no commands and no network. It never merges or releases. Requires `gh` (signed in), the opencode app and the C++
-tools from section 1. `-CheckOnly` only reports, `-NoPush` stops before GitHub, `-Install` runs it daily on this PC. It also runs
-on GitHub Actions (opencode from npm, key in `OPENROUTER_API_KEY`), so no PC has to be on.
-The log and the AI's answer are in `%TEMP%\betterluatools-bot`.
+### The upstream bot
+
+`.github/workflows/upstream-bot.yml` looks every three hours for a new release of LuaTools or BetterSteamTools
+and, when there is one, releases our version of it without anyone stepping in:
+
+1. **prepare** (`scripts/Invoke-UpstreamBot.ps1`): merges the LuaTools tag and moves `bst/btl-hotadd.patch` to the
+   BetterSteamTools tag. An AI (opencode + DeepSeek) resolves conflicts and adapts our code, with
+   `doc/ARCHITECTURE.md`, our full diff and the upstream changes as context. Then the DLL build, C# tests, JS syntax
+   and translations must pass; failures go back to the AI, up to four times. A second, read-only AI pass has to
+   approve the result.
+2. **try-it** (`scripts/Test-Release.ps1`): on another clean Windows, installs Steam and our `Setup.exe`, and checks
+   that the app answers, that it put our DLL into Steam and that Steam stays open with it loaded.
+3. **publish**: moves `betterluatools`, uploads the five assets and publishes the release. Installed copies pick it up.
+
+Any failure stops everything before step 3. GitHub sends an e-mail, and the same version is tried again the next day.
+What no step can see: a logged-in Steam account, so adding a game is not tested there.
+
+- Needs the repository secret `KEY` (OpenRouter). Only the AI process gets it; the job that runs third-party code
+  cannot write to the repository. The AI has no shell and no network.
+- Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal.
+- Stop it: Actions > Upstream bot > Disable workflow.
+- GitHub pauses scheduled workflows after 60 days without activity in the repository.
+- Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
+  prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 
 ## 8. What is in each patch
 

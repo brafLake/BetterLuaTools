@@ -407,6 +407,7 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Provider_LocalCache" xml:space="preserve"><value>bản sao cục bộ</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam đã được cập nhật và phiên bản này chưa được hỗ trợ, nên các trò chơi đã thêm có thể tạm thời biến mất. BetterLuaTools vẫn tiếp tục kiểm tra và sẽ báo khi sẵn sàng.</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>Phiên bản Steam mới đã được hỗ trợ. Hãy khởi động lại Steam để các trò chơi đã thêm quay lại.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools đã được cập nhật. Nhấp vào đây để khởi động lại Steam và hoàn tất. Nếu không, việc này sẽ hoàn tất vào lần tới bạn mở Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin BetterLuaTools cho Steam! — Giờ đây dùng LuaLoader thay cho Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Trạng thái</value></data>

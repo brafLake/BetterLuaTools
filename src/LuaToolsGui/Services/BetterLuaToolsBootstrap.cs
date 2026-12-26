@@ -29,6 +29,7 @@ public static class BetterLuaToolsBootstrap
 {
     private const string PayloadFolderName = "btl";
     private static readonly object LogGate = new();
+    private static readonly object PatchGate = new();
     private static readonly string AppDataRoot =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
 
@@ -64,8 +65,31 @@ public static class BetterLuaToolsBootstrap
 
     // ── startup (normal launch, both installed and portable) ─────────────────────────────────────
 
-    /// <summary>Run from Program.Main before the single-instance mutex and before WPF starts.</summary>
-    public static void RunOnStartup()
+    /// <summary>The bundled DLL is newer than the one in Steam, but replacing it was put off.</summary>
+    public static bool SteamPatchPending { get; private set; }
+
+    /// <summary>Finish what a background start put off. Closes and reopens Steam, and asks for permission
+    /// (UAC). The helper refuses while a game is running, and then it stays pending.</summary>
+    public static void ApplyPendingSteamPatch(bool askedByUser)
+    {
+        lock (PatchGate)
+        {
+            if (!SteamPatchPending) return;
+            try
+            {
+                string payload = PayloadDir;
+                string bstSrc = Path.Combine(payload, "bst");
+                EnsureSteamPatch(payload, bstSrc, askedByUser);
+                SteamPatchPending = ResolveSteamDir() is { } dir && !IsSteamPatched(dir, bstSrc);
+            }
+            catch (Exception ex) { Log("pending Steam patch failed: " + ex.Message); }
+        }
+    }
+
+    /// <summary>Run from Program.Main before the single-instance mutex and before WPF starts.
+    /// <paramref name="background"/>: restarted by an update nobody asked for, so Steam must not be closed and
+    /// no permission prompt may appear.</summary>
+    public static void RunOnStartup(bool background = false)
     {
         try
         {
@@ -79,6 +103,12 @@ public static class BetterLuaToolsBootstrap
 
             StopOtherLuaToolsInstances();
             DeployFrontends(payload);
+            if (background && ResolveSteamDir() is { } steamDir && !IsSteamPatched(steamDir, bstSrc))
+            {
+                SteamPatchPending = true;
+                Log("updated in the background; the new Steam DLL waits for a click or for Steam to open");
+                return;
+            }
             EnsureSteamPatch(payload, bstSrc);
         }
         catch (Exception ex)
@@ -175,7 +205,9 @@ public static class BetterLuaToolsBootstrap
             {
                 string? a = Sha256(local);
                 string? b = Sha256(bundled);
-                if (a is not null && b is not null) return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+                if (a is not null && a == b) return true;
+                // Different: Steam may still have the DLL of our previous version. That is ours too, and the
+                // marker below tells it apart from the original.
             }
             byte[] bytes = File.ReadAllBytes(local);
             string text = System.Text.Encoding.ASCII.GetString(bytes);
@@ -186,7 +218,7 @@ public static class BetterLuaToolsBootstrap
 
     // ── Steam BetterSteamTools patch ─────────────────────────────────────────────────────────────
 
-    private static void EnsureSteamPatch(string payload, string bstSrc)
+    private static void EnsureSteamPatch(string payload, string bstSrc, bool askedByUser = false)
     {
         string script = Path.Combine(payload, "patch-steam.ps1");
         if (!File.Exists(script) ||
@@ -209,7 +241,7 @@ public static class BetterLuaToolsBootstrap
         }
 
         BootstrapState state = LoadState();
-        if (state.SteamPatchDeclinedAt is { } declined &&
+        if (!askedByUser && state.SteamPatchDeclinedAt is { } declined &&
             DateTimeOffset.UtcNow - declined < TimeSpan.FromHours(12))
         {
             Log("Steam patch was declined in the last 12h; not prompting again yet");

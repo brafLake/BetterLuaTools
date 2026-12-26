@@ -423,6 +423,7 @@ public static class Strings
     public static string Provider_LocalCache => Get(nameof(Provider_LocalCache));
     public static string SteamCompat_Waiting => Get(nameof(SteamCompat_Waiting));
     public static string SteamCompat_Ready => Get(nameof(SteamCompat_Ready));
+    public static string Update_SteamPending => Get(nameof(Update_SteamPending));
 
     // ── Confirm overlay ──
     public static string Confirm_OpenSteamDb => Get(nameof(Confirm_OpenSteamDb));

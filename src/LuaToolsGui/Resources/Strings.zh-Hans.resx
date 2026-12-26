@@ -427,6 +427,7 @@
   <data name="Provider_LocalCache" xml:space="preserve"><value>本地副本</value></data>
   <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam 已更新，目前尚不支持此版本，已添加的游戏可能会暂时消失。BetterLuaTools 会继续检查，并在可用时通知你。</value></data>
   <data name="SteamCompat_Ready" xml:space="preserve"><value>现已支持新版 Steam。重新启动 Steam 即可恢复已添加的游戏。</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools 已更新。点击此处重启 Steam 以完成更新，否则将在您下次打开 Steam 时完成。</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools 插件</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools 的 Steam 插件！ — 现已改用 LuaLoader 代替 Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>状态</value></data>
