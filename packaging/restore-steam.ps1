@@ -3,8 +3,13 @@
     BetterLuaTools - elevated helper: restores the original Steam files saved by patch-steam.ps1.
     Runs when BetterLuaTools is uninstalled (Velopack uninstall hook) so the Steam folder is left
     as it was:
-      - OpenSteamTool.dll / dwmapi.dll: restored from backup, or removed when the original was absent.
-      - opensteamtool.toml: restored from backup, or removed when BetterLuaTools created it.
+      - OpenSteamTool.dll / dwmapi.dll: restored from backup, or removed when the original was absent. Left
+        alone when somebody already put another build over ours.
+      - xinput1_4.dll of another unlocker: put back.
+      - opensteamtool.toml: only our own change ([update] enabled) is undone; what the person wrote in it
+        since then stays. Removed when BetterLuaTools created it and nobody changed it.
+    The games (config\stplug-in, depotcache) are never touched.
+    With a game open it waits for the game to close, up to -WaitMinutes.
     Stops Steam before restoring and relaunches it afterwards in the same mode (Big Picture vs
     desktop) if it was running. Backup directory is removed on success.
     Exit codes: 0 ok/nothing to do, 3 a game is running, 4 Steam not found, 1 error.
@@ -14,6 +19,9 @@ param(
     [string]$BackupDir = '',
     [string]$LogPath = '',
     [string]$SteamDir = '',
+    # The uninstalled program. If it is there after waiting for a game, it was installed again.
+    [string]$AppExe = '',
+    [int]$WaitMinutes = 240,
     [switch]$Force
 )
 
@@ -97,6 +105,48 @@ function Start-SteamLikeUser([string]$SteamRoot, [bool]$BigPicture) {
     }
 }
 
+function Test-FileText([string]$Path, [string]$Text) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
+}
+
+# Where [update] and its `enabled` line are; -1 when missing.
+function Find-UpdateEnabled([string[]]$Lines) {
+    $found = @{ Header = -1; Enabled = -1; End = $Lines.Count }
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $m = [regex]::Match($Lines[$i], '^\s*\[([^\[\]]+)\]\s*(#.*)?$')
+        if ($m.Success -or $Lines[$i] -match '^\s*\[\[') {
+            if ($found.Header -ge 0) { $found.End = $i; break }
+            if ($m.Success -and $m.Groups[1].Value.Trim() -ieq 'update') { $found.Header = $i }
+        } elseif ($found.Header -ge 0 -and $found.Enabled -lt 0 -and $Lines[$i] -match '^\s*enabled\s*=') { $found.Enabled = $i }
+    }
+    return $found
+}
+
+# The current file with [update] enabled as it was in $Before ('' when there was no file).
+function Undo-UpdateDisabled([string]$Now, [string]$Before) {
+    $newline = if ($Now -match "`r`n") { "`r`n" } else { "`n" }
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @($Now -split "`r?`n")) { $lines.Add([string]$l) }
+    $here = Find-UpdateEnabled $lines.ToArray()
+    if ($here.Enabled -lt 0) { return $Now }
+    $old = @($Before -split "`r?`n")
+    $was = Find-UpdateEnabled $old
+    if ($was.Enabled -ge 0) {
+        $lines[$here.Enabled] = $old[$was.Enabled]
+        return ($lines -join $newline)
+    }
+    $lines.RemoveAt($here.Enabled)
+    if ($was.Header -lt 0) {
+        $rest = @(for ($i = $here.Header + 1; $i -lt $here.End - 1; $i++) { if ($lines[$i].Trim()) { $lines[$i] } })
+        if ($rest.Count -eq 0) {
+            $lines.RemoveAt($here.Header)
+            if ($here.Header -gt 0 -and -not $lines[$here.Header - 1].Trim()) { $lines.RemoveAt($here.Header - 1) }
+        }
+    }
+    return ($lines -join $newline)
+}
+
 try {
     if (-not (Test-Path -LiteralPath $BackupDir -PathType Container)) {
         Write-Log 'nenhum backup do BetterSteamTools encontrado; nada a restaurar na Steam.'
@@ -104,7 +154,7 @@ try {
     }
     $bstNames = @('OpenSteamTool.dll', 'dwmapi.dll')
     $marks = @('opensteamtool.toml', 'opensteamtool.toml.created')
-    foreach ($name in $bstNames) { $marks += $name; $marks += ($name + '.absent') }
+    foreach ($name in ($bstNames + @('xinput1_4.dll'))) { $marks += $name; $marks += ($name + '.absent') }
     $hasState = $false
     foreach ($m in $marks) { if (Test-Path -LiteralPath (Join-Path $BackupDir $m) -PathType Leaf) { $hasState = $true; break } }
     if (-not $hasState) {
@@ -124,6 +174,18 @@ try {
         exit 4
     }
 
+    # Nothing comes back to finish this later, so with a game open wait for it.
+    $limit = (Get-Date).AddMinutes($WaitMinutes)
+    $waited = $false
+    while (-not $Force -and (Get-Date) -lt $limit -and @(Get-Process -Name 'steam' -ErrorAction SilentlyContinue).Count -gt 0 -and (Get-RunningSteamAppId) -ne 0) {
+        if (-not $waited) { Write-Log 'ha um jogo aberto na Steam; esperando ele fechar para restaurar.'; $waited = $true }
+        Start-Sleep -Seconds 15
+    }
+    if ($waited -and $AppExe -and (Test-Path -LiteralPath $AppExe -PathType Leaf)) {
+        Write-Log 'o BetterLuaTools foi instalado de novo; nada a restaurar.'
+        exit 0
+    }
+
     $wasRunning = @(Get-Process -Name 'steam' -ErrorAction SilentlyContinue).Count -gt 0
     $bigPicture = $false
     if ($wasRunning) {
@@ -141,6 +203,11 @@ try {
             Stop-SteamProcesses -SteamRoot $steamRoot
             $stopped = $true
         }
+        $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
+        if ((Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')) {
+            Write-Log 'a Steam ja tem outra versao do BetterSteamTools; os DLLs ficam como estao.'
+            $bstNames = @()
+        }
         foreach ($name in $bstNames) {
             $dst = Join-Path $steamRoot $name
             $bak = Join-Path $BackupDir $name
@@ -153,17 +220,37 @@ try {
                 Write-Log "$name removido (nao existia antes do BetterLuaTools)."
             }
         }
+        $loader = Join-Path $steamRoot 'xinput1_4.dll'
+        $loaderBak = Join-Path $BackupDir 'xinput1_4.dll'
+        if ((Test-Path -LiteralPath $loaderBak -PathType Leaf) -and -not (Test-Path -LiteralPath $loader)) {
+            Copy-Item -LiteralPath $loaderBak -Destination $loader
+            Write-Log 'xinput1_4.dll restaurado.'
+        }
         $tomlDst = Join-Path $steamRoot 'opensteamtool.toml'
         $tomlBak = Join-Path $BackupDir 'opensteamtool.toml'
         $tomlCreated = Join-Path $BackupDir 'opensteamtool.toml.created'
-        if (Test-Path -LiteralPath $tomlCreated -PathType Leaf) {
-            if (Test-Path -LiteralPath $tomlDst -PathType Leaf) { Remove-Item -LiteralPath $tomlDst -Force }
-            Write-Log 'opensteamtool.toml removido (criado pelo BetterLuaTools).'
-        } elseif (Test-Path -LiteralPath $tomlBak -PathType Leaf) {
+        $created = Test-Path -LiteralPath $tomlCreated -PathType Leaf
+        $before = ''
+        if (-not $created -and (Test-Path -LiteralPath $tomlBak -PathType Leaf)) { $before = [IO.File]::ReadAllText($tomlBak) }
+        if (Test-Path -LiteralPath $tomlDst -PathType Leaf) {
+            $now = [IO.File]::ReadAllText($tomlDst)
+            $clean = Undo-UpdateDisabled $now $before
+            $ours = "[stats]`nenable_api = true`n`n[lua]`npaths = [`"config/stplug-in`"]"
+            if ($created -and ($clean -replace "`r", '').Trim() -eq $ours) {
+                Remove-Item -LiteralPath $tomlDst -Force
+                Write-Log 'opensteamtool.toml removido (criado pelo BetterLuaTools).'
+            } elseif ($before -and $clean -eq $before) {
+                Copy-Item -LiteralPath $tomlBak -Destination $tomlDst -Force
+                Write-Log 'opensteamtool.toml original restaurado.'
+            } elseif ($created -or $before) {
+                [IO.File]::WriteAllText($tomlDst, $clean, (New-Object System.Text.UTF8Encoding($false)))
+                Write-Log 'opensteamtool.toml mantido com as mudancas da pessoa; so a nossa foi desfeita.'
+            }
+        } elseif ($before) {
             Copy-Item -LiteralPath $tomlBak -Destination $tomlDst -Force
             Write-Log 'opensteamtool.toml original restaurado.'
         }
-        foreach ($name in ($bstNames + @('opensteamtool.toml'))) {
+        foreach ($name in $bstNames) {
             Get-ChildItem -LiteralPath $steamRoot -Filter ($name + '.old*') -File -Force -ErrorAction SilentlyContinue |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
         }

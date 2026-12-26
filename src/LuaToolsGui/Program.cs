@@ -16,6 +16,8 @@ public static class Program
         // MUST run before any WPF/UI work: handles Velopack install/update hooks,
         // then no-ops on a normal launch. The uninstall fast hook restores the Steam files.
         VelopackApp.Build()
+            // Links are ours from the moment we are installed, also when nobody opened the program yet.
+            .OnAfterInstallFastCallback(_ => Services.ProtocolService.Register())
             .OnBeforeUninstallFastCallback(_ => Services.BetterLuaToolsBootstrap.BeforeUninstall())
             .Run();
         // Velopack hook invocations must exit immediately; Run() normally terminates the process for
@@ -71,7 +73,7 @@ public static class Program
 
         // Only one instance may run: two copies share %AppData%\LuaToolsGui (auth.dat,
         // caches) and would lock each other's files (e.g. a token write failing on login).
-        using var single = new Mutex(initiallyOwned: true, "LuaToolsGui.SingleInstance", out bool isFirst);
+        using var single = TakeSingleInstance(out bool isFirst);
         if (!isFirst)
         {
             // Launched from a link: leave it for the live instance and tell it to look. This has its own
@@ -130,6 +132,18 @@ public static class Program
         OpenLinkSignal.Dispose();
         EnableTrayLockSignal.Dispose();
         RecheckUpdatesSignal.Dispose();
+    }
+
+    /// <summary>The original LuaTools uses the same name. Steam's loader may start it after we stopped the
+    /// ones that were running, so when the name is taken look again before giving way.</summary>
+    private static Mutex TakeSingleInstance(out bool isFirst)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            var single = new Mutex(initiallyOwned: true, "LuaToolsGui.SingleInstance", out isFirst);
+            if (isFirst || attempt == 3 || !Services.BetterLuaToolsBootstrap.StopOtherLuaToolsInstances()) return single;
+            single.Dispose();
+        }
     }
 
     /// <summary>Followed by the id of the process that started this one and is closing.</summary>

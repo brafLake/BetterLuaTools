@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LuaToolsGui.Services;
 
@@ -54,6 +55,9 @@ public class CacheData
     public long SteamlessCheckedAtMs { get; set; }
     public string? SteamAutoCrackVersion { get; set; }
     public long SteamAutoCrackCheckedAtMs { get; set; }
+
+    // The original LuaTools shares this file: what a newer version of it wrote stays when we save.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 /// <summary>
@@ -350,7 +354,8 @@ public class CacheService
             && _cache.SteamlessVersion is null
             && _cache.SteamlessCheckedAtMs == 0
             && _cache.SteamAutoCrackVersion is null
-            && _cache.SteamAutoCrackCheckedAtMs == 0;
+            && _cache.SteamAutoCrackCheckedAtMs == 0
+            && _cache.Extra is not { Count: > 0 };
         if (empty)
         {
             // If it cannot be deleted, write it out empty: what was cleared must not come back next time.

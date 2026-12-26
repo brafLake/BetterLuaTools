@@ -283,6 +283,9 @@ public partial class App : Application
         finally { _updateFlowGate.Release(); }
     }
 
+    /// <summary>Set once startup is far enough to open links. Returns false when none was waiting.</summary>
+    private Func<bool>? OpenPendingLinks;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -293,22 +296,10 @@ public partial class App : Application
         var dnsSettings = _host.Services.GetRequiredService<SettingsService>();
         AppHttp.ModeProvider = () => dnsSettings.DnsMode;
 
-        // Legacy cleanup: older builds staged downloads in ~/Downloads/LuaTools (they now stage in
-        // %TEMP% and self-delete). Remove any leftovers from that user-visible folder, best-effort.
-        // Also sweep the current %TEMP% staging folder: a crash mid-download, or an overwrite confirm
-        // the user never answered, leaves a staged zip nobody will ever delete.
-        _ = System.Threading.Tasks.Task.Run(() =>
-        {
-            try
-            {
-                string legacy = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "LuaTools");
-                if (System.IO.Directory.Exists(legacy)) System.IO.Directory.Delete(legacy, recursive: true);
-            }
-            catch { /* best effort, never block startup on cleanup */ }
-
-            Services.Downloads.HttpFileDownloader.SweepStale();
-        });
+        // Sweep the %TEMP% staging folder: a crash mid-download, or an overwrite confirm the user never
+        // answered, leaves a staged zip nobody will ever delete. The Downloads\LuaTools folder that very old
+        // versions used is left alone: it is the person's folder, and their luas and manifests may be in it.
+        _ = System.Threading.Tasks.Task.Run(Services.Downloads.HttpFileDownloader.SweepStale);
 
         await _host.StartAsync();
 
@@ -348,7 +339,15 @@ public partial class App : Application
         if (Program.ShowWindowSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.ShowWindowSignal,
-                (_, _) => Dispatcher.Invoke(window.RestoreFromTray),
+                (_, _) =>
+                {
+                    ProtocolService.Register();
+                    // The original LuaTools, started for a link, asks for the window this way.
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (OpenPendingLinks is not { } open || !open()) window.RestoreFromTray();
+                    });
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
 
 
@@ -357,7 +356,11 @@ public partial class App : Application
         if (Program.EnableTrayLockSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.EnableTrayLockSignal,
-                (_, _) => Program.SessionTrayLock = true,
+                (_, _) =>
+                {
+                    Program.SessionTrayLock = true;
+                    ProtocolService.Register(); // it may have been the original that Steam started
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
 
         // A --tray-locked relaunch (the loader on Steam-open) signals this → re-run the update flow so an
@@ -581,15 +584,20 @@ public partial class App : Application
         if (Program.OpenLinkSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.OpenLinkSignal,
-                (_, _) => Dispatcher.Invoke(() =>
-                {
-                    var pending = ProtocolService.TakePending();
-                    // A silent install stays headless: don't surface the window for it.
-                    if (pending.Any(l => !ProtocolService.Parse(l).Silent))
-                        window.RestoreFromTray();
-                    OpenLinks(pending);
-                }),
+                (_, _) => Dispatcher.Invoke(() => OpenPending()),
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
+        OpenPendingLinks = OpenPending;
+
+        // False when no link was waiting.
+        bool OpenPending()
+        {
+            var pending = ProtocolService.TakePending();
+            // A silent install stays headless: don't surface the window for it.
+            if (pending.Any(l => !ProtocolService.Parse(l).Silent))
+                window.RestoreFromTray();
+            OpenLinks(pending);
+            return pending.Count > 0;
+        }
 
         void OpenLinks(IEnumerable<string> urls)
         {

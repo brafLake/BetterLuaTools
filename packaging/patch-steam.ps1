@@ -9,6 +9,9 @@
       %APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original (persistent across app updates;
       used by restore-steam.ps1 on uninstall).
     - If a file did not exist in Steam, records an .absent marker so uninstall removes our copy.
+    - Moves the xinput1_4.dll of another unlocker (SteamTools) to the same backup: two of them in one
+      Steam do not work. The one that comes with BetterSteamTools starts our DLL and stays.
+    - Never touches config\stplug-in, depotcache or the [lua] paths of an existing opensteamtool.toml.
     - Preserves the Steam launch mode (Big Picture vs desktop) when relaunching after the patch.
     Exit codes: 0 ok/already patched, 3 a game is running, 4 Steam not found, 1 other error.
 #>
@@ -197,6 +200,11 @@ function Test-BstUpdateDisabled([string]$TomlPath) {
     return $false
 }
 
+function Test-FileText([string]$Path, [string]$Text) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
+}
+
 try {
     $payload = $PayloadDir.TrimEnd('\')
     $bstNames = @('OpenSteamTool.dll', 'dwmapi.dll')
@@ -264,6 +272,9 @@ try {
         }
     }
     if (-not (Test-BstUpdateDisabled $tomlDst)) { $needWork = $true }
+    $otherLoader = Join-Path $steamRoot 'xinput1_4.dll'
+    $hasOther = (Test-Path -LiteralPath $otherLoader -PathType Leaf) -and -not (Test-FileText $otherLoader 'OpenSteamTool')
+    if ($hasOther) { $needWork = $true }
 
     if (-not $needWork) {
         Write-Log 'BetterSteamTools ja esta atualizado na Steam; nada a fazer.'
@@ -272,6 +283,23 @@ try {
 
     New-Item -ItemType Directory -Force -Path $bstBackupDir | Out-Null
     [IO.File]::WriteAllText($originFile, $steamRoot)
+
+    # The original LuaTools may have put a newer official build in since the backup: that one is what an
+    # uninstall has to bring back.
+    $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
+    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')
+    if ($official) {
+        foreach ($name in $bstNames) {
+            $dst = Join-Path $steamRoot $name
+            $bak = Join-Path $bstBackupDir $name
+            if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or -not (Test-Path -LiteralPath $bak -PathType Leaf)) { continue }
+            $bakHash = (Get-FileHash -LiteralPath $bak -Algorithm SHA256).Hash
+            if ($bakHash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash) { continue }
+            Move-Item -LiteralPath $bak -Destination (Join-Path $bstBackupDir ($name + '.preinstall-' + $bakHash)) -Force
+            Copy-Item -LiteralPath $dst -Destination $bak -Force
+            Write-Log "backup de $name atualizado para a versao oficial mais nova"
+        }
+    }
 
     # Back up originals (or record that the file was absent) BEFORE touching Steam.
     foreach ($name in $bstNames) {
@@ -332,11 +360,17 @@ try {
         foreach ($name in $bstNames) {
             Copy-Item -LiteralPath (Join-Path $payload $name) -Destination (Join-Path $steamRoot $name) -Force
         }
+        if ($hasOther) {
+            $aside = Join-Path $bstBackupDir 'xinput1_4.dll'
+            if (Test-Path -LiteralPath $aside -PathType Leaf) { Remove-Item -LiteralPath $otherLoader -Force }
+            else { Move-Item -LiteralPath $otherLoader -Destination $aside }
+            Write-Log 'xinput1_4.dll de outro desbloqueador (SteamTools) guardado no backup'
+        }
         $createdNow = Set-BstUpdateDisabled -TomlPath $tomlDst
         if ($createdNow) {
             [IO.File]::WriteAllText($tomlCreatedMarker, "created by BetterLuaTools`r`n")
         }
-        foreach ($name in ($bstNames + @('opensteamtool.toml'))) {
+        foreach ($name in $bstNames) {
             Get-ChildItem -LiteralPath $steamRoot -Filter ($name + '.old*') -File -Force -ErrorAction SilentlyContinue |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
         }

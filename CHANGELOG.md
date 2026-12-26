@@ -6,6 +6,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 Bug-fix audit of the fork.
 
+### Coming from the original LuaTools
+
+Installing over it keeps everything: games, disabled games, manifests, pinned versions, applied fixes, settings and your own lua folders. The original stays installed and untouched.
+
+- **BetterLuaTools is now the one that opens with Steam.** Steam's loader only knew the original, so with both installed the original opened, and with only ours nothing did. If both start, ours takes over.
+- **`luatools://` links stay with BetterLuaTools.** The original took them back every time Steam opened. A link it receives by mistake is passed on.
+- **Your files in `Downloads\LuaTools` are no longer deleted** at every start. Very old versions kept downloads there.
+- **Coming from SteamTools**, its loader is moved to the backup. It used to stay in Steam next to ours.
+- **Your own lua folders in `opensteamtool.toml` are safe in more cases**: a comma or a `]` in a comment could break the file, and then Steam ignored those folders.
+- **Uninstalling goes back to the original**: links return to it, a newer official Steam DLL is the one restored, changes you made to `opensteamtool.toml` stay, and with a game open it waits instead of giving up.
+
 ### Fixed
 
 - **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.

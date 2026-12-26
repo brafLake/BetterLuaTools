@@ -55,6 +55,7 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
      - if Steam is running: closes it, copies the patched DLLs and edits `opensteamtool.toml`, then
        relaunches Steam in the **same mode** it was running (Big Picture stays Big Picture, desktop
        stays desktop);
+     - if another unlocker's `xinput1_4.dll` is there (SteamTools), moves it to the backup;
      - if a game is running, the patch is deferred to the next launch;
      - if the UAC prompt is declined, the app still starts (without hot-add) and retries after 12 h.
    - All bootstrapping messages go to `%APPDATA%\LuaToolsGui\betterluatools.log` and the script's
@@ -74,9 +75,17 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
 | `<Steam>` | `OpenSteamTool.dll`, `dwmapi.dll`, `opensteamtool.toml` (patched) |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\BetterLuaTools` | Apps & Features entry |
 
-The official LuaTools installation (`%LOCALAPPDATA%\LuaTools`) is not modified by this setup; the
-two apps share `%APPDATA%\LuaToolsGui`, so only one of them can be running at a time (BetterLuaTools
-stops the other on launch).
+### If you already have the original LuaTools
+
+Install on top; there is nothing to move. Both programs share `%APPDATA%\LuaToolsGui` and the games in
+`<Steam>\config\stplug-in` and `<Steam>\depotcache`, and no install, update or uninstall step deletes or
+rewrites them. In an existing `opensteamtool.toml` only `[update] enabled` changes and `config/stplug-in`
+is added to `[lua] paths`; your own folders and comments stay.
+
+The original (`%LOCALAPPDATA%\LuaTools`) stays installed and is not modified. Only one of the two can run
+at a time, and BetterLuaTools is the default from then on: it opens with Steam, takes the `luatools://`
+links and closes the original if both start. The original opens only if you start it yourself while
+BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to it.
 
 ---
 
@@ -112,15 +121,16 @@ stops the other on launch).
    - copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and launches it
      **elevated** (UAC) detached, because Velopack removes `%LOCALAPPDATA%\BetterLuaTools` right
      after the hook returns. The helper:
-     - closes Steam if it is running (deferred if a game is running - the backup stays and the log
-       says so);
-     - restores the original `OpenSteamTool.dll`, `dwmapi.dll` and `opensteamtool.toml` from backup,
-       or removes files that did not exist before BetterLuaTools (markers `.absent` /
-       `opensteamtool.toml.created`);
+     - closes Steam if it is running. With a game open it waits for the game to close, up to 4 hours;
+     - restores the original `OpenSteamTool.dll` and `dwmapi.dll` from backup, or removes them if they
+       did not exist before BetterLuaTools. If an official build was put over ours, it stays;
+     - undoes our change in `opensteamtool.toml` and keeps yours (the file goes if we created it and
+       nothing else is in it);
      - relaunches Steam in the same mode if it was running, and removes the backup folder.
 3. Velopack then removes the shortcuts, the Apps & Features entry and `%LOCALAPPDATA%\BetterLuaTools`.
-   Settings, luavault and fixcache in `%APPDATA%\LuaToolsGui` are intentionally kept.
-4. If the uninstall UAC prompt was declined (or a game was running), the Steam files stay patched.
+   Settings, luavault and fixcache in `%APPDATA%\LuaToolsGui` are intentionally kept, and so are the games.
+   `luatools://` links go back to the original LuaTools if it is installed.
+4. If the uninstall UAC prompt was declined, the Steam files stay patched.
    Run the helper manually as administrator later:
    ```powershell
    powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\BetterLuaTools-uninstall\restore-steam.ps1" -BackupDir "$env:APPDATA\LuaToolsGui\betterluatools-backup\steam-bst-original"

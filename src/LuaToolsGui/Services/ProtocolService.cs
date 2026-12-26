@@ -18,6 +18,16 @@ public static class ProtocolService
 
     private static long _sequence;
 
+    /// <summary>Where the original LuaTools leaves a link when it is started for one and finds us running.</summary>
+    private static readonly string OriginalPendingFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "protocol_url.tmp");
+
+    /// <summary>The original LuaTools, which most people already have installed.</summary>
+    private static readonly string OriginalExe = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LuaTools", "current", "LuaTools.exe");
+
+    /// <summary>Called again while running: the original LuaTools takes the links back every time it is
+    /// started, even when it finds us open and leaves at once.</summary>
     public static void Register()
     {
         try
@@ -27,20 +37,23 @@ public static class ProtocolService
             using (var existing = Registry.CurrentUser.OpenSubKey(CommandKey))
                 current = existing?.GetValue("") as string;
             if (!ShouldRegister(exePath, current, IsPortableCopy(exePath), File.Exists)) return;
-
-            using var key = Registry.CurrentUser.CreateSubKey(CommandKey);
-            key.SetValue("", CommandFor(exePath));
-
-            using var protoKey = Registry.CurrentUser.CreateSubKey(
-                $@"Software\Classes\{ProtocolName}");
-            protoKey.SetValue("", "URL:LuaTools Protocol");
-            protoKey.SetValue("URL Protocol", "");
+            if (current != CommandFor(exePath)) SetHandler(exePath);
         }
         catch { }
     }
 
-    /// <summary>On uninstall: links must not keep pointing at a program that is gone. Leaves the handler
-    /// alone when another copy owns it.</summary>
+    private static void SetHandler(string exePath)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(CommandKey);
+        key.SetValue("", CommandFor(exePath));
+
+        using var protoKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{ProtocolName}");
+        protoKey.SetValue("", "URL:LuaTools Protocol");
+        protoKey.SetValue("URL Protocol", "");
+    }
+
+    /// <summary>On uninstall: links must not keep pointing at a program that is gone, so they go back to the
+    /// original LuaTools when it is installed. Leaves the handler alone when another copy owns it.</summary>
     public static void Unregister()
     {
         try
@@ -48,7 +61,9 @@ public static class ProtocolService
             string? current;
             using (var existing = Registry.CurrentUser.OpenSubKey(CommandKey))
                 current = existing?.GetValue("") as string;
-            if (SamePath(ExeOf(current), Environment.ProcessPath))
+            if (!SamePath(ExeOf(current), Environment.ProcessPath)) return;
+            if (File.Exists(OriginalExe)) SetHandler(OriginalExe);
+            else
                 Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{ProtocolName}", throwOnMissingSubKey: false);
         }
         catch { }
@@ -128,7 +143,21 @@ public static class ProtocolService
     public static void WritePending(string url) => WritePending(url, PendingDir, DateTime.UtcNow);
 
     /// <summary>Links left by other instances, oldest first. Each one is handed out once.</summary>
-    public static IReadOnlyList<string> TakePending() => TakePending(PendingDir, DateTime.UtcNow);
+    public static IReadOnlyList<string> TakePending() =>
+        [.. TakePending(PendingDir, DateTime.UtcNow), .. TakeFromOriginal(OriginalPendingFile, DateTime.UtcNow)];
+
+    internal static IReadOnlyList<string> TakeFromOriginal(string file, DateTime utcNow)
+    {
+        try
+        {
+            if (!File.Exists(file)) return [];
+            bool stale = utcNow - File.GetLastWriteTimeUtc(file) > PendingLifetime;
+            string url = File.ReadAllText(file).Trim();
+            File.Delete(file);
+            return stale || url.Length == 0 ? [] : [url];
+        }
+        catch { return []; }
+    }
 
     internal static void WritePending(string url, string dir, DateTime utcNow)
     {

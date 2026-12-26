@@ -75,12 +75,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     ///
     /// Safe to call repeatedly — the underlying edit is targeted, comment-preserving and append-only, and
     /// no-ops when the path is already present. Skipped for <c>Custom</c>, whose unlocker we know nothing
-    /// about, and when no mode is selected.
+    /// about, and when no mode is selected — unless the DLL in Steam is ours: then somebody who came from a
+    /// retired mode keeps their library without having to choose anything first.
     /// </remarks>
     public void EnsureLuaPathRegistered()
     {
-        if (SelectedMode is not UnlockerMode.Bst) return;
         if (steam.EffectivePath is not { } root) return;
+        if (SelectedMode is not UnlockerMode.Bst && !BetterLuaToolsBootstrap.IsPatchedBstInstalled(root)) return;
         try { EnsureOpenSteamToolLuaPath(root); } catch { /* config tweak is best-effort */ }
     }
 
@@ -292,82 +293,92 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
     /// <summary>
     /// Ensure &lt;Steam&gt;/opensteamtool.toml's [lua] paths array contains "config/stplug-in" so our luas
-    /// are loaded. Creates the file/section/array if missing; appends without removing existing paths.
-    /// Targeted text edit (preserves comments and other sections). Commented-out lines are ignored.
+    /// are loaded. Creates the file/section/array if missing; everything the person wrote stays.
     /// </summary>
     private static void EnsureOpenSteamToolLuaPath(string steamRoot)
     {
         string tomlPath = Path.Combine(steamRoot, "opensteamtool.toml");
+        string text = File.Exists(tomlPath) ? File.ReadAllText(tomlPath) : "";
+        if (WithLuaPath(text) is { } changed) AtomicFile.WriteAllText(tomlPath, changed);
+    }
 
-        // No file → create a minimal one.
-        if (!File.Exists(tomlPath))
+    /// <summary>The file with our folder in [lua] paths, or null when there is nothing to do. Also null when
+    /// the array cannot be followed: one bad character makes the DLL ignore the whole file, the person's own
+    /// folders included, while config/stplug-in is loaded by the DLL in any case.</summary>
+    internal static string? WithLuaPath(string text)
+    {
+        string nl = text.Contains("\r\n") || text.Length == 0 && Environment.NewLine == "\r\n" ? "\r\n" : "\n";
+        string entry = $"\"{OstLuaPath}\"";
+        var lines = text.Split('\n').ToList(); // a \r stays at the end of its line
+
+        // lua = { paths = [...] } or lua.paths = [...]: a [lua] section on top of that is an error.
+        if (lines.TakeWhile(l => !IsActiveAnyTableHeader(l)).Any(l => Regex.IsMatch(l, @"^\s*lua\s*[.=]"))) return null;
+
+        int header = lines.FindIndex(l => IsActiveTableHeader(l, "lua"));
+        if (header < 0)
         {
-            File.WriteAllText(tomlPath, $"[lua]\npaths = [\"{OstLuaPath}\"]\n");
-            return;
+            string gap = text.Length == 0 ? "" : text.EndsWith('\n') ? nl : nl + nl;
+            return $"{text}{gap}[lua]{nl}paths = [{entry}]{nl}";
         }
 
-        var lines = File.ReadAllLines(tomlPath).ToList();
-
-        // Find the active (uncommented) [lua] section header and the bounds of that section.
-        int luaHeader = lines.FindIndex(l => IsActiveTableHeader(l, "lua"));
-        if (luaHeader < 0)
+        int end = lines.FindIndex(header + 1, IsActiveAnyTableHeader);
+        if (end < 0) end = lines.Count;
+        int key = lines.FindIndex(header + 1, end - header - 1, l => Regex.IsMatch(l, @"^\s*paths\s*="));
+        if (key < 0)
         {
-            // No active [lua] section → append one.
-            if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add("");
-            lines.Add("[lua]");
-            lines.Add($"paths = [\"{OstLuaPath}\"]");
-            File.WriteAllLines(tomlPath, lines);
-            return;
+            if (header == lines.Count - 1) lines[header] += nl == "\r\n" ? "\r" : ""; // the header ended the file
+            lines.Insert(header + 1, $"paths = [{entry}]" + (nl == "\r\n" ? "\r" : ""));
+            return string.Join("\n", lines);
         }
 
-        // Section runs until the next active table header (or EOF).
-        int sectionEnd = lines.FindIndex(luaHeader + 1, IsActiveAnyTableHeader);
-        if (sectionEnd < 0) sectionEnd = lines.Count;
+        int start = lines.Take(key).Sum(l => l.Length + 1);
+        return WithArrayEntry(text, text.IndexOf('=', start) + 1, OstLuaPath);
+    }
 
-        // Look for an active `paths` key within the section. The array may span multiple lines.
-        int pathsStart = -1;
-        for (int i = luaHeader + 1; i < sectionEnd; i++)
+    /// <summary>Add a string to the array that starts at <paramref name="at"/>. Null when it is there
+    /// already or this is not an array of strings that is closed.</summary>
+    private static string? WithArrayEntry(string text, int at, string value)
+    {
+        static string Normal(string path) => path.Replace('\\', '/').Replace("//", "/").Trim().Trim('/');
+
+        bool open = false, comma = false;
+        int last = -1; // right after the last entry
+        for (int i = at; i < text.Length; i++)
         {
-            string t = lines[i].TrimStart();
-            if (t.StartsWith('#')) continue;                       // commented → ignore
-            if (Regex.IsMatch(t, @"^paths\s*=")) { pathsStart = i; break; }
+            char c = text[i];
+            if (char.IsWhiteSpace(c)) continue;
+            if (!open)
+            {
+                if (c != '[') return null;
+                open = true;
+                last = i + 1;
+                comma = true; // nothing before the first entry
+            }
+            else if (c == '#')
+            {
+                i = text.IndexOf('\n', i);
+                if (i < 0) return null;
+            }
+            else if (c == ',') comma = true;
+            else if (c == ']')
+            {
+                bool first = text[last - 1] == '[';
+                return text.Insert(last, first ? $"\"{value}\"" : $", \"{value}\"");
+            }
+            else if (c is '"' or '\'')
+            {
+                int close = i + 1;
+                while (close < text.Length && text[close] != c && text[close] != '\n')
+                    close += c == '"' && text[close] == '\\' ? 2 : 1;
+                if (close >= text.Length || text[close] != c || !comma) return null;
+                if (Normal(text[(i + 1)..close]).Equals(value, StringComparison.OrdinalIgnoreCase)) return null;
+                i = close;
+                last = close + 1;
+                comma = false;
+            }
+            else return null;
         }
-
-        if (pathsStart < 0)
-        {
-            // [lua] exists but no active paths key → insert one right under the header.
-            lines.Insert(luaHeader + 1, $"paths = [\"{OstLuaPath}\"]");
-            File.WriteAllLines(tomlPath, lines);
-            return;
-        }
-
-        // Find where the array closes (']'), scanning from pathsStart (handles multi-line arrays).
-        int pathsEnd = pathsStart;
-        while (pathsEnd < sectionEnd && !lines[pathsEnd].Contains(']')) pathsEnd++;
-        if (pathsEnd >= sectionEnd) pathsEnd = sectionEnd - 1; // malformed/unclosed. Best effort
-
-        string block = string.Join("\n", lines.GetRange(pathsStart, pathsEnd - pathsStart + 1));
-
-        // Already present (compare the path token, slashes normalized)? Nothing to do.
-        if (Regex.IsMatch(block, @"[""']\s*" + Regex.Escape(OstLuaPath).Replace("/", @"[/\\]+") + @"\s*[""']",
-                RegexOptions.IgnoreCase))
-            return;
-
-        // Insert our entry just before the closing ']' on the line that has it.
-        int closeLine = pathsEnd;
-        string line = lines[closeLine];
-        int bracket = line.LastIndexOf(']');
-
-        // Insert our entry just before the ']'. Add a comma after existing content unless the array
-        // is empty (text before ']' ends right after the opening '[').
-        string before = line[..bracket].TrimEnd();
-        bool arrayEmpty = Regex.IsMatch(before, @"\[\s*$");
-        string newBefore = arrayEmpty
-            ? before + $" \"{OstLuaPath}\""
-            : before + $", \"{OstLuaPath}\"";
-        lines[closeLine] = newBefore + line[bracket..];
-
-        File.WriteAllLines(tomlPath, lines);
+        return null;
     }
 
     /// <summary>True if the line is an active (uncommented) [name] table header.</summary>
