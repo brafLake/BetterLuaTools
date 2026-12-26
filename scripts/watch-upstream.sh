@@ -35,6 +35,15 @@ release() {
   [[ $sha =~ ^[0-9a-f]{40}$ ]] || { say "unexpected commit in $1"; exit 1; }
 }
 
+# GitHub drops a login nobody uses for a year, and a new version may take months: use it at every look, which also
+# tells in the log when it stopped working instead of only on the day it is needed.
+keep_login() {
+  local token status
+  token=$("$gh" auth token 2>/dev/null) || { say "not signed in: run '$0 install'"; return; }
+  status=$(printf 'Authorization: Bearer %s' "$token" | curl -sS -m 30 -o /dev/null -w '%{http_code}' -H @- "$api/user") || return
+  [ "$status" != 401 ] || say "the GitHub login is no longer valid: run '$0 install'"
+}
+
 start_bot() {
   local token status
   token=$("$gh" auth token 2>/dev/null) || { say "not signed in: run '$0 install'"; exit 1; }
@@ -50,6 +59,7 @@ start_bot() {
 
 check() {
   local new= app
+  keep_login
   release madoiscool/LuaTools; app="LuaTools $tag"
   # Ours has it when that commit is part of our branch. GitHub answers 404 for a commit we never had.
   get "$repo/compare/$sha...$branch"
@@ -91,7 +101,7 @@ install() {
   umask 077
   command -v crontab >/dev/null || { echo 'O cron nao esta instalado neste servidor.'; exit 1; }
   [ -x "$gh" ] || get_gh
-  if ! "$gh" auth token >/dev/null 2>&1; then
+  if ! "$gh" auth status --hostname github.com >/dev/null 2>&1; then
     echo 'Abra o endereco abaixo em qualquer navegador, digite o codigo e autorize:'
     # Kept in a file only this user can read: cron cannot open a desktop keyring.
     "$gh" auth login --hostname github.com --git-protocol https --web --insecure-storage </dev/null || { echo 'O login nao terminou. Rode de novo.'; exit 1; }
