@@ -405,6 +405,8 @@ Detta raderar .lua-filerna från Steam\config\stplug-in.</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Inga tillgängliga källor hittades för detta spel</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· via {0}</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>lokal kopia</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam har uppdaterats och den här versionen stöds inte ännu, så tillagda spel kan försvinna tills vidare. BetterLuaTools fortsätter att kontrollera och säger till när det är klart.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Den nya Steam-versionen stöds nu. Starta om Steam för att få tillbaka dina tillagda spel.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools-tillägg</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam-tillägget! — Använder nu LuaLoader istället för Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Status</value></data>

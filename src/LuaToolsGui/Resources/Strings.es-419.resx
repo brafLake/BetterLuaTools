@@ -405,6 +405,8 @@ Esto elimina los archivos .lua de Steam\config\stplug-in.</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>No se encontraron fuentes disponibles para este juego</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· a través de {0}</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>copia local</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam se actualizó y esta versión todavía no es compatible, así que los juegos agregados pueden desaparecer por ahora. BetterLuaTools sigue verificando y te avisará cuando esté listo.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Ya hay compatibilidad con la nueva versión de Steam. Reinicia Steam para recuperar tus juegos agregados.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Complemento BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>¡El plugin de BetterLuaTools para Steam! — Ahora usa LuaLoader en vez de Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Estado</value></data>

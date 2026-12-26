@@ -891,9 +891,7 @@ public class HttpServerService : IHostedService
     private async Task<List<DenuvoFix>> GetRyuuFixesForAppAsync(LuaToolsApiClient api, long appId)
     {
         var settings = _services.GetRequiredService<SettingsService>();
-        if (string.IsNullOrWhiteSpace(settings.RyuuAuthKey) ||
-            string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
-            return new List<DenuvoFix>();
+        if (!RyuuFixes.Enabled(settings)) return new List<DenuvoFix>();
         List<RyuuFixEntry> entries;
         try
         {
@@ -901,24 +899,7 @@ public class HttpServerService : IHostedService
             entries = await api.GetRyuuFixesAsync(appId, cts.Token);
         }
         catch { return new List<DenuvoFix>(); }
-        var list = new List<DenuvoFix>();
-        foreach (var e in entries)
-        {
-            string title = Path.GetFileNameWithoutExtension(e.Filename);
-            list.Add(new DenuvoFix
-            {
-                Id = "ryuu:" + e.Filename,
-                Title = title,
-                // Data only (the badges travel as tags). The Big Picture script adds the explanation in
-                // Steam's language.
-                Description = e.Size,
-                HasFix = true,
-                HasManifest = false,
-                FixFilename = e.Filename,
-                Tags = e.Badges.Select(b => new DenuvoTag { Id = b.ToLowerInvariant(), Name = b, Slug = b.ToLowerInvariant() }).ToList(),
-            });
-        }
-        return list;
+        return entries.Select(e => RyuuFixes.ToFix(e)).ToList();
     }
 
     private async Task<(int, string)> HandleGetFixes(long appId)
@@ -1055,6 +1036,8 @@ public class HttpServerService : IHostedService
             // completes successfully enqueue the "fix" slot (see OnManifestChanged below).
             if (fix.HasManifest)
             {
+                // Taken before the pinned lua lands, so a refused "fix" download can put it back.
+                var pin = fix.HasFix ? jobs.GuardPin(appId) : null;
                 var job = jobs.CreateDenuvoJob(fix.Id, "manifest", fix.ManifestFilename ?? $"{appId}.zip", appId, name, tracker.Title);
                 var manifestItem = queue.Enqueue(job);
                 if (fix.HasFix)
@@ -1067,11 +1050,23 @@ public class HttpServerService : IHostedService
                         if (snap.IsActive) return;
                         mi.PropertyChanged -= OnManifestChanged;
                         if (snap.Status != DownloadStatus.Completed) return; // failed/cancelled: do not chain
-                        lock (tracker.Gate) { if (tracker.Cancelled) return; }
-                        if (!_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker)) return;
+                        pin?.NoteInstalled();
+                        bool cancelled;
+                        lock (tracker.Gate) cancelled = tracker.Cancelled;
+                        if (cancelled || !_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker))
+                        {
+                            jobs.UndoPin(pin, appId, fix.Id);
+                            return;
+                        }
                         try
                         {
-                            var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title);
+                            var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title,
+                                // Also runs for a retry from the Downloads page, which reuses this job.
+                                onFinished: (_, result) =>
+                                {
+                                    if (result?.Ok == true) jobs.RedoPin(pin, appId);
+                                    else jobs.UndoPin(pin, appId, fix.Id);
+                                });
                             var fixItem = queue.Enqueue(fixJob);
                             bool cancelNow;
                             lock (tracker.Gate) { tracker.FixItem = fixItem; cancelNow = tracker.Cancelled; }
@@ -1079,6 +1074,7 @@ public class HttpServerService : IHostedService
                         }
                         catch (Exception ex)
                         {
+                            jobs.UndoPin(pin, appId, fix.Id);
                             lock (tracker.Gate) { tracker.ChainFailed = true; tracker.ChainMessage = ex.Message; }
                         }
                     }

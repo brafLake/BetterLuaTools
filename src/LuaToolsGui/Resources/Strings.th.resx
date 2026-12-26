@@ -405,6 +405,8 @@
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>ไม่พบแหล่งที่พร้อมใช้งานสำหรับเกมนี้</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· ผ่าน {0}</value></data>
   <data name="Provider_LocalCache" xml:space="preserve"><value>สำเนาในเครื่อง</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam ได้รับการอัปเดตและยังไม่รองรับเวอร์ชันนี้ เกมที่เพิ่มไว้จึงอาจหายไปชั่วคราว BetterLuaTools จะตรวจสอบต่อไปและแจ้งให้ทราบเมื่อพร้อม</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>รองรับ Steam เวอร์ชันใหม่แล้ว รีสตาร์ต Steam เพื่อให้เกมที่เพิ่มไว้กลับมา</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>ปลั๊กอิน BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>ปลั๊กอิน BetterLuaTools สำหรับ Steam! — ตอนนี้ใช้ LuaLoader แทน Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>สถานะ</value></data>

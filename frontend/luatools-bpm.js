@@ -2,6 +2,11 @@
   "use strict";
   if (window.__LuaToolsBpmReady === true) return;
 
+  // The same script serves the desktop library window. There it only adds the Fix button beside the
+  // game page's own icons (no controller tree, no Add/Remove row); the dialogs are shared.
+  var DESKTOP = window.__LUATOOLS_DESKTOP_LIBRARY__ === true;
+  var DESK_CLASS = "ltbpm-desk";
+  var DESK_COMPACT_BELOW = 900;
   var ROW_ID = "ltbpm-row";
   var STYLE_ID = "ltbpm-style";
   var TICK_MIN_MS = 450;
@@ -158,12 +163,20 @@
       "#" + ROW_ID + " .ltbpm-btn { width: 100% !important; min-height: 38px !important; height: 38px !important; padding: 0 10px !important; box-sizing: border-box; cursor: pointer; }",
       "#" + ROW_ID + " .ltbpm-label { font-size: 13px !important; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       "#" + ROW_ID + " .ltbpm-btn.gpfocus, #" + ROW_ID + " .ltbpm-btn:focus { outline: 3px solid #fff !important; outline-offset: 2px; box-shadow: 0 0 18px rgba(255,255,255,.35); }",
+      "." + DESK_CLASS + " { width: auto !important; min-width: 32px; height: 32px; box-sizing: border-box; padding: 0 10px; margin: 0 10px 0 0 !important; display: flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto; border-radius: 4px; background: rgba(172,178,201,.14); color: #dcdedf; font-family: 'Motiva Sans', Arial, sans-serif; font-size: 13px; line-height: 1; white-space: nowrap; cursor: pointer; user-select: none; outline: none; }",
+      "." + DESK_CLASS + ":hover { background: rgba(172,178,201,.3); color: #fff; }",
+      "." + DESK_CLASS + ":focus-visible { box-shadow: 0 0 0 2px #fff; }",
+      "." + DESK_CLASS + " svg { width: 16px !important; height: 16px !important; margin: 0 !important; fill: currentColor; flex: 0 0 auto; }",
+      "." + DESK_CLASS + ".ltbpm-compact { padding: 0; width: 32px !important; }",
+      "." + DESK_CLASS + ".ltbpm-compact span { display: none; }",
       ".ltbpm-modal-overlay { position: fixed; inset: 0; z-index: 200000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.72); font-family: 'Motiva Sans', Arial, sans-serif; }",
       ".ltbpm-modal { width: 480px; max-width: calc(100vw - 64px); box-sizing: border-box; background: #1b2838; color: #fff; border: 1px solid #34495e; border-radius: 14px; padding: 28px 30px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-shadow: 0 24px 80px rgba(0,0,0,.75); text-align: center; }",
       ".ltbpm-modal-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; }",
       ".ltbpm-modal-msg { font-size: 16px; line-height: 1.55; color: #c6d4df; margin-bottom: 24px; white-space: pre-line; overflow-wrap: anywhere; min-height: 48px; flex: 0 1 auto; overflow-y: auto; }",
       ".ltbpm-modal-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; justify-content: center; flex: 0 1 auto; min-height: 58px; padding: 6px; overflow-y: auto; }",
       ".ltbpm-modal-btn { flex: 1 1 130px; max-width: 220px; min-width: 120px; height: 46px; display: flex; align-items: center; justify-content: center; padding: 0 10px; box-sizing: border-box; border-radius: 6px; background: linear-gradient(90deg, #3d4450 0%, #4a5361 100%); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; user-select: none; outline: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+      ".ltbpm-stacked { flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; }",
+      ".ltbpm-stacked .ltbpm-modal-btn { flex: 0 0 auto; width: 100%; max-width: none; height: auto; min-height: 46px; padding: 8px 12px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }",
       ".ltbpm-modal-btn.ltbpm-primary { background: linear-gradient(90deg, #1a6fb5 0%, #2a8ad8 100%); }",
       ".ltbpm-modal-btn.ltbpm-danger { background: linear-gradient(90deg, #8a3434 0%, #b04545 100%); }",
       ".ltbpm-modal-btn:focus, .ltbpm-modal-btn.gpfocus { box-shadow: 0 0 0 3px #fff, 0 0 18px rgba(255,255,255,.45); }",
@@ -387,6 +400,7 @@
   function cleanupRow() {
     unmountNodes(state.rowNodes);
     state.rowNodes = [];
+    if (DESKTOP) removeDesktopButtons(null);
     clearFocusMarks();
     if (state.rowEl && state.rowEl.parentElement) {
       try {
@@ -677,7 +691,8 @@
     msgEl.className = "ltbpm-modal-msg";
     msgEl.textContent = opts.message || "";
     var rowEl = document.createElement("div");
-    rowEl.className = "ltbpm-modal-row";
+    // Long labels (one per fix) go one below the other, so none is cut off; Up/Down moves between them.
+    rowEl.className = "ltbpm-modal-row" + (opts.stacked ? " ltbpm-stacked" : "");
 
     var tree = (state.playNode && state.playNode.m_Tree) || state.lastTree;
     var Ctor =
@@ -716,7 +731,7 @@
     try {
       if (tree && tree.m_Root && Ctor) {
         var rowNode = new Ctor(tree, tree.m_Root, dummyRing());
-        rowNode.SetProperties({ layout: 0, actionDescriptionMap: {} });
+        rowNode.SetProperties({ layout: opts.stacked ? 1 : 0, actionDescriptionMap: {} });
         rowNode.OnMount(rowEl);
         modalState.rowNode = rowNode;
       }
@@ -962,6 +977,10 @@
     state.fixAppId = appid;
     state.fixLoadedAt = Date.now();
     if (p.name && !(state.overview && state.overview.display_name)) state.gameName = p.name;
+    if (DESKTOP) {
+      mountDesktopButtons(findDesktopSlots());
+      return true;
+    }
     // Re-mount the row only when the button set/state actually changed (avoids stealing focus) and
     // the presence is known (otherwise the row waits for HasLuaToolsForApp).
     if (
@@ -1026,6 +1045,14 @@
     if (!t) t = fixTagNames(f);
     var provider = fixProviderLabel(f);
     return t ? provider + " — " + t : provider;
+  }
+
+  // In the picker the kind of fix (Online Fix, Bypass...) is what people choose by.
+  function fixPickerTitle(f) {
+    var t = f && f.title ? String(f.title).trim() : "";
+    var tags = fixTagNames(f);
+    var head = fixProviderLabel(f) + (tags && tags !== t ? " \u00b7 " + tags : "");
+    return t ? head + " \u2014 " + t : head;
   }
 
   function fixPlainText(s) {
@@ -1146,7 +1173,7 @@
     var buttons = [];
     for (var i = 0; i < fx.length; i++) {
       (function (f) {
-        var label = fixDisplayTitle(f);
+        var label = fixPickerTitle(f);
         if (f.applied) label += " (" + T("fixAppliedSuffix") + ")";
         buttons.push({
           label: label,
@@ -1162,6 +1189,7 @@
       title: T("fixPickerTitle"),
       message: Tfmt("fixPick", { name: gameNameForFix() }),
       defaultIndex: 0,
+      stacked: true,
       buttons: buttons,
     });
   }
@@ -2066,6 +2094,10 @@
     // If Steam tore down the game page right after a modal opened (e.g. the library entry
     // vanished on remove) DOM focus falls back to <body>; pull it back onto the dialog.
     ensureModalFocus();
+    if (DESKTOP) {
+      tickDesktop();
+      return;
+    }
     var target = findPlayTarget();
     if (!target) {
       if (state.appid !== null) resetPage();
@@ -2159,6 +2191,135 @@
     // flag after our own apply/revert flow finished).
     if (
       !(state.addFlow && state.addFlow.appid === appid) &&
+      !(state.fixFlow && state.fixFlow.appid === appid && !state.fixFlow.done) &&
+      Date.now() - state.fixLoadedAt > FIXES_REFRESH_MS
+    ) {
+      loadFixes(appid, false);
+    }
+  }
+
+  // ── Desktop library ──
+  // The game page has no language-independent text to look for, but its gear icon has a stable class
+  // and a React ancestor with overview.appid. Steam keeps two copies of that bar (the page one and the
+  // one that sticks to the top while scrolling), so there can be two slots.
+  function findDesktopSlots() {
+    var slots = [];
+    var icons = document.querySelectorAll("svg.SVGIcon_Settings");
+    for (var i = 0; i < icons.length; i++) {
+      var gear = icons[i].closest('[role="button"], button');
+      if (!gear) continue;
+      var r = gear.getBoundingClientRect();
+      if (r.width < 20 || r.width > 60 || r.height < 20) continue;
+      var ov = overviewOf(gear);
+      if (!ov) continue;
+      // Climb to the child of the icon group: the first ancestor that has other buttons beside the gear.
+      var slot = gear;
+      while (
+        slot.parentElement &&
+        slot.parentElement !== document.body &&
+        slot.parentElement.querySelectorAll('[role="button"]:not(.' + DESK_CLASS + "), button").length < 2
+      ) {
+        slot = slot.parentElement;
+      }
+      if (!slot.parentElement || slot.parentElement === document.body) continue;
+      slots.push({ gear: gear, before: slot, group: slot.parentElement, overview: ov });
+    }
+    return slots;
+  }
+
+  function removeDesktopButtons(keep) {
+    var els = document.querySelectorAll("." + DESK_CLASS);
+    for (var i = 0; i < els.length; i++) if (!keep || keep.indexOf(els[i]) < 0) els[i].remove();
+  }
+
+  function desktopFixLabel() {
+    var flow = state.fixFlow;
+    if (flow && flow.appid === state.appid && !flow.done) {
+      var pct = flow.last && flow.last.percent > 0 ? " " + Math.floor(flow.last.percent) + "%" : "\u2026";
+      return T("fix") + pct;
+    }
+    return fixButtonLabel();
+  }
+
+  function makeDesktopButton(slot) {
+    var btn = document.createElement("div");
+    // Steam's own icon-button class brings its hover and theme; DESK_CLASS only makes room for text.
+    btn.className = slot.gear.className + " " + DESK_CLASS;
+    btn.setAttribute("role", "button");
+    btn.setAttribute("tabindex", "0");
+    btn.setAttribute("data-ltbpm-kind", "fix");
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS(ns, "path");
+    path.setAttribute("d", "M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z");
+    svg.appendChild(path);
+    btn.appendChild(svg);
+    btn.appendChild(document.createElement("span"));
+    bindActivation(btn, function () {
+      // Steam can already show another game in this same bar before our next tick.
+      var ov = overviewOf(btn.nextElementSibling && btn.nextElementSibling.querySelector('[role="button"], button')) ||
+        overviewOf(btn.nextElementSibling);
+      if (ov && ov.appid !== state.appid) {
+        scheduleTick(0);
+        return false;
+      }
+      state.openerKind = "fix";
+      state.openerAppId = state.appid;
+      state.rowEl = btn.parentElement;
+      onFixClick();
+    });
+    return btn;
+  }
+
+  function mountDesktopButtons(slots) {
+    if (state.destroyed) return;
+    var keep = [];
+    if (state.appid !== null && state.fixes && state.fixes.length > 0) {
+      ensureStyle();
+      var label = desktopFixLabel();
+      for (var i = 0; i < slots.length; i++) {
+        var s = slots[i];
+        if (s.overview.appid !== state.appid) continue;
+        var btn = s.before.previousElementSibling;
+        if (!btn || !btn.classList.contains(DESK_CLASS)) {
+          btn = makeDesktopButton(s);
+          s.group.insertBefore(btn, s.before);
+        }
+        // Write only what changed: every write wakes our own MutationObserver.
+        var text = btn.lastElementChild;
+        if (text.textContent !== label) text.textContent = label;
+        if (btn.title !== label) {
+          btn.title = label;
+          btn.setAttribute("aria-label", label);
+        }
+        var bar = s.group.parentElement && s.group.parentElement.parentElement;
+        var narrow = !!bar && bar.getBoundingClientRect().width < DESK_COMPACT_BELOW;
+        if (btn.classList.contains("ltbpm-compact") !== narrow) btn.classList.toggle("ltbpm-compact", narrow);
+        keep.push(btn);
+      }
+    }
+    removeDesktopButtons(keep);
+  }
+
+  function tickDesktop() {
+    var slots = findDesktopSlots();
+    if (!slots.length) {
+      if (state.appid !== null) resetPage();
+      return;
+    }
+    var appid = slots[0].overview.appid;
+    if (state.appid !== appid) {
+      if (state.modal) closeModal(false);
+      resetPage();
+      state.appid = appid;
+      state.overview = slots[0].overview;
+      loadFixes(appid, false);
+      return;
+    }
+    mountDesktopButtons(slots);
+    if (
       !(state.fixFlow && state.fixFlow.appid === appid && !state.fixFlow.done) &&
       Date.now() - state.fixLoadedAt > FIXES_REFRESH_MS
     ) {

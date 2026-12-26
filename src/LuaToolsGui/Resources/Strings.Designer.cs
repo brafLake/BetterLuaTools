@@ -421,6 +421,8 @@ public static class Strings
     public static string Add_FastFetch_NoSource => Get(nameof(Add_FastFetch_NoSource));
     public static string Add_FastFetch_Via => Get(nameof(Add_FastFetch_Via));
     public static string Provider_LocalCache => Get(nameof(Provider_LocalCache));
+    public static string SteamCompat_Waiting => Get(nameof(SteamCompat_Waiting));
+    public static string SteamCompat_Ready => Get(nameof(SteamCompat_Ready));
 
     // ── Confirm overlay ──
     public static string Confirm_OpenSteamDb => Get(nameof(Confirm_OpenSteamDb));

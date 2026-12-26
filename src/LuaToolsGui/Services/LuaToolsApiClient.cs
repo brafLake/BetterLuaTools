@@ -23,6 +23,7 @@ public record DownloadedFile(string FilePath, string FileName)
 /// <summary>One fix listed in Ryuu's Manifest public database (generator.ryuu.lol/files/fixes.json).</summary>
 public sealed class RyuuFixEntry
 {
+    public string GameName { get; set; } = "";
     public string Filename { get; set; } = "";
     public string Url { get; set; } = "";
     public string Size { get; set; } = "";
@@ -321,6 +322,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                 string aidText = aidEl.ValueKind == JsonValueKind.String ? (aidEl.GetString() ?? "") : aidEl.GetRawText();
                 if (!long.TryParse(aidText, out long appId)) continue;
                 if (!el.TryGetProperty("fixes", out var fixesEl) || fixesEl.ValueKind != JsonValueKind.Array) continue;
+                string gameName = el.TryGetProperty("name", out var gn) && gn.ValueKind == JsonValueKind.String ? (gn.GetString() ?? "") : "";
                 var list = new List<RyuuFixEntry>();
                 foreach (var fx in fixesEl.EnumerateArray())
                 {
@@ -331,6 +333,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                     if (string.IsNullOrWhiteSpace(href)) href = "https://generator.ryuu.lol/fixes/" + Uri.EscapeDataString(filename);
                     var entry = new RyuuFixEntry
                     {
+                        GameName = gameName,
                         Filename = filename,
                         Url = href,
                         Size = fx.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.String ? (sz.GetString() ?? "") : "",
@@ -345,6 +348,17 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         }
         lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; _ryuuFixesFailedAtMs = null; }
         return map;
+    }
+
+    /// <summary>The whole public Ryuu list by appid, for the Fixes page. Empty on any failure.</summary>
+    public async Task<IReadOnlyDictionary<long, List<RyuuFixEntry>>> GetAllRyuuFixesAsync(CancellationToken ct = default)
+    {
+        try { return await GetRyuuFixesDatabaseAsync(ct); }
+        catch (Exception ex)
+        {
+            PluginLog.Log($"Ryuu fixes list failed: {ex.Message}");
+            return new Dictionary<long, List<RyuuFixEntry>>();
+        }
     }
 
     /// <summary>Ryuu's Manifest fixes for an appid (public list from generator.ryuu.lol/files/fixes.json;

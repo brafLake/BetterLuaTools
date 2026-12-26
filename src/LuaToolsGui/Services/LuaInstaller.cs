@@ -137,6 +137,16 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     }
 
     /// <summary>Path of the already-installed &lt;appid&gt;.lua in stplug-in, or null.</summary>
+    public string? LuaPath(long appId) =>
+        steam.StPlugInDir is { } dir ? Path.Combine(dir, $"{appId}.lua") : null;
+
+    /// <summary>The live lua went back to an earlier content. Not a new add: no "recently added" entry.</summary>
+    public void NotifyLuaRestored(long appId)
+    {
+        try { SteamAppInfoShardCache.Invalidate(steam.EffectivePath, appId); } catch { /* best-effort */ }
+        try { Installed?.Invoke(appId); } catch { /* a subscriber must not undo a restore */ }
+    }
+
     public string? ReadInstalledLua(long appId)
     {
         string? dir = steam.StPlugInDir;

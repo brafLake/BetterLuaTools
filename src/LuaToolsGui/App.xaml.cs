@@ -46,6 +46,7 @@ public partial class App : Application
                 services.AddSingleton<DepotDownloaderService>();
                 services.AddSingleton<DepotCacheMigrationService>();
                 services.AddSingleton<AppliedFixIndexService>();
+                services.AddSingleton<SteamCompatibilityService>();
                 services.AddSingleton<Services.GameData.StatsHelperClient>();
                 services.AddSingleton<Services.GameData.GameStatsService>();
                 services.AddSingleton<Services.GameData.PlaytimeService>();
@@ -557,6 +558,10 @@ public partial class App : Application
         // Rescue manifests this app used to write into config\depotcache, which Steam never reads. Silent,
         // idempotent, and costs nothing once the folder is gone. See DepotCacheMigrationService.
         _ = _host.Services.GetRequiredService<DepotCacheMigrationService>().RunAsync();
+
+        // Tell the user when a Steam update is not supported yet, and when it is. See the service.
+        var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();
+        _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));
     }
 
     protected override async void OnExit(ExitEventArgs e)

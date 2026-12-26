@@ -224,6 +224,18 @@ public class CefInjectorService : IHostedService
                                 continue;
                             }
 
+                            // Same script in the desktop window: it adds the Fix button to the library's
+                            // game page. The flag must be set before the script reads it.
+                            if (bpmScript.Length > 0 && IsDesktopLibraryTarget(tab.Url))
+                            {
+                                seen.Add(tab.Id!);
+                                var aliveDesk = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
+                                if (aliveDesk != "true")
+                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, ct);
+                                live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
+                                continue;
+                            }
+
                             // Inject into ALL store pages, not just /app/ game pages: the store-wide header
                             // icon (and the "games added since last restart" popup, which only fires on the
                             // store home) need luatools.js present on the home page too. Steam boots straight
@@ -598,6 +610,15 @@ public class CefInjectorService : IHostedService
             && url.Contains("useragent=Valve%20Steam%20Gamepad", StringComparison.OrdinalIgnoreCase)
             && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True for the desktop client's main window (library included). Its menus and popups are also
+    /// about:blank but carry no user agent, and Big Picture carries the Gamepad one.</summary>
+    internal static bool IsDesktopLibraryTarget(string? url) =>
+        url is not null
+        && url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)
+        && url.Contains("useragent=Valve%20Steam%20Client", StringComparison.OrdinalIgnoreCase)
+        && url.Contains("browserType=4", StringComparison.OrdinalIgnoreCase)
+        && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
 
     private string? FindPolyfillJs()
     {

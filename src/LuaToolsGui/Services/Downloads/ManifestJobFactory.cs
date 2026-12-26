@@ -157,6 +157,31 @@ public class ManifestJobFactory(
         return false;
     }
 
+    /// <summary>See <see cref="FixPinGuard"/>. Null when Steam is not located.</summary>
+    internal FixPinGuard? GuardPin(long appId)
+    {
+        try { return installer.LuaPath(appId) is { } path ? new FixPinGuard(path) : null; }
+        catch (Exception ex) { PluginLog.Log($"fix pin guard appid={appId}: {ex.Message}"); return null; }
+    }
+
+    internal void UndoPin(FixPinGuard? pin, long appId, string fixId)
+    {
+        try
+        {
+            if (pin?.Rollback() != true) return;
+            try { File.Delete(ManifestMarkerPath(appId, fixId)); } catch { /* only a convenience marker */ }
+            installer.NotifyLuaRestored(appId);
+            PluginLog.Log($"fix {fixId} appid={appId}: files not applied, previous lua restored");
+        }
+        catch (Exception ex) { PluginLog.Log($"fix {fixId} appid={appId}: could not restore the previous lua ({ex.Message})"); }
+    }
+
+    internal void RedoPin(FixPinGuard? pin, long appId)
+    {
+        try { if (pin?.Reapply() == true) installer.NotifyLuaRestored(appId); }
+        catch (Exception ex) { PluginLog.Log($"fix appid={appId}: could not pin the build again ({ex.Message})"); }
+    }
+
     private static void SaveFixCache(string cachePath, string sourcePath)
     {
         try
