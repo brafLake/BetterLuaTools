@@ -1,0 +1,79 @@
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using LuaToolsGui.Services;
+using LuaToolsGui.Services.Downloads;
+using Xunit;
+
+namespace LuaToolsGui.Tests;
+
+public sealed class FixExtractionTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("night-fix-").FullName;
+
+    [Theory]
+    [InlineData("deflate")]
+    [InlineData("length")]
+    [InlineData("cancel")]
+    [InlineData("revert")]
+    public void OriginalFileSurvivesFailedCancelledOrRevertedFix(string scenario)
+    {
+        string steam = Path.Combine(_root, "steam");
+        string apps = Path.Combine(steam, "steamapps");
+        string game = Path.Combine(apps, "common", "TestGame");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(apps, "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        string original = Path.Combine(game, "existing.txt");
+        File.WriteAllText(original, "original content");
+
+        string archive = Path.Combine(_root, "fix.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(zip.CreateEntry("existing.txt", CompressionLevel.Optimal).Open()))
+            writer.Write(new string('x', 10000));
+
+        byte[] bytes = File.ReadAllBytes(archive);
+        if (scenario == "length")
+        {
+            // Change the uncompressed size in the central directory, keeping the data valid.
+            int central = -1;
+            for (int i = bytes.Length - 4; i >= 0; i--)
+                if (BitConverter.ToUInt32(bytes, i) == 0x02014b50) { central = i; break; }
+            Assert.True(central >= 0);
+            uint size = BitConverter.ToUInt32(bytes, central + 24);
+            Array.Copy(BitConverter.GetBytes(size + 1), 0, bytes, central + 24, 4);
+        }
+        else if (scenario == "deflate")
+        {
+            // Keep the directory intact but invalidate the first DEFLATE block.
+            int dataOffset = 30 + BitConverter.ToUInt16(bytes, 26) + BitConverter.ToUInt16(bytes, 28);
+            bytes[dataOffset] = 0x07;
+        }
+        File.WriteAllBytes(archive, bytes);
+
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = steam };
+        var library = new SteamLibraryService(new SteamService(settings));
+        Assert.Equal(game, library.GetInstallDir(42));
+        var index = new AppliedFixIndexService(library, Microsoft.Extensions.Logging.Abstractions.NullLogger<AppliedFixIndexService>.Instance, _root);
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        var apply = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        var result = (JobResult)apply.Invoke(factory,
+            [new DownloadedFile(archive, "fix.zip"), 42L, "test", "TestGame", new CancellationToken(scenario == "cancel")])!;
+
+        if (scenario == "revert")
+        {
+            Assert.True(result.Ok, result.Message);
+            Assert.Equal(new string('x', 10000), File.ReadAllText(original));
+            var reverted = factory.RevertDenuvoFix(42, "test", "TestGame");
+            Assert.True(reverted.Ok, reverted.Message);
+        }
+        else Assert.False(result.Ok);
+        Assert.Equal("original content", File.ReadAllText(original));
+        Assert.Empty(Directory.EnumerateFiles(game, ".luatools-*.tmp", SearchOption.AllDirectories));
+        Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(game, "test")));
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

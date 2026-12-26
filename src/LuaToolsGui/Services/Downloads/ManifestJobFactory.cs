@@ -1005,15 +1005,43 @@ public class ManifestJobFactory(
                         recordEntry = new DenuvoFixRecordEntry { RelativePath = relPath, Action = "added" };
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    entry.ExtractToFile(dest, overwrite: true);
-
-                    // Hash what we just wrote. This is what a later revert checks the file against to
-                    // prove nothing has replaced it since — another fix layered on top, a game update, a
-                    // hand-edit. Set after the extract so it describes the file as it really landed.
-                    recordEntry.HashAfter = FileHash.Sha256(dest);
+                    string destDir = Path.GetDirectoryName(dest)!;
+                    Directory.CreateDirectory(destDir);
+                    // Extract beside the destination. Opening the destination directly truncates it
+                    // before decompression can discover a corrupt archive or a write failure.
+                    string staged = Path.Combine(destDir, $".luatools-{Guid.NewGuid():N}.tmp");
+                    bool ownsStaged = false;
+                    try
+                    {
+                        using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        {
+                            ownsStaged = true;
+                            using var input = entry.Open();
+                            byte[] buffer = new byte[81920];
+                            long remaining = entry.Length;
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                if (read > remaining) throw new InvalidDataException("ZIP entry exceeds its declared length.");
+                                output.Write(buffer, 0, read);
+                                remaining -= read;
+                            }
+                            if (remaining != 0) throw new InvalidDataException("ZIP entry is shorter than its declared length.");
+                        }
+                        File.SetLastWriteTime(staged, entry.LastWriteTime.DateTime);
+                        recordEntry.HashAfter = FileHash.Sha256(staged);
+                        ct.ThrowIfCancellationRequested();
+                        File.Move(staged, dest, overwrite: bakRel is not null);
+                        ownsStaged = false;
+                    }
+                    finally
+                    {
+                        if (ownsStaged) try { File.Delete(staged); } catch { /* best effort */ }
+                    }
                     applied.Add(recordEntry);
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { interrupted = true; break; }
                 catch { failed++; } // entry stays OUT of `applied`, so the settled record won't claim it
             }
 
