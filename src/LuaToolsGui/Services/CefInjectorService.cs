@@ -475,6 +475,40 @@ public class CefInjectorService : IHostedService
         }
     }
 
+    /// <summary>Run a script in Steam's SharedJSContext, where SteamClient lives. Null when unreachable.</summary>
+    private async Task<string?> EvaluateInSteamAsync(string expression)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var tabsJson = await _http.GetStringAsync(CefDebugUrl, cts.Token);
+            var shared = (JsonSerializer.Deserialize<List<CefTabInfo>>(tabsJson, JsonOpts) ?? [])
+                .FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
+            if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl))
+                return null;
+            return await EvaluateReturnAsync(shared.Id!, shared.WebSocketDebuggerUrl!, expression, cts.Token, awaitPromise: true);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Which of these apps the running Steam says the account has. Null when it cannot be asked.</summary>
+    internal async Task<IReadOnlySet<long>?> SubscribedAsync(IReadOnlyList<long> appIds)
+    {
+        var result = await EvaluateInSteamAsync(
+            "(async()=>{var has=[];for(const id of [" + string.Join(",", appIds) + "]){" +
+            "if(await SteamClient.Apps.GetIsSubscribedApp(id))has.push(id);}return 'has:'+has.join(',');})()");
+        if (result is null || !result.StartsWith("has:", StringComparison.Ordinal)) return null;
+        return result[4..].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToHashSet();
+    }
+
+    /// <summary>Switch DLCs on for a game, as the DLC tab of its properties does, so Steam downloads their
+    /// content. Each waits for the hot reload to make it the account's first.</summary>
+    internal async Task EnableDlcAsync(long appId, IReadOnlyList<long> dlc) =>
+        await EvaluateInSteamAsync(
+            "(async()=>{for(const id of [" + string.Join(",", dlc) + "]){for(var i=0;i<15;i++){" +
+            "if(await SteamClient.Apps.GetIsSubscribedApp(id)){SteamClient.Apps.SetDLCEnabled(" + appId +
+            ",id,true);break;}await new Promise(r=>setTimeout(r,200));}}return 'ok';})()");
+
     private async Task<string> InstallSteamAppViaSharedContext(string argsRaw)
     {
         long appId = 0;

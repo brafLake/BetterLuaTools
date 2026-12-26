@@ -690,7 +690,7 @@
   <data name="RyuuIntro_Close" xml:space="preserve"><value>知道了</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 個新 DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} 個新 DLC</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>更新 DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>安裝 DLC</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>下載 {0} 的新清單？
 
 {1}
@@ -702,4 +702,14 @@
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>已套用的修正鎖定了此遊戲的版本。請先還原修正，再更新 DLC。</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>此遊戲已有正在進行的下載。</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>更新 DLC 之前（{0}）</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· 已解鎖</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· 已關閉</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· 缺少</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>所有 DLC 皆已解鎖。</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>未加入：{0}。</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>重新開啟 {0} 的這些 DLC？
+
+{1}
+
+不會使用下載次數。</value></data>
 </root>

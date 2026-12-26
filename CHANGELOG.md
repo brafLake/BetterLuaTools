@@ -7,6 +7,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 ### Added
 
 - DLCs released after you added a game are now noticed, and one button adds them without removing the game.
+- "Install DLCs" lists a game's DLCs and adds the ones you choose, also for games you bought.
 
 ### Fixed
 

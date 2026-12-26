@@ -338,6 +338,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         SelectedTile = tile;
         Overview = _appInfo.GetOverview(tile.AppId); // instant when the blob is already on disk
+        _ = LoadDlcAsync(tile);
 
         // The flyout binds its cover to SelectedTile.Cover. When opened from outside Manage
         // (Home → game detail) the tile was never rendered/scrolled into view, so its cover

@@ -690,7 +690,7 @@ Annuleren - doorgaan met downloaden</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Begrepen</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nieuwe DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nieuwe DLC's</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC's bijwerken</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC's installeren</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>De nieuwe lijst voor {0} downloaden?
 
 {1}
@@ -702,4 +702,14 @@ Dit gebruikt een van de downloads van vandaag.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>Een toegepaste fix zet de versie van dit spel vast. Draai de fix terug om de DLC's bij te werken.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Voor dit spel loopt al een download.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Vóór de DLC-update ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· ontgrendeld</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· uitgeschakeld</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· ontbreekt</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alle DLC's zijn al ontgrendeld.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Niet toegevoegd: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Deze DLC's van {0} weer inschakelen?
+
+{1}
+
+Er wordt geen download gebruikt.</value></data>
 </root>

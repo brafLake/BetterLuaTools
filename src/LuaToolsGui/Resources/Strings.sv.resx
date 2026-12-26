@@ -690,7 +690,7 @@ Avbryt - fortsätt hämta</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Uppfattat</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ny DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nya DLC</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Uppdatera DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Installera DLC</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Ladda ner den nya listan för {0}?
 
 {1}
@@ -702,4 +702,14 @@ Det använder en av dagens nedladdningar.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>En tillämpad fix låser spelets version. Ångra fixen för att uppdatera DLC.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>En nedladdning pågår redan för det här spelet.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Före DLC-uppdateringen ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· upplåst</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· avstängd</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· saknas</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alla DLC är redan upplåsta.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Inte tillagda: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Slå på de här DLC:erna till {0} igen?
+
+{1}
+
+Ingen nedladdning används.</value></data>
 </root>

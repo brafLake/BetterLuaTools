@@ -199,7 +199,7 @@ public class HttpServerService : IHostedService
                 var p when MatchPost(req.HttpMethod, p, "/remove/{appid}", out var id) => await HandleRemove(AppIdOf(id)),
                 // DLCs released after the game was added.
                 var p when MatchGet(req.HttpMethod, p, "/new-dlc/{appid}", out var id) => await HandleGetNewDlc(AppIdOf(id)),
-                var p when MatchPost(req.HttpMethod, p, "/update-dlc/{appid}", out var id) => await HandleUpdateDlc(AppIdOf(id)),
+                var p when MatchPost(req.HttpMethod, p, "/update-dlc/{appid}", out var id) => await HandleUpdateDlc(AppIdOf(id), req),
                 // Big Picture mod: LuaTools fixes (Denuvo/OnlineFix/Rockstar/generic) for the game page.
                 var p when MatchGet(req.HttpMethod, p, "/fixes/{appid}", out var id) => await HandleGetFixes(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/fixes/{appid}/apply", out var id) => await HandleApplyFix(AppIdOf(id), req),
@@ -382,6 +382,9 @@ public class HttpServerService : IHostedService
             installed = completed,
             // Only for a DLC update: how many were added; 0 = the source does not have them yet.
             dlcAdded = st.DlcAdded,
+            // Chosen DLCs that did not get in.
+            dlcMissing = st.DlcAdded is null || st.Dlc is null ? null
+                : st.Dlc.LeftOut.Select(d => new { appid = d.AppId, name = d.Name }),
             busy = st.Busy,
             luaOnDisk = onDisk,
             stateAvailable = true,
@@ -393,13 +396,35 @@ public class HttpServerService : IHostedService
 
     private async Task<(int, string)> HandleGetNewDlc(long appId)
     {
-        var found = await _services.GetRequiredService<DlcUpdateService>().GetAsync(appId, NewDlcPatience);
-        return (200, Json(new { success = true, dlc = found.Select(d => new { appid = d.AppId, name = d.Name }) }));
+        var list = await _services.GetRequiredService<DlcUpdateService>().ListAsync(appId, NewDlcPatience);
+        return (200, Json(new
+        {
+            success = true,
+            dlc = list.New.Select(d => new { appid = d.AppId, name = d.Name }),
+            all = list.All.Select(d => new { appid = d.AppId, name = d.Name, state = d.State }),
+            cost = list.Cost,
+            perDlc = list.PerDlc,
+            pending = list.Pending,
+        }));
     }
 
-    private async Task<(int, string)> HandleUpdateDlc(long appId)
+    private async Task<(int, string)> HandleUpdateDlc(long appId, HttpListenerRequest req) =>
+        await StartDlcUpdate(appId, await ReadRequestBodyAsync(req));
+
+    /// <summary>Body: <c>{dlc?: [appid, …]}</c>; without the list every missing DLC is added.</summary>
+    private async Task<(int, string)> StartDlcUpdate(long appId, string body)
     {
-        string? code = await _services.GetRequiredService<DlcUpdateService>().StartAsync(appId);
+        HashSet<long>? chosen = null;
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("dlc", out var list) && list.ValueKind == JsonValueKind.Array)
+                chosen = list.EnumerateArray()
+                    .Select(e => long.TryParse(e.ToString(), out long id) ? id : 0).ToHashSet();
+        }
+        catch (JsonException) { /* no body: everything missing */ }
+        string? code = await _services.GetRequiredService<DlcUpdateService>().StartAsync(appId, chosen);
         return (200, code is null ? Json(new { success = true }) : Json(new { success = false, code }));
     }
 

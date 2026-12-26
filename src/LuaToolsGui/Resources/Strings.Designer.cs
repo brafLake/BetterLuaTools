@@ -284,6 +284,12 @@ public static class Strings
     public static string Manage_Action_CopyAppId => Get(nameof(Manage_Action_CopyAppId));
     public static string Manage_Action_RemoveDrm => Get(nameof(Manage_Action_RemoveDrm));
     public static string Manage_Action_ManageBuild => Get(nameof(Manage_Action_ManageBuild));
+    public static string Dlc_State_Included => Get(nameof(Dlc_State_Included));
+    public static string Dlc_State_Off => Get(nameof(Dlc_State_Off));
+    public static string Dlc_State_Missing => Get(nameof(Dlc_State_Missing));
+    public static string Dlc_All_Included => Get(nameof(Dlc_All_Included));
+    public static string Dlc_Status_Missing => Get(nameof(Dlc_Status_Missing));
+    public static string Manage_Dlc_Confirm_Free => Get(nameof(Manage_Dlc_Confirm_Free));
     public static string Manage_Dlc_One => Get(nameof(Manage_Dlc_One));
     public static string Manage_Dlc_Many => Get(nameof(Manage_Dlc_Many));
     public static string Manage_Action_UpdateDlc => Get(nameof(Manage_Action_UpdateDlc));

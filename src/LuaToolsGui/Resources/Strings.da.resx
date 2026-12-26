@@ -690,7 +690,7 @@ Annuller - fortsæt download</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Forstået</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ny DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nye DLC'er</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Opdater DLC'er</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Installer DLC'er</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Hent den nye liste til {0}?
 
 {1}
@@ -702,4 +702,14 @@ Det bruger en af dagens downloads.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>En anvendt rettelse låser spillets version. Fortryd rettelsen for at opdatere DLC'er.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Der kører allerede en download for dette spil.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Før DLC-opdateringen ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· låst op</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· slået fra</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· mangler</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alle DLC'er er allerede låst op.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Ikke tilføjet: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Slå disse DLC'er til {0} til igen?
+
+{1}
+
+Der bruges ingen download.</value></data>
 </root>

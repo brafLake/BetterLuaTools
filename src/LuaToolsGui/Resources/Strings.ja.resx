@@ -690,7 +690,7 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
   <data name="RyuuIntro_Close" xml:space="preserve"><value>了解</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>新しいDLC 1件</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>新しいDLC {0}件</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLCを更新</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLCをインストール</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>{0} の新しいリストをダウンロードしますか？
 
 {1}
@@ -702,4 +702,14 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>適用中の修正がこのゲームのバージョンを固定しています。DLCを更新するには修正を元に戻してください。</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>このゲームはすでにダウンロード中です。</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>DLC更新前（{0}）</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· 解放済み</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· オフ</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· 未追加</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>すべてのDLCはすでに解放されています。</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>追加できなかったもの: {0}。</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>{0} の次のDLCを再びオンにしますか？
+
+{1}
+
+ダウンロード回数は使いません。</value></data>
 </root>

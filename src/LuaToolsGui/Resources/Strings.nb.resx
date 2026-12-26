@@ -690,7 +690,7 @@ Avbryt - fortsett nedlastingen</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Forstått</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ny DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nye DLC-er</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Oppdater DLC-er</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Installer DLC-er</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Laste ned den nye listen for {0}?
 
 {1}
@@ -702,4 +702,14 @@ Dette bruker én av dagens nedlastinger.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>En brukt fiks låser spillets versjon. Angre fiksen for å oppdatere DLC-ene.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Det pågår allerede en nedlasting for dette spillet.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Før DLC-oppdateringen ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· låst opp</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· slått av</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· mangler</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alle DLC-er er allerede låst opp.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Ikke lagt til: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Slå på disse DLC-ene for {0} igjen?
+
+{1}
+
+Ingen nedlasting brukes.</value></data>
 </root>

@@ -690,7 +690,7 @@ Hủy - tiếp tục tải</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Đã hiểu</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC mới</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLC mới</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Cập nhật DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Cài DLC</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Tải danh sách mới của {0}?
 
 {1}
@@ -702,4 +702,14 @@ Thao tác này dùng một lượt tải trong ngày.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>Một bản sửa đang áp dụng khóa phiên bản trò chơi này. Hoàn tác bản sửa để cập nhật DLC.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Trò chơi này đang có lượt tải chạy.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Trước khi cập nhật DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· đã mở khóa</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· đã tắt</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· còn thiếu</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Tất cả DLC đã được mở khóa.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Chưa thêm được: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Bật lại các DLC này của {0}?
+
+{1}
+
+Không tốn lượt tải.</value></data>
 </root>

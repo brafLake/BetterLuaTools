@@ -725,7 +725,7 @@ Cancel - keep downloading</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Got it</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 new DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} new DLCs</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Update DLCs</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Install DLCs</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Download the new list for {0}?
 
 {1}
@@ -737,4 +737,14 @@ This uses one of today's downloads.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>An applied fix holds this game's version. Revert the fix to update its DLCs.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>This game already has a download running.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Before the DLC update ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· unlocked</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· switched off</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· missing</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>All DLCs are already unlocked.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Left out: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Switch these DLCs of {0} back on?
+
+{1}
+
+No download is used.</value></data>
 </root>

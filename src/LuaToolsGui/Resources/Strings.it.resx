@@ -690,7 +690,7 @@ Annulla - continua a scaricare</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Capito</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nuovo DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nuovi DLC</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Aggiorna DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Installa DLC</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Scaricare il nuovo elenco di {0}?
 
 {1}
@@ -702,4 +702,14 @@ Viene usato un download di oggi.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>Un fix applicato blocca la versione di questo gioco. Annulla il fix per aggiornare i DLC.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Per questo gioco è già in corso un download.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Prima dell'aggiornamento dei DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· sbloccato</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· disattivato</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· mancante</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Tutti i DLC sono già sbloccati.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Rimasti fuori: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Riattivare questi DLC di {0}?
+
+{1}
+
+Non viene usato nessun download.</value></data>
 </root>

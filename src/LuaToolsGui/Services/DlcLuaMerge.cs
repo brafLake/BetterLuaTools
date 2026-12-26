@@ -12,6 +12,21 @@ internal static partial class DlcLuaMerge
     [GeneratedRegex(@"^(--[-\s]*)?(addappid|addtoken|setManifestid)\s*\(\s*(\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex LineRegex();
 
+    [GeneratedRegex(@"^(\uFEFF?\s*)--[-\s]*(?=addappid\s*\(\s*(\d+))", RegexOptions.IgnoreCase)]
+    private static partial Regex SwitchedOffRegex();
+
+    /// <summary>Uncomment the addappid lines of <paramref name="ids"/>. Every other byte stays.</summary>
+    public static byte[] SwitchOn(byte[] old, IReadOnlySet<long> ids)
+    {
+        if (ids.Count == 0) return old;
+        var lines = Encoding.UTF8.GetString(old).Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+            if (SwitchedOffRegex().Match(lines[i]) is { Success: true } m
+                && long.TryParse(m.Groups[2].Value, out long id) && ids.Contains(id))
+                lines[i] = m.Groups[1].Value + lines[i][m.Length..];
+        return Encoding.UTF8.GetBytes(string.Join('\n', lines));
+    }
+
     /// <param name="old">The live file, byte for byte.</param>
     /// <param name="newText">The text of the copy just downloaded.</param>
     /// <param name="newLua">The same copy, parsed.</param>

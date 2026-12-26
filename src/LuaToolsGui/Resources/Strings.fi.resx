@@ -690,7 +690,7 @@ Peruuta - jatka lataamista</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Selvä</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 uusi DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} uutta DLC:tä</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Päivitä DLC:t</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Asenna DLC:t</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Ladataanko pelin {0} uusi luettelo?
 
 {1}
@@ -702,4 +702,14 @@ Tämä käyttää yhden tämän päivän latauksista.</value></data>
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>Käytössä oleva korjaus lukitsee pelin version. Peru korjaus, jotta DLC:t voidaan päivittää.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>Tällä pelillä on jo lataus käynnissä.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Ennen DLC-päivitystä ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· avattu</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· pois päältä</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· puuttuu</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Kaikki DLC:t on jo avattu.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Jäi pois: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Otetaanko nämä pelin {0} DLC:t taas käyttöön?
+
+{1}
+
+Latauksia ei kulu.</value></data>
 </root>

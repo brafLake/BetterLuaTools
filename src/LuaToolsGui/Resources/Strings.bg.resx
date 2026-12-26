@@ -690,7 +690,7 @@
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Разбрах</value></data>
   <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ново DLC</value></data>
   <data name="Manage_Dlc_Many" xml:space="preserve"><value>Нови DLC: {0}</value></data>
-  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Актуализиране на DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Инсталиране на DLC</value></data>
   <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Да се изтегли ли новият списък за {0}?
 
 {1}
@@ -702,4 +702,14 @@
   <data name="Dlc_Err_Fix" xml:space="preserve"><value>Приложена поправка фиксира версията на играта. Отменете я, за да актуализирате DLC.</value></data>
   <data name="Dlc_Err_Busy" xml:space="preserve"><value>За тази игра вече тече изтегляне.</value></data>
   <data name="Dlc_Vault_Label" xml:space="preserve"><value>Преди актуализацията на DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· отключено</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· изключено</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· липсва</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Всички DLC вече са отключени.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Не са добавени: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Да се включат ли отново тези DLC на {0}?
+
+{1}
+
+Не се използва изтегляне.</value></data>
 </root>

@@ -52,6 +52,8 @@ public sealed class DlcUpdateTests : IDisposable
         public byte[] Download = [];
         public TaskCompletionSource? HoldDownload;
         public int Lists, Details, Downloads, Running, MostAtOnce;
+        /// <summary>DLCs the "generate DLC" endpoint can produce.</summary>
+        public long[] DlcLuas = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -80,6 +82,14 @@ public sealed class DlcUpdateTests : IDisposable
                         data = new { type = app.Type, name = $"DLC {id}", steam_appid = id, release_date = new { coming_soon = app.Soon, date = "" } },
                     },
                 }));
+            }
+            if (url.Contains("/api/dlc/"))
+            {
+                long id = long.Parse(url.Split("appid=")[1].Split('&')[0]);
+                if (url.Contains("/api/dlc/info")) return Text("{\"haveCount\":1,\"missingCount\":0}");
+                Interlocked.Increment(ref Downloads);
+                return DlcLuas.Contains(id) ? Text($"addappid({id})\n")
+                    : new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") };
             }
             if (url.Contains("check_apis")) return Text("{\"Standard\":\"available\"}");
             if (url.Contains("/api/manifest/download"))
@@ -114,6 +124,9 @@ public sealed class DlcUpdateTests : IDisposable
     private readonly string _plugin, _live, _state;
     private DateTime _now = new(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
     private DlcUpdateService _dlc;
+    private AuthService _auth = null!;
+    private readonly HashSet<long> _subscribed = [];
+    private readonly List<long> _askedSteam = [];
 
     public DlcUpdateTests()
     {
@@ -138,7 +151,7 @@ public sealed class DlcUpdateTests : IDisposable
         _ui.Invoke(() => _queue.StartAsync(default));
 
         // A signed-in session that exists only in memory: nothing is read from this machine.
-        var auth = new AuthService(Path.Combine(_dir.Path, "auth.dat"), _server);
+        var auth = _auth = new AuthService(Path.Combine(_dir.Path, "auth.dat"), _server);
         Set(auth, "_accessToken", "synthetic");
         Set(auth, "_refreshToken", "synthetic");
         Set(auth, "_expiresAt", DateTimeOffset.UtcNow.AddHours(1));
@@ -172,9 +185,13 @@ public sealed class DlcUpdateTests : IDisposable
         new SteamDepotInfo(_server),
         new SteamAppInfoCache(_cache, NullLogger<SteamAppInfoCache>.Instance, Path.Combine(_dir.Path, "details"),
             new HttpClient(_server)),
-        _steam, _settings, _library, _vault, _installer, _queue, _adds,
+        _steam, _settings, _library, _vault, _installer, _queue, _adds, _auth,
         Path.Combine(_dir.Path, "newdlc.json"), _state)
-    { UtcNow = () => _now };
+    {
+        UtcNow = () => _now,
+        SubscribedInSteam = ids => Task.FromResult<IReadOnlySet<long>?>(ids.Where(_subscribed.Contains).ToHashSet()),
+        AskSteamToDownload = (_, dlc) => { _askedSteam.AddRange(dlc); return Task.CompletedTask; },
+    };
 
     private async Task<PluginAddService.AddState> Update()
     {
@@ -309,6 +326,8 @@ public sealed class DlcUpdateTests : IDisposable
         Assert.Equal(before, Live());
         Assert.Single(_vault.GetVariants(AppId));
         Assert.Single(_dlc.Known(AppId));
+        Assert.Equal(Fresh, Assert.Single(state.Dlc!.LeftOut).AppId);
+        Assert.Empty(_askedSteam);
     }
 
     [Fact]
@@ -395,13 +414,15 @@ public sealed class DlcUpdateTests : IDisposable
             NullLogger<HttpServerService>.Instance);
 
         var (_, found) = await Call(server, "HandleGetNewDlc", AppId);
-        Assert.Equal("{\"success\":true,\"dlc\":[{\"appid\":1006,\"name\":\"DLC 1006\"}]}", found);
+        Assert.StartsWith("{\"success\":true,\"dlc\":[{\"appid\":1006,\"name\":\"DLC 1006\"}],\"all\":[", found);
+        Assert.Contains("\"state\":\"off\"", found);
+        Assert.EndsWith("\"cost\":1,\"perDlc\":false,\"pending\":false}", found);
 
-        var (_, refused) = await Call(server, "HandleUpdateDlc", 4040L);
+        var (_, refused) = await Call(server, "StartDlcUpdate", 4040L, "{}");
         Assert.Equal("{\"success\":false,\"code\":\"notAdded\"}", refused);
 
         // "Fast fetch" off: the page shows the same source picker as an add, and picks one.
-        var (_, started) = await Call(server, "HandleUpdateDlc", AppId);
+        var (_, started) = await Call(server, "StartDlcUpdate", AppId, "{\"appid\":220,\"dlc\":[1006]}");
         Assert.Equal("{\"success\":true}", started);
         Assert.True(SpinWait.SpinUntil(() => _adds.GetState(AppId)!.SourcesLoaded, Limit));
         Assert.Equal(0, _server.Downloads);
@@ -411,6 +432,7 @@ public sealed class DlcUpdateTests : IDisposable
         var status = typeof(HttpServerService).GetMethod("HandleAddStatus", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var (_, body) = ((int, string))status.Invoke(server, [AppId])!;
         Assert.Contains("\"dlcAdded\":1", body);
+        Assert.Contains("\"dlcMissing\":[]", body);
     }
 
     [Fact]
@@ -424,6 +446,8 @@ public sealed class DlcUpdateTests : IDisposable
         Assert.True(tile.HasNewDlc);
 
         string? asked = null;
+        await view.LoadDlcAsync(tile);
+        Assert.Equal(["included", "off", "included", "missing"], tile.DlcChoices.Select(c => c.State));
         view.ConfirmDlcUpdate = (body, _) => { asked = body; return false; };
         await view.UpdateDlcCommand.ExecuteAsync(tile);
         Assert.Contains("DLC 1006", asked);
@@ -433,6 +457,117 @@ public sealed class DlcUpdateTests : IDisposable
         await view.UpdateDlcCommand.ExecuteAsync(tile).WaitAsync(Limit);
         Assert.Equal(1, _server.Downloads);
         Assert.False(tile.HasNewDlc);
+    }
+
+    // ── Choosing, switching back on, bought games ────────────────────
+
+    [Fact]
+    public async Task EveryReleasedDlcIsListedWithItsState()
+    {
+        var list = await _dlc.ListAsync(AppId, Limit);
+        Assert.Equal([(Owned, "included"), (Off, "off"), (OwnLua, "included"), (Fresh, "missing")],
+            list.All.Select(d => (d.AppId, d.State)));
+        Assert.Equal(Fresh, Assert.Single(list.New).AppId);
+        Assert.Equal(1, list.Cost);
+        Assert.False(list.PerDlc);
+    }
+
+    [Fact]
+    public async Task ASwitchedOffDlcChosenAloneComesBackWithoutADownload()
+    {
+        _library_Install();
+        byte[] before = Live();
+        Assert.Null(await _dlc.StartAsync(AppId, [Off], autoPick: true));
+        var state = _adds.GetState(AppId)!;
+
+        Assert.Equal(1, state.DlcAdded);
+        Assert.Equal(0, _server.Downloads);
+        Assert.Equal(Encoding.UTF8.GetString(before).Replace("-- addappid(1002)", "addappid(1002)"), File.ReadAllText(_live));
+        Assert.Contains(_vault.GetVariants(AppId), v => v.Kind == LuaVariantKind.Preset);
+        Assert.Equal([Off], _askedSteam);
+    }
+
+    [Fact]
+    public async Task OnlyTheChosenDlcIsAdded()
+    {
+        _server.DlcList += ",1007";
+        _server.Apps[1007] = ("dlc", false);
+        Assert.Null(await _dlc.StartAsync(AppId, [Fresh], autoPick: true));
+        await _dlc.WaitAsync(AppId).WaitAsync(Limit);
+
+        var lua = LuaFileParser.Parse(_live, AppId)!;
+        Assert.Contains(lua.Entries, e => e.Id == Fresh);
+        Assert.DoesNotContain(lua.Entries, e => e.Id == 1007);
+        Assert.DoesNotContain(lua.Entries, e => e.Id == Off);
+    }
+
+    /// <summary>The game is on disk, so Steam has something to download into.</summary>
+    private void _library_Install(long appId = AppId)
+    {
+        string apps = Path.Combine(_dir.Path, "steamapps");
+        Directory.CreateDirectory(Path.Combine(apps, "common", $"g{appId}"));
+        File.WriteAllText(Path.Combine(apps, $"appmanifest_{appId}.acf"), $"\"AppState\"\n{{\n\"installdir\" \"g{appId}\"\n}}");
+    }
+
+    private const long Bought = 394360;
+
+    [Fact]
+    public async Task ABoughtGameGetsOneLuaPerDlcAndKeepsWhatItOwns()
+    {
+        _subscribed.UnionWith([Bought, Owned]);
+        _server.DlcList = "1001,1002,1006";
+        _server.DlcLuas = [Off, Fresh];
+
+        var list = await _dlc.ListAsync(Bought, Limit);
+        Assert.Equal(["included", "missing", "missing"], list.All.Select(d => d.State));
+        Assert.Empty(list.New);
+        Assert.Equal(2, list.Cost);
+        Assert.True(list.PerDlc);
+
+        Assert.Null(await _dlc.StartAsync(Bought));
+        await _dlc.WaitAsync(Bought).WaitAsync(Limit);
+        var state = _adds.GetState(Bought)!;
+
+        Assert.Equal(2, state.DlcAdded);
+        Assert.Empty(state.Dlc!.LeftOut);
+        Assert.True(File.Exists(Path.Combine(_plugin, $"{Fresh}.lua")));
+        Assert.False(File.Exists(Path.Combine(_plugin, $"{Owned}.lua")));
+        Assert.False(File.Exists(Path.Combine(_plugin, $"{Bought}.lua"))); // the base game is not declared
+    }
+
+    [Fact]
+    public async Task AFailureMidwayKeepsWhatGotInAndSaysWhatDidNot()
+    {
+        _subscribed.Add(Bought);
+        _server.DlcList = "1001,1002,1006";
+        _server.DlcLuas = [Owned]; // the next download fails
+
+        Assert.Null(await _dlc.StartAsync(Bought));
+        await _dlc.WaitAsync(Bought).WaitAsync(Limit);
+        var state = _adds.GetState(Bought)!;
+
+        Assert.Equal(1, state.DlcAdded);
+        Assert.Equal([Off, Fresh], state.Dlc!.LeftOut.Select(d => d.AppId));
+        Assert.True(File.Exists(Path.Combine(_plugin, $"{Owned}.lua")));
+    }
+
+    [Fact]
+    public async Task ABoughtGameNeedsASignIn()
+    {
+        _subscribed.Add(Bought);
+        _server.DlcList = "1006";
+        Set(_auth, "_refreshToken", null!);
+        Assert.Equal("login", await _dlc.StartAsync(Bought));
+        Assert.Equal(0, _server.Downloads);
+    }
+
+    [Fact]
+    public async Task AGameSteamDoesNotHaveListsNothing()
+    {
+        var list = await _dlc.ListAsync(Bought, Limit);
+        Assert.Empty(list.All);
+        Assert.Equal("notAdded", await _dlc.StartAsync(Bought));
+        Assert.Equal(0, _server.Lists);
     }
 
     public void Dispose()
