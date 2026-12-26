@@ -28,7 +28,7 @@ namespace LuaToolsGui.Services;
 /// </remarks>
 public class AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log)
 {
-    private readonly string Dir =
+    internal readonly string Dir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
 
     internal AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log, string directory)

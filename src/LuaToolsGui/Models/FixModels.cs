@@ -80,6 +80,9 @@ public class DenuvoDownloadResponse
 /// </remarks>
 public class DenuvoFixRecord
 {
+    // A plan must never authorize deletions. Older, completed records omit this field.
+    [JsonPropertyName("pendingId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PendingId { get; set; }
     [JsonPropertyName("appId")] public long AppId { get; set; }
     [JsonPropertyName("fixId")] public string FixId { get; set; } = "";
     [JsonPropertyName("appliedAt")] public string AppliedAt { get; set; } = "";

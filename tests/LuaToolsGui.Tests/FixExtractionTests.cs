@@ -75,5 +75,50 @@ public sealed class FixExtractionTests : IDisposable
         Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(game, "test")));
     }
 
+    [Fact]
+    public void UnfinishedPlanCannotDeleteAnUnrelatedFile()
+    {
+        string apps = Path.Combine(_root, "steamapps");
+        string game = Path.Combine(apps, "common", "TestGame");
+        string record = ManifestJobFactory.GetFixRecordPath(game, "test");
+        Directory.CreateDirectory(Path.GetDirectoryName(record)!);
+        File.WriteAllText(Path.Combine(apps, "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        File.WriteAllText(record, """{"appId":42,"fixId":"test","pendingId":"11111111111111111111111111111111","files":[{"action":"added","relativePath":"later.txt"}]}""");
+        var unrelated = Path.Combine(game, "later.txt");
+        File.WriteAllText(unrelated, "created after cancellation");
+        var settings = new SettingsService(_root) { SteamPathOverride = _root };
+        var library = new SteamLibraryService(new SteamService(settings));
+        var index = new AppliedFixIndexService(library, Microsoft.Extensions.Logging.Abstractions.NullLogger<AppliedFixIndexService>.Instance, _root);
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        var result = factory.RevertDenuvoFix(42, "test", "TestGame");
+        Assert.True(File.Exists(unrelated));
+        Assert.False(result.Ok);
+        Assert.True(File.Exists(record));
+    }
+
+    [Fact]
+    public void LockedPlanUsesOnlyTheSettledEntriesForThisAttempt()
+    {
+        var path = ManifestJobFactory.GetFixRecordPath(_root, "test");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var plan = new LuaToolsGui.Models.DenuvoFixRecord
+        {
+            AppId = 42, FixId = "test", PendingId = Guid.NewGuid(),
+            Files = [new() { RelativePath = "applied.txt" }, new() { RelativePath = "never-written.txt" }]
+        };
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(plan));
+        using (var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            plan.Files.RemoveAt(1);
+            ManifestJobFactory.SettleFixRecord(path, plan);
+        }
+        var settled = ManifestJobFactory.ReadFixRecord(path);
+        Assert.Equal("applied.txt", Assert.Single(settled!.Files).RelativePath);
+        plan.PendingId = Guid.NewGuid();
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(plan));
+        Assert.Null(ManifestJobFactory.ReadFixRecord(path));
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

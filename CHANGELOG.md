@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- After a cancelled fix, reverting now uses only confirmed changes even if the final record was locked. Files created later are left alone.
 - Big Picture keeps focus on the same action when Steam rebuilds the Play button area.
 - Manage now closes outdated game details and clears bulk selection when the Steam or plugin folder disappears.
 - Closing the store popup during startup now cancels that add in order, and a quick retry waits for the previous cancellation.

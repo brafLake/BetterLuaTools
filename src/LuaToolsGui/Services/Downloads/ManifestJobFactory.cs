@@ -138,9 +138,9 @@ public class ManifestJobFactory(
 
     /// <summary>Marker for a fix that only has the "manifest" slot (version-pinning lua): records that
     /// it was applied so /fixes and the Fixes page stop offering it again.</summary>
-    private static string ManifestMarkerPath(long appId, string fixId) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "LuaToolsGui", "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
+    private static string ManifestMarkerPath(long appId, string fixId, string? root = null) => Path.Combine(
+        root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui"),
+        "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
 
     /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or
     /// (for manifest-only fixes) the manifest-applied marker.</summary>
@@ -169,7 +169,7 @@ public class ManifestJobFactory(
         try
         {
             if (pin?.Rollback() != true) return;
-            try { File.Delete(ManifestMarkerPath(appId, fixId)); } catch { /* only a convenience marker */ }
+            try { File.Delete(ManifestMarkerPath(appId, fixId, fixIndex.Dir)); } catch { /* only a convenience marker */ }
             installer.NotifyLuaRestored(appId);
             PluginLog.Log($"fix {fixId} appid={appId}: files not applied, previous lua restored");
         }
@@ -850,7 +850,7 @@ public class ManifestJobFactory(
             // and is not downloaded again (a manifest-only apply used to leave no trace at all).
             try
             {
-                string marker = ManifestMarkerPath(appId, fixId);
+                string marker = ManifestMarkerPath(appId, fixId, fixIndex.Dir);
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
                 File.WriteAllText(marker, SerializeRecord(new DenuvoFixRecord
                 {
@@ -965,7 +965,8 @@ public class ManifestJobFactory(
             try
             {
                 Directory.CreateDirectory(fixDir);
-                File.WriteAllText(recordPath, SerializeRecord(record));
+                record.PendingId = Guid.NewGuid();
+                AtomicFile.WriteAllText(recordPath, SerializeRecord(record));
             }
             catch (Exception ex)
             {
@@ -1070,8 +1071,7 @@ public class ManifestJobFactory(
             }
 
             record.Files = applied;
-            try { File.WriteAllText(recordPath, SerializeRecord(record)); }
-            catch { /* the provisional record from phase 2 stands: over-broad, but still revertable */ }
+            SettleFixRecord(recordPath, record);
 
             // Index it even on partial failure, for the same reason the record is written: files were
             // backed up, so the fix IS applied and must be listable and revertable. The index is only a
@@ -1154,6 +1154,23 @@ public class ManifestJobFactory(
         catch { return null; } // malformed path (illegal chars, too long): treat as out of bounds
     }
 
+    private static string RecoveryPath(string path, Guid id) =>
+        Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), $"{id:N}.settled");
+
+    internal static void SettleFixRecord(string path, DenuvoFixRecord record)
+    {
+        var id = record.PendingId!.Value;
+        record.PendingId = null;
+        var json = SerializeRecord(record);
+        try { AtomicFile.WriteAllText(path, json); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // If the plan is locked, save the actual changes alongside this attempt's backups.
+            // A second failure must surface to the caller, never report the plan as complete.
+            AtomicFile.WriteAllText(RecoveryPath(path, id), json);
+        }
+    }
+
     /// <summary>Read a fix's revert record from disk, or null if it doesn't exist.</summary>
     internal static DenuvoFixRecord? ReadFixRecord(string recordPath)
     {
@@ -1161,7 +1178,12 @@ public class ManifestJobFactory(
         {
             if (!File.Exists(recordPath)) return null;
             string json = File.ReadAllText(recordPath);
-            return System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(json, JsonOpts);
+            var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(json, JsonOpts);
+            if (record?.PendingId is not Guid id) return record;
+            var recovered = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(
+                File.ReadAllText(RecoveryPath(recordPath, id)), JsonOpts);
+            return recovered is { PendingId: null } && recovered.AppId == record.AppId &&
+                recovered.FixId == record.FixId ? recovered : null;
         }
         catch { return null; }
     }
@@ -1297,7 +1319,7 @@ public class ManifestJobFactory(
 
             // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
             // the UI would keep reading them as applied after a revert).
-            try { string marker = ManifestMarkerPath(appId, fixId); if (File.Exists(marker)) File.Delete(marker); } catch { }
+            try { string marker = ManifestMarkerPath(appId, fixId, fixIndex.Dir); if (File.Exists(marker)) File.Delete(marker); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the
             // stale entry is pruned on the next read anyway, since its record file is now gone.
