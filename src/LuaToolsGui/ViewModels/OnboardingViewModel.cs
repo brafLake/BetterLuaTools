@@ -41,6 +41,10 @@ public partial class OnboardingViewModel : ObservableObject
     /// and plugin status tiles reflect the fresh install).</summary>
     public Func<Task>? RefreshHome { get; set; }
 
+    /// <summary>Applying the choices closes Steam, which may not happen over a running game.</summary>
+    internal Func<bool> SteamCannotBeClosed { get; init; } =
+        () => SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuest))]
     private bool _isSignedIn;
@@ -86,6 +90,13 @@ public partial class OnboardingViewModel : ObservableObject
         if (IsBusy) return;
         bool applyRecommended = ApplyRecommended;
         bool installPlugin = InstallPlugin;
+
+        // Stay open rather than mark the welcome done with nothing applied.
+        if ((applyRecommended || installPlugin) && SteamCannotBeClosed())
+        {
+            _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Steam_GameRunning, error: true);
+            return;
+        }
 
         _cache.OnboardingComplete = true; // seen, never show again
         IsOpen = false;                    // dismiss now, before any slow work
