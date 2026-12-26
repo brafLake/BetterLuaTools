@@ -155,11 +155,11 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         if (AutoUpdate && !forceLocked)
         {
             string lua = File.ReadAllText(sourceLuaPath);
-            File.WriteAllText(dest, CommentOutManifestPins(lua));
+            AtomicFile.WriteAllText(dest, CommentOutManifestPins(lua));
         }
         else
         {
-            File.Copy(sourceLuaPath, dest, overwrite: true);
+            AtomicFile.Copy(sourceLuaPath, dest);
         }
         StampNow(dest);
     }
@@ -297,7 +297,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             // rather than overwrite, which would needlessly fail when Steam has the file open.
             if (!File.Exists(dest))
             {
-                File.Copy(manifestPath, dest, overwrite: false);
+                AtomicFile.Copy(manifestPath, dest);
                 StampNow(dest);
             }
             return new InstallResult(LuaInstalled: false, ManifestCount: 1, Failed: [], Error: null);
@@ -348,9 +348,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     : Path.Combine(depotDir, name);
 
                 // Manifest filenames are content-addressed (the id is a hash of the content), so an
-                // existing one is byte-identical. Skip it. Avoids needless work and, importantly, the
-                // "file in use" failure when Steam is running and already has that manifest open.
-                if (isManifest && File.Exists(dest))
+                // existing complete one is byte-identical. Skip it. Avoids needless work and, importantly,
+                // the "file in use" failure when Steam is running and already has that manifest open.
+                // Another length means a damaged extraction left it there: replace it.
+                if (isManifest && File.Exists(dest) && new FileInfo(dest).Length == entry.Length)
                 {
                     manifestCount++;
                     continue;
@@ -378,7 +379,17 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     }
                     else
                     {
-                        entry.ExtractToFile(dest, overwrite: true);
+                        // Beside the destination first: a bad archive or a full disk must not leave half
+                        // a manifest under the real name.
+                        string staged = Path.Combine(depotDir, $".luatools-{Guid.NewGuid():N}.tmp");
+                        try
+                        {
+                            entry.ExtractToFile(staged);
+                            if (new FileInfo(staged).Length != entry.Length)
+                                throw new InvalidDataException("ZIP entry is shorter or longer than declared.");
+                            File.Move(staged, dest, overwrite: true);
+                        }
+                        finally { try { File.Delete(staged); } catch { /* best effort */ } }
                         StampNow(dest);
                         manifestCount++;
                     }

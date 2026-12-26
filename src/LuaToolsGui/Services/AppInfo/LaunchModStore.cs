@@ -119,18 +119,26 @@ public class LaunchModStore
 
     private void Load()
     {
+        // The backup only stands in for a damaged file. A missing one means every edit was restored.
+        bool existed = File.Exists(_path);
+        var main = Read(_path);
+        _mods = main ?? (existed ? Read(_path + ".bak") : null) ?? [];
+        if (main is null && _mods.Count > 0) Persist(); // or the next start finds no file and forgets them
+    }
+
+    private static Dictionary<int, LaunchMod>? Read(string path)
+    {
         try
         {
-            if (!File.Exists(_path)) return;
-            var loaded = JsonSerializer.Deserialize<List<LaunchMod>>(File.ReadAllText(_path), JsonOpts);
-            if (loaded is not null) _mods = loaded.ToDictionary(m => m.AppId);
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<List<LaunchMod>>(File.ReadAllText(path), JsonOpts)?.ToDictionary(m => m.AppId);
         }
         catch
         {
             // Present but unreadable → keep the file for manual recovery rather than starting empty and
             // overwriting it on the next save.
-            try { File.Move(_path, _path + ".corrupt", overwrite: true); } catch { /* best effort */ }
-            _mods = [];
+            try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return null;
         }
     }
 
@@ -144,6 +152,7 @@ public class LaunchModStore
             if (_mods.Count == 0)
             {
                 if (File.Exists(_path)) File.Delete(_path);
+                if (File.Exists(_path + ".bak")) File.Delete(_path + ".bak");
                 return;
             }
 

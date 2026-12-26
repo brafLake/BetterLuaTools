@@ -4,6 +4,69 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Added
+
+- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library, the store and, for added games, the app's Manage page. It lists each DLC and you tick the ones you want.
+- DLCs released after you added a game are now noticed, and one button adds them without removing the game.
+
+### Fixed
+
+- With a game open, the first-run welcome waits for it to close instead of skipping your choices.
+- A DLC the base game already unlocks is reported as included, so it is not added a second time.
+- Adding a DLC from its Steam store page now unlocks it instead of ending in "No source available".
+- The app no longer closes Steam behind your back while a game is running: it asks you to close the game.
+- A download cut off halfway is no longer taken as an installed tool.
+- A failed write no longer destroys the game's lua: the old one stays.
+- A failed Remove DRM no longer deletes the game's .exe, and it now says it failed.
+- A read-only Steam DLL no longer stops the install, and an older or newer version of our DLL is never taken for the official one.
+- A launch option you restored no longer comes back when the app is opened again.
+- The app's Fixes page lists an applied fix that no source offers any more, so it can still be reverted.
+- A game removed before this update no longer shows its manifest-only fix as still applied.
+- If the file that stores your original launch options is damaged, they are now recovered from its backup.
+- In Steam, an applied fix can still be reverted when its provider is turned off, offline or no longer lists it.
+- A fix that only changes the game's lua no longer stays marked as applied after you remove or re-add the game.
+- Removing a game while a fix or DLC is still downloading now cancels it, so the game does not come back.
+- The daily download counter now shows the right number in Thai, Finnish and Indonesian.
+- A damaged or interrupted manifest download is repaired when you add the game again, instead of reporting success and leaving it broken.
+- If one Steam DLL is locked during installation, neither is replaced, so Steam is not left with a mixed pair.
+- Uninstalling after an update no longer leaves our DLLs behind in Steam.
+- If restoring the original launch options fails, the saved originals are kept so you can try again.
+- A damaged build index is now recovered from its backup, so your saved builds and presets are no longer lost.
+- Opening the app without internet, or while the login server is failing, no longer signs you out.
+- The page of a DLC that the base game already unlocks now says "Included in the base game" instead of offering to add it again.
+- Store (Big Picture): an added game keeps its Remove button when the page address changes, such as after following a link to the reviews.
+- Big Picture: cancelling an add that had just finished shows Remove right away instead of Add.
+- When the app does not answer, our windows in Steam say so and what to do, in your language, instead of showing an internal error.
+- Store: a failed Steam restart is now reported instead of doing nothing.
+- Big Picture: long button names are no longer cut off (Russian, Ukrainian, Bulgarian, Greek, Polish, Finnish).
+- Arabic and Hebrew: punctuation in our windows is on the correct side.
+- Big Picture: cancelling right after pressing Add no longer lets the game be added anyway.
+- Store: when the source search finds nothing to download, the window says so instead of showing "Checking availability" forever.
+- Store: "Failed to start download" now appears in your Steam language.
+- Store (Big Picture): the Remove and Restart buttons of an added game come back if Steam redraws that part of the page.
+- Store (Big Picture): a failed removal says what failed in your language instead of in English.
+- Big Picture: if another message covers the add window (source list or download progress), the add window comes back after you close that message.
+- Big Picture: when the highlighted button disappears from the game page, the controller stays on our other buttons.
+- Migrating from SteamTools now preserves a newer xinput1_4.dll even if an older backup exists. Uninstall restores the newer file and retains the older copy separately.
+- In the store, a failed source selection can be retried. Late removal replies no longer change the controls for a different game.
+- Cancelling an add before it reaches the queue or the local cache now prevents that pending operation from installing files later.
+- Ryuu stays selectable during temporary source lookup failures in Steam and on desktop when configured. Desktop also respects its primary priority.
+- After a cancelled fix, reverting now uses only confirmed changes even if the final record was locked. Files created later are left alone.
+- Big Picture keeps focus on the same action when Steam rebuilds the Play button area.
+- Manage now closes outdated game details and clears bulk selection when the Steam or plugin folder disappears.
+- Closing the store popup during startup now cancels that add in order, and a quick retry waits for the previous cancellation.
+- If preferences are locked at startup, a later save now preserves existing choices and unknown fields. Each damaged file is retained separately for recovery.
+- Automatic updates now recheck open windows, games and active work immediately before restarting the app.
+- A damaged fix download or cancellation during extraction no longer leaves an existing game file empty or partially written.
+- Restarting BetterLuaTools with the Big Picture script removed now clears its old controls from open Steam windows.
+- Invalid numeric or combined mode names now prompt for a new choice instead of silently selecting a mode during migration.
+- Changing games in the desktop library while fixes load no longer opens the previous game's menu.
+- Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
+- In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
+- If BetterLuaTools is closed in the middle of applying a fix, Revert now restores the files it had already changed.
+- Retrying a half-applied fix from Downloads no longer loses the backups of the original game files, and Revert still removes every file the fix added.
+- In Big Picture, cancelling a fix that is still starting now works even if you start a fix for another game right after.
+
 ## v1.0.4 - 2026-12-26
 
 Bug-fix audit of the fork.

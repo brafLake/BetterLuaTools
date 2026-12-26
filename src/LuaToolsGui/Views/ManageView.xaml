@@ -314,6 +314,14 @@
                                     Foreground="#4b5563"
                                     Text="{Binding AddedReleaseLabel}"
                                     TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="#c4b5fd"
+                                    Text="{Binding NewDlcLabel}"
+                                    TextTrimming="CharacterEllipsis"
+                                    Visibility="{Binding HasNewDlc, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -716,6 +724,49 @@
                             Maximum="100"
                             Value="{Binding DataContext.Progress, ElementName=Root}"
                             Visibility="{Binding DataContext.IsBusy, ElementName=Root, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock
+                            Margin="0,0,0,8"
+                            FontSize="12"
+                            Foreground="#c4b5fd"
+                            Text="{Binding NewDlcLabel}"
+                            Visibility="{Binding HasNewDlc, Converter={StaticResource BoolToVis}}" />
+                        <!-- Every released DLC of the game, to tick what to install -->
+                        <StackPanel Margin="0,0,0,8" Visibility="{Binding HasDlc, Converter={StaticResource BoolToVis}}">
+                            <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding DlcChoices}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox
+                                                MinHeight="24"
+                                                IsChecked="{Binding IsChosen}"
+                                                IsEnabled="{Binding CanChoose}">
+                                                <TextBlock FontSize="11.5" TextWrapping="Wrap">
+                                                    <Run Text="{Binding Name, Mode=OneWay}" />
+                                                    <Run Foreground="#6b7280" Text="{Binding StateLabel, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                FontSize="11.5"
+                                Foreground="#9ca3af"
+                                Text="{x:Static res:Strings.Dlc_All_Included}"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding AllDlcIncluded, Converter={StaticResource BoolToVis}}" />
+                            <ui:Button
+                                Margin="0,6,0,0"
+                                HorizontalAlignment="Stretch"
+                                Command="{Binding DataContext.UpdateDlcCommand, ElementName=Root}"
+                                CommandParameter="{Binding}"
+                                Content="{x:Static res:Strings.Manage_Action_UpdateDlc}"
+                                Icon="{ui:SymbolIcon PuzzlePiece24}"
+                                IsEnabled="{Binding NotUpdatingDlc}"
+                                Visibility="{Binding HasDlcToInstall, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
 
                         <ui:Button
                             HorizontalAlignment="Stretch"

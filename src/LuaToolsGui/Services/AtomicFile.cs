@@ -15,6 +15,9 @@ internal static class AtomicFile
     public static void WriteAllBytes(string path, byte[] bytes) =>
         Write(path, tmp => File.WriteAllBytes(tmp, bytes));
 
+    public static void Copy(string source, string path) =>
+        Write(path, tmp => File.Copy(source, tmp));
+
     private static void Write(string path, Action<string> fill)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

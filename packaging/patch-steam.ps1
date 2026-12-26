@@ -212,6 +212,49 @@ function Test-FileText([string]$Path, [string]$Text) {
     return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
 }
 
+# Any version of our build: the DLL already in Steam may be older or newer than this script.
+function Test-OurDll([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)) -cmatch 'v[0-9]+(\.[0-9]+)*-btl'
+}
+
+# Stage on the backup volume so replacement is atomic even when Steam is on another drive.
+# Keep older, different loaders outside steam-bst-original, which uninstall removes.
+function Save-OtherSteamLoader([string]$LoaderPath, [string]$BackupPath, [string]$ArchiveDir) {
+    $stage = Join-Path (Split-Path -Parent $BackupPath) ('.xinput1_4.tmp-' + [guid]::NewGuid().ToString('N'))
+    $saved = $false
+    try {
+        $sourceHash = (Get-FileHash -LiteralPath $LoaderPath -Algorithm SHA256).Hash
+        [IO.File]::Copy($LoaderPath, $stage, $false)
+        if ((Get-FileHash -LiteralPath $stage -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'xinput1_4.dll mudou durante a copia; arquivo original mantido.'
+        }
+        if (Test-Path -LiteralPath $BackupPath -PathType Leaf) {
+            $oldHash = (Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash
+            if ($oldHash -ne $sourceHash) {
+                $archive = Join-Path $ArchiveDir ('xinput1_4.previous-' + [guid]::NewGuid().ToString('N') + '.dll')
+                [IO.File]::Replace($stage, $BackupPath, $archive)
+                Write-Log "backup anterior de xinput1_4.dll preservado em $archive"
+            }
+        } else {
+            [IO.File]::Move($stage, $BackupPath)
+        }
+        if ((Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'backup de xinput1_4.dll nao confirmado; arquivo original mantido.'
+        }
+        $saved = $true
+        if ((Get-FileHash -LiteralPath $LoaderPath -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'xinput1_4.dll mudou antes da remocao; arquivo original mantido.'
+        }
+        Remove-Item -LiteralPath $LoaderPath -Force
+    } finally {
+        # Retain a staged copy on failure when no verified backup exists.
+        if ($saved -and (Test-Path -LiteralPath $stage -PathType Leaf)) {
+            Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 try {
     $payload = $PayloadDir.TrimEnd('\')
     $bstNames = @('OpenSteamTool.dll', 'dwmapi.dll')
@@ -294,7 +337,7 @@ try {
     # The original LuaTools may have put a newer official build in since the backup: that one is what an
     # uninstall has to bring back.
     $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
-    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')
+    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-OurDll $steamDll)
     if ($official) {
         foreach ($name in $bstNames) {
             $dst = Join-Path $steamRoot $name
@@ -323,8 +366,12 @@ try {
                     [IO.File]::WriteAllText($modMarker, "file already matched the mod before BetterLuaTools patch`r`n")
                 }
             } elseif (-not (Test-Path -LiteralPath $bak -PathType Leaf)) {
-                Copy-Item -LiteralPath $dst -Destination $bak -Force
-                Write-Log "backup de $name original salvo em $bak"
+                # After an update the DLL here is our previous one: what was there before us is already on record.
+                $recorded = (Test-Path -LiteralPath $absentMarker) -or (Test-Path -LiteralPath $modMarker)
+                if (-not ($recorded -and (Test-OurDll $dst))) {
+                    Copy-Item -LiteralPath $dst -Destination $bak -Force
+                    Write-Log "backup de $name original salvo em $bak"
+                }
             } else {
                 $bakHash = (Get-FileHash -LiteralPath $bak -Algorithm SHA256).Hash
                 if ($dstHash -ne $bakHash) {
@@ -364,13 +411,22 @@ try {
             Stop-SteamProcesses -SteamRoot $steamRoot
             $stopped = $true
         }
+        # Both DLLs or neither: one held by an antivirus must not leave a mixed pair in Steam.
+        foreach ($name in $bstNames) {
+            $dst = Join-Path $steamRoot $name
+            if (Test-Path -LiteralPath $dst -PathType Leaf) {
+                # A read-only attribute is not a lock: it is cleared, as Copy-Item -Force always did.
+                $item = Get-Item -LiteralPath $dst -Force
+                if ($item.IsReadOnly) { $item.IsReadOnly = $false }
+                [IO.File]::Open($dst, 'Open', 'ReadWrite', 'None').Dispose()
+            }
+        }
         foreach ($name in $bstNames) {
             Copy-Item -LiteralPath (Join-Path $payload $name) -Destination (Join-Path $steamRoot $name) -Force
         }
         if ($hasOther) {
             $aside = Join-Path $bstBackupDir 'xinput1_4.dll'
-            if (Test-Path -LiteralPath $aside -PathType Leaf) { Remove-Item -LiteralPath $otherLoader -Force }
-            else { Move-Item -LiteralPath $otherLoader -Destination $aside }
+            Save-OtherSteamLoader -LoaderPath $otherLoader -BackupPath $aside -ArchiveDir $backupRoot
             Write-Log 'xinput1_4.dll de outro desbloqueador (SteamTools) guardado no backup'
         }
         $createdNow = Set-BstUpdateDisabled -TomlPath $tomlDst

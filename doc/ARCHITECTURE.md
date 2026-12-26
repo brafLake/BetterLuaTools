@@ -95,6 +95,8 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 | GET | `/download-status/{appid}` | Legacy popup status contract (`state: {status, bytesRead, totalBytes, currentApi, error, ...}`). |
 | POST | `/cancel/{appid}` | Cancels `PluginAddService` check AND active `manifest:{appid}` queue item. |
 | POST | `/remove/{appid}` | Cancels in-flight add/check for the appid and waits up to 4 s for an install that is already writing, then `LuaInstaller.Remove` (also used by the Manage page): LoadedAppIds entry, `<appid>.lua` and `.disabled`. Its `Removed` event refreshes Manage, Builds and Home. |
+| GET | `/new-dlc/{appid}` | `{success, dlc, all:[{appid,name,state}], cost, perDlc, pending}` (`DlcUpdateService`). `dlc`: released DLCs an added game lacks; `all`: every released one as `included`/`off`/`missing`, for added games and for bought ones (installed, or the running Steam has them). One Steam check per game per day (`newdlc.json`). |
+| POST | `/update-dlc/{appid}` | Body `{dlc?:[appid]}` (none = every missing one). `{success, code?}` (`fix`, `busy`, `notAdded`, `login`). Progress and cancel as for an add; `/add-status` ends with `dlcAdded` and `dlcMissing`. Added game: one manifest download, and the lua only changes when a chosen DLC gets in; old lines are kept, switched-off ones come back only when chosen. Bought game: one DLC generate per DLC (`<dlc>.lua`, base game not declared). Then `SteamClient.Apps.SetDLCEnabled` asks Steam for the content of an installed game. |
 | GET | `/fixes/{appid}` | Fixes list: `{success, appid, name, headerImage, installed, fixes:[{id,title,description,tags,hasManifest,hasFix,manifestFilename,fixFilename,applied,canApply,canRevert,active}]}`; `success:false,error` when the API lookup fails (distinct from "no fixes"). |
 | POST | `/fixes/{appid}/apply` | Body `{fix,title?,gameName?}`. Validates (files require install dir; not already applied), creates tracker atomically, enqueues manifest (and chains the fix slot) or the fix slot directly. |
 | | (apply, continued) | If the `fix` slot fails or is cancelled after the pinned lua was installed, `FixPinGuard` puts the previous lua back. |
@@ -155,6 +157,7 @@ Scripts are read at startup from `%APPDATA%\LuaToolsGui\bpm-mod\` with fallback 
 | `StartLuaToolsAdd` | POST `/add/{appid}` |
 | `GetLuaToolsAddStatus` | GET `/add-status/{appid}` |
 | `PickLuaToolsAddSource` | POST `/add-source/{appid}` |
+| `GetNewDlc` / `UpdateGameDlc` | GET `/new-dlc/{appid}` / POST `/update-dlc/{appid}` |
 | `OpenSettings` / `OpenFix` | POST `/open/settings` / `/open/fix/{appid}` |
 | `RestartSteam` / `RestartSteamBigPicture` | POST `/restart-steam` / `/restart-steam-bigpicture` |
 | `OpenSteamAppPage` | POST `/open-app/{appid}` |
@@ -247,10 +250,10 @@ Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved fr
 ### Install: fix slot — `ApplyDenuvoFix(file, appId, fixId, gameName, ct)`
 
 1. **Plan**: `ZipFile.OpenRead`; for each file entry: normalize `/`; skip+count entries under `.luatools-fix/` (never let a fix plant a revert record); `ResolveInside(installDir, entry.FullName)` (zip-slip containment) must resolve inside the install dir; enforce limits (8 GB per entry, 32 GB planned total); plan `(relPath, dest, bakRel?, entry)` where `bakRel = <fixKey>/<relPath>.bak` when the destination already exists.
-2. **Commit**: writes the provisional record (`<installDir>\.luatools-fix\<fixKey>.json`) listing planned entries; a failure here aborts untouched.
-3. **Apply**: for each planned entry: if token cancelled → stop before the entry (`interrupted = true`); back up existing files (`bakAbs` never overwritten) and hash the original (`HashBefore`); create directories and `ExtractToFile(overwrite: true)`; hash what landed (`HashAfter`); failures stay out of `applied` (`failed++`).
+2. **Commit**: creates the journal (`<fixKey>\<pendingId>.journal`) and writes the provisional record (`<installDir>\.luatools-fix\<fixKey>.json`, with `pendingId`) listing planned entries; a failure here aborts untouched. Each file is staged beside its destination and journalled with its hashes before it replaces it, so revert can trust exactly those entries if the process dies. A retry over an existing record inherits its entries: files it added stay `added`, backed-up originals stay the originals.
+3. **Apply**: for each planned entry: if token cancelled → stop before the entry (`interrupted = true`); back up existing files (`bakAbs` never overwritten) and hash the original (`HashBefore`); create directories, extract to a `.luatools-*.tmp` file, verify its length and move it over the destination; hash what landed (`HashAfter`); failures stay out of `applied` (`failed++`).
 4. **Settle**:
-   - `applied.Count == 0`: delete the provisional record and the `<fixKey>` backup folder, do not index, return failure (or `Err_CancelledByUser` if interrupted; no toast when interrupted).
+   - `applied.Count == 0` and nothing inherited: delete the provisional record and the `<fixKey>` backup folder, do not index, return failure (or `Err_CancelledByUser` if interrupted; no toast when interrupted).
    - Otherwise rewrite record with settled entries, `fixIndex.Add(...)`.
    - Interrupted: returns `JobResult(false, PartiallyApplied(failed + notApplied), installDir)`; the queue then finishes the item as `Cancelled` because the token is cancelled and `result.Ok` is false.
    - `failed > 0`: `Fixes_Toast_PartiallyApplied`.

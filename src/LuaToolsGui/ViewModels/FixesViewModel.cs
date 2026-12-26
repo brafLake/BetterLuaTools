@@ -125,11 +125,12 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private readonly ManifestJobFactory jobs;
     private readonly SteamLibraryService library;
     private readonly SteamService steam;
+    private readonly AppliedFixIndexService applied;
 
     public FixesViewModel(
         LuaToolsApiClient api, AuthService auth, CoverCache covers, ToastService toast,
         SettingsService settings, DownloadQueue queue, ManifestJobFactory jobs,
-        SteamLibraryService library, SteamService steam)
+        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied)
     {
         this.api = api;
         this.auth = auth;
@@ -140,6 +141,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         this.jobs = jobs;
         this.library = library;
         this.steam = steam;
+        this.applied = applied;
         InitPageSize(settings.FixesPageSize);
     }
 
@@ -250,13 +252,25 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             try { listing = await api.GetDenuvoListingsAsync(); }
             catch { /* shown below when Ryuu has nothing either */ }
             var ryuu = await ryuuTask;
-            if (listing is null && ryuu.Count == 0)
+            // Scanned rather than read from the index, which misses a fix the app closed in the middle of.
+            var recorded = await Task.Run(() => applied.Scan(CancellationToken.None));
+            if (listing is null && ryuu.Count == 0 && recorded.Count == 0)
             {
                 EmptyMessage = Resources.Strings.Fixes_Err_Load;
                 return;
             }
             _knownTags = listing?.Tags.ToList() ?? [];
             var data = RyuuFixes.Merge(listing, ryuu);
+            // A game whose applied fix no source lists still needs a card, or there is no way to revert it.
+            foreach (var group in recorded.GroupBy(r => r.AppId.ToString()))
+                if (data.Games.All(g => g.AppId != group.Key))
+                    data.Games.Add(new DenuvoGameListing
+                    {
+                        AppId = group.Key,
+                        Name = group.First().GameName,
+                        HeaderImage = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{group.Key}/header.jpg",
+                        FixCount = group.Count(),
+                    });
 
             _allGames = data.Games.Select(g => new FixGameCardVm(g)).ToList();
             Tags.Clear();
@@ -395,15 +409,18 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             var found = data?.Fixes.ToList() ?? [];
             if (long.TryParse(game.AppId, out long ryuuAppId) && ryuu.TryGetValue(ryuuAppId, out var entries))
                 found.AddRange(entries.Select(e => RyuuFixes.ToFix(e, _knownTags)));
+            // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
+            // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
+            long gameAppId = 0;
+            string? installDir = long.TryParse(game.AppId, out gameAppId)
+                ? await Task.Run(() => library.GetInstallDir(gameAppId))
+                : null;
+            if (!ReferenceEquals(SelectedGame, game)) return;
+            ManifestJobFactory.AddUnlisted(found, ManifestJobFactory.RecordedFixes(gameAppId, installDir));
             if (found.Count > 0)
             {
                 _allFixes = found.Select(f => new FixItemVm(f)).ToList();
 
-                // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
-                // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
-                string? installDir = long.TryParse(game.AppId, out long gameAppId)
-                    ? await Task.Run(() => library.GetInstallDir(gameAppId))
-                    : null;
                 foreach (var f in _allFixes)
                 {
                     f.GameInstalled = installDir is not null;

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -263,47 +264,89 @@ public class SettingsService
     }
 
 
-    private void Load()
-    {
-        // Prefer the primary file; fall back to the last-good .bak. Crucially, NEVER silently reset a
-        // corrupt-but-present file to defaults (a later Save would then overwrite it and lose real data).
-        // Move it aside to .corrupt so it's preserved and can't be clobbered.
-        if (TryLoad(_filePath)) return;
-        PreserveCorrupt(_filePath);
-        if (TryLoad(BakPath)) return;
-        _settings = new AppSettings();
-    }
+    private enum ReadResult { Loaded, Missing, Invalid, Unavailable }
 
-    private bool TryLoad(string path)
+    // An unreadable file may contain valid preferences. Do not treat an I/O error as corrupt or absent.
+    private bool _needsRecovery;
+    private readonly HashSet<string> _pendingChanges = [];
+
+    private static ReadResult TryRead(string path, out AppSettings? settings)
     {
+        settings = null;
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                if (!File.Exists(path)) return false;
-                if (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) is not { } loaded) return false;
-                _settings = loaded;
-                return true;
+                settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path));
+                return settings is null ? ReadResult.Invalid : ReadResult.Loaded;
             }
-            catch (IOException) when (attempt < 5) { Thread.Sleep(60); } // locked for a moment (antivirus, backup)
-            catch { return false; } // truncated / invalid JSON → caller falls through
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return ReadResult.Missing; }
+            catch (JsonException) { return ReadResult.Invalid; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 5) return ReadResult.Unavailable;
+                Thread.Sleep(60);
+            }
         }
     }
 
-    /// <summary>A present-but-unparseable settings file is moved aside (not deleted) so its contents survive
-    /// for manual recovery and a subsequent Save can't overwrite it.</summary>
-    private static void PreserveCorrupt(string path)
+    private void Load()
+    {
+        _needsRecovery = !TryRecover(out var recovered);
+        if (!_needsRecovery) _settings = recovered;
+    }
+
+    private bool TryRecover(out AppSettings settings)
+    {
+        settings = new();
+        var primary = TryRead(_filePath, out var loaded);
+        if (primary == ReadResult.Loaded) { settings = loaded!; return true; }
+        if (primary == ReadResult.Unavailable) return false;
+
+        // Keep each invalid primary for recovery, and refuse to save if the move fails.
+        if (primary == ReadResult.Invalid && !PreserveCorrupt(_filePath)) return false;
+
+        var backup = TryRead(BakPath, out loaded);
+        if (backup == ReadResult.Unavailable) return false;
+        if (backup == ReadResult.Loaded) settings = loaded!;
+        return true;
+    }
+
+    private static bool PreserveCorrupt(string path)
     {
         try
         {
-            if (File.Exists(path) && new FileInfo(path).Length > 0)
-                File.Move(path, path + ".corrupt", overwrite: true);
+            File.Move(path, path + ".corrupt." + Guid.NewGuid().ToString("N"));
+            return true;
         }
-        catch { /* best effort */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private void Save()
+    private void Save([CallerMemberName] string? member = null)
     {
+        if (_needsRecovery)
+        {
+            if (member is not null) _pendingChanges.Add(member);
+            if (!TryRecover(out var recovered))
+                return; // Keep pending edits in memory until the next save can safely merge them.
+
+            // Keep only settings explicitly changed while the original was inaccessible.
+            foreach (string name in _pendingChanges)
+            {
+                string[] names = name == nameof(RyuuAuthKey)
+                    ? [nameof(AppSettings.RyuuAuthKey), nameof(AppSettings.RyuuAuthKeyProtected)] : [name];
+                foreach (string property in names)
+                {
+                    var p = typeof(AppSettings).GetProperty(property);
+                    if (p is not null) p.SetValue(recovered, p.GetValue(_settings));
+                }
+            }
+            _settings = recovered;
+            _pendingChanges.Clear();
+            _needsRecovery = false;
+            LoadRyuuKey();
+        }
         // Nothing worth persisting → don't leave a settings file behind.
         // Every persisted field must be listed here. A field left out is treated as "nothing worth
         // keeping", so a user whose ONLY change was that setting gets the file deleted and the setting

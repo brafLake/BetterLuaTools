@@ -214,7 +214,8 @@ public static class BetterLuaToolsBootstrap
             }
             byte[] bytes = File.ReadAllBytes(local);
             string text = System.Text.Encoding.ASCII.GetString(bytes);
-            return text.Contains("v1.1.1-btl", StringComparison.Ordinal);
+            // Any version of our build, so one from before an update is still recognised.
+            return System.Text.RegularExpressions.Regex.IsMatch(text, @"v[0-9]+(\.[0-9]+)*-btl");
         }
         catch { return false; }
     }
@@ -341,7 +342,7 @@ public static class BetterLuaToolsBootstrap
         return steam.IsValid ? steam.EffectivePath!.TrimEnd('\\') : null;
     }
 
-    private static bool IsTomlUpdateDisabled(string path)
+    internal static bool IsTomlUpdateDisabled(string path)
     {
         try
         {
@@ -350,14 +351,16 @@ public static class BetterLuaToolsBootstrap
             foreach (string raw in File.ReadAllLines(path))
             {
                 string line = raw.Trim();
-                if (line.StartsWith("[") && line.EndsWith("]"))
+                int hash = line.IndexOf('#');
+                string body = (hash >= 0 ? line[..hash] : line).Trim();
+                // TOML table headers may have a trailing comment. A different table, including an
+                // array of tables, ends the update section before any of its keys are examined.
+                if (body.StartsWith('[') && body.EndsWith(']'))
                 {
-                    inUpdate = string.Equals(line[1..^1].Trim(), "update", StringComparison.OrdinalIgnoreCase);
+                    inUpdate = string.Equals(body[1..^1].Trim(), "update", StringComparison.OrdinalIgnoreCase);
                     continue;
                 }
                 if (!inUpdate) continue;
-                int hash = line.IndexOf('#');
-                string body = (hash >= 0 ? line[..hash] : line).Trim();
                 int eq = body.IndexOf('=');
                 if (eq <= 0) continue;
                 string key = body[..eq].Trim();

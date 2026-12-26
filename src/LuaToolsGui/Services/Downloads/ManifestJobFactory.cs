@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using LuaToolsGui.Models;
@@ -36,7 +36,8 @@ public class ManifestJobFactory(
         long appId, string? gameName, string sourceName, bool needsKey,
         Func<DownloadedFile, DownloadItem, CancellationToken, Task<bool>>? confirm = null,
         Action<DownloadItem, JobResult?>? onFinished = null,
-        Action? onReveal = null)
+        Action? onReveal = null,
+        Func<DownloadedFile, CancellationToken, JobResult>? install = null)
     {
         string title = gameName ?? appId.ToString();
         return new DownloadJob(
@@ -49,7 +50,12 @@ public class ManifestJobFactory(
             (_, progress, ct) => needsKey
                 ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
                 : DownloadManifestWithFallbackAsync(appId, sourceName, gameName, progress, ct),
-            (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
+            (file, _, ct) =>
+            {
+                if (install is null) return Task.FromResult(InstallManifest(file, appId, title));
+                try { return Task.FromResult(install(file, ct)); }
+                finally { DeleteStaged(file.FilePath); }
+            },
             confirm,
             onFinished,
             onReveal);
@@ -138,13 +144,73 @@ public class ManifestJobFactory(
 
     /// <summary>Marker for a fix that only has the "manifest" slot (version-pinning lua): records that
     /// it was applied so /fixes and the Fixes page stop offering it again.</summary>
-    private static string ManifestMarkerPath(long appId, string fixId) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "LuaToolsGui", "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
+    private static string ManifestMarkerPath(long appId, string fixId, string? root = null) => Path.Combine(
+        root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui"),
+        "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
+
+    /// <summary>The fixes with a readable revert record in this game's folder.</summary>
+    internal static IReadOnlyList<DenuvoFixRecord> RecordedFixes(long appId, string? installDir)
+    {
+        if (installDir is null) return [];
+        try
+        {
+            string dir = Path.Combine(installDir, FixRecordDir);
+            if (!Directory.Exists(dir)) return [];
+            return Directory.GetFiles(dir, "*.json").Select(ReadFixRecord)
+                .OfType<DenuvoFixRecord>()
+                .Where(r => r.FixId.Length > 0 && (r.AppId == appId || r.AppId == 0))
+                .ToList();
+        }
+        catch { return []; }
+    }
+
+    /// <summary>Add the applied fixes no source lists now (provider off, offline, taken down), so both the
+    /// app and the page in Steam can still revert them.</summary>
+    internal static void AddUnlisted(List<DenuvoFix> listed, IReadOnlyList<DenuvoFixRecord> recorded)
+    {
+        foreach (var record in recorded)
+            if (!listed.Any(f => string.Equals(f?.Id, record.FixId, StringComparison.OrdinalIgnoreCase)))
+                listed.Add(new DenuvoFix
+                {
+                    Id = record.FixId,
+                    // A lua.tools id says nothing to a person: the generic name is used instead.
+                    Title = RyuuFixes.IsRyuu(record.FixId) ? Path.GetFileNameWithoutExtension(record.FixId[RyuuFixes.IdPrefix.Length..]) : "",
+                    HasFix = true,
+                });
+    }
+
+    /// <summary>A manifest-only fix is its lua: once the game is removed or added again, it is gone.</summary>
+    private static bool MarkerStillHolds(string marker, long appId, string? luaDir)
+    {
+        if (!File.Exists(marker)) return false;
+        var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(File.ReadAllText(marker), JsonOpts);
+        if (record?.LuaPath is { } lua) return File.Exists(lua) && FileHash.Matches(lua, record.LuaHash);
+        // Older markers did not note the lua: only a game with no lua at all is certainly not applied.
+        return luaDir is null || File.Exists(Path.Combine(luaDir, $"{appId}.lua"));
+    }
+
+    /// <summary>
+    /// True when an applied fix holds this game's version, so its lua must not be refreshed: the fix's own
+    /// lua is still the live one, or the fix's files are in the game and the lua pins depots.
+    /// </summary>
+    internal static bool FixPinsVersion(long appId, string? installDir, string luaPath, string stateRoot)
+    {
+        string dir = Path.Combine(stateRoot, "fixstate", appId.ToString());
+        try
+        {
+            if (Directory.Exists(dir))
+                foreach (string marker in Directory.GetFiles(dir, "*.json"))
+                    try { if (MarkerStillHolds(marker, appId, Path.GetDirectoryName(luaPath))) return true; }
+                    catch (System.Text.Json.JsonException) { /* a damaged marker says nothing */ }
+        }
+        catch { return true; } // cannot tell: leave the game alone
+        return RecordedFixes(appId, installDir).Count > 0
+            && LuaFileParser.Parse(luaPath, appId)?.HasActivePins != false;
+    }
 
     /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or
     /// (for manifest-only fixes) the manifest-applied marker.</summary>
-    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix)
+    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix, string? stateRoot = null, string? luaDir = null)
     {
         if (installDir is not null)
         {
@@ -152,7 +218,7 @@ public class ManifestJobFactory(
         }
         if (!fix.HasFix && fix.HasManifest)
         {
-            try { return File.Exists(ManifestMarkerPath(appId, fix.Id)); } catch { }
+            try { return MarkerStillHolds(ManifestMarkerPath(appId, fix.Id, stateRoot), appId, luaDir); } catch { }
         }
         return false;
     }
@@ -169,7 +235,7 @@ public class ManifestJobFactory(
         try
         {
             if (pin?.Rollback() != true) return;
-            try { File.Delete(ManifestMarkerPath(appId, fixId)); } catch { /* only a convenience marker */ }
+            try { File.Delete(ManifestMarkerPath(appId, fixId, fixIndex.Dir)); } catch { /* only a convenience marker */ }
             installer.NotifyLuaRestored(appId);
             PluginLog.Log($"fix {fixId} appid={appId}: files not applied, previous lua restored");
         }
@@ -850,13 +916,15 @@ public class ManifestJobFactory(
             // and is not downloaded again (a manifest-only apply used to leave no trace at all).
             try
             {
-                string marker = ManifestMarkerPath(appId, fixId);
+                string marker = ManifestMarkerPath(appId, fixId, fixIndex.Dir);
                 Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
                 File.WriteAllText(marker, SerializeRecord(new DenuvoFixRecord
                 {
                     AppId = appId,
                     FixId = fixId,
                     AppliedAt = DateTimeOffset.UtcNow.ToString("o"),
+                    LuaPath = installer.LuaPath(appId),
+                    LuaHash = FileHash.Sha256(installer.LuaPath(appId)),
                 }));
             }
             catch { /* marker is a convenience; the lua is already installed */ }
@@ -870,6 +938,9 @@ public class ManifestJobFactory(
             DeleteStaged(file.FilePath);
         }
     }
+
+    /// <summary>Test seam: stands in for the process dying after the files were written.</summary>
+    internal Action? BeforeSettle;
 
     /// <summary>Denuvo fix slot: extract into the game folder. Only possible if the game is installed.
     /// Existing files are backed up as .bak inside .luatools-fix/ so the fix can be reverted.</summary>
@@ -917,6 +988,12 @@ public class ManifestJobFactory(
                 AppliedAt = DateTimeOffset.UtcNow.ToString("o"),
             };
 
+            // A retry from the Downloads page runs on top of what the first attempt left. Its record is
+            // the only proof of which files the fix created and which originals are backed up.
+            bool hadRecord = File.Exists(recordPath);
+            var previous = new Dictionary<string, DenuvoFixRecordEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var old in ReadFixRecord(recordPath)?.Files ?? []) previous[old.RelativePath] = old;
+
             // ── Phase 1: plan. File.Exists only; nothing on disk changes yet. ──────────────────────
             using var archive = ZipFile.OpenRead(file.FilePath);
             var plan = new List<(string RelPath, string Dest, string? BakRel, ZipArchiveEntry Entry)>();
@@ -950,7 +1027,13 @@ public class ManifestJobFactory(
                 // then skipped backing the second one up while still recording it as "modified" pointing
                 // at the first one's backup — so a revert restored one file with the other's contents,
                 // or silently restored nothing once the .bak was consumed.
-                plan.Add((relPath, dest, File.Exists(dest) ? $"{fixKey}/{relPath}.bak" : null, entry));
+                // What an earlier attempt added is still ours to delete, and what it backed up is still the
+                // original: neither must be mistaken for a game file that needs a new backup.
+                var old = previous.GetValueOrDefault(relPath);
+                string? bak = old?.Action == "modified" ? old.BackupPath
+                    : old is not null && File.Exists(dest) && FileHash.Matches(dest, old.HashAfter) ? null
+                    : File.Exists(dest) ? $"{fixKey}/{relPath}.bak" : null;
+                plan.Add((relPath, dest, bak, entry));
             }
 
             // ── Phase 2: commit. Nothing has been touched yet, so failing here costs nothing. ──────
@@ -965,7 +1048,13 @@ public class ManifestJobFactory(
             try
             {
                 Directory.CreateDirectory(fixDir);
-                File.WriteAllText(recordPath, SerializeRecord(record));
+                record.PendingId = Guid.NewGuid();
+                // The journal exists before the plan does: a plan without one cannot be trusted.
+                string journal = JournalPath(recordPath, record.PendingId.Value);
+                Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+                File.WriteAllBytes(journal, []);
+                foreach (var old in previous.Values) AppendJournal(journal, old);
+                AtomicFile.WriteAllText(recordPath, SerializeRecord(record));
             }
             catch (Exception ex)
             {
@@ -997,7 +1086,7 @@ public class ManifestJobFactory(
                             RelativePath = relPath,
                             Action = "modified",
                             BackupPath = bakRel,
-                            HashBefore = FileHash.Sha256(dest),
+                            HashBefore = previous.GetValueOrDefault(relPath)?.HashBefore ?? FileHash.Sha256(dest),
                         };
                     }
                     else
@@ -1005,20 +1094,54 @@ public class ManifestJobFactory(
                         recordEntry = new DenuvoFixRecordEntry { RelativePath = relPath, Action = "added" };
                     }
 
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    entry.ExtractToFile(dest, overwrite: true);
-
-                    // Hash what we just wrote. This is what a later revert checks the file against to
-                    // prove nothing has replaced it since — another fix layered on top, a game update, a
-                    // hand-edit. Set after the extract so it describes the file as it really landed.
-                    recordEntry.HashAfter = FileHash.Sha256(dest);
+                    string destDir = Path.GetDirectoryName(dest)!;
+                    Directory.CreateDirectory(destDir);
+                    // Extract beside the destination. Opening the destination directly truncates it
+                    // before decompression can discover a corrupt archive or a write failure.
+                    string staged = Path.Combine(destDir, $".luatools-{Guid.NewGuid():N}.tmp");
+                    bool ownsStaged = false;
+                    try
+                    {
+                        using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        {
+                            ownsStaged = true;
+                            using var input = entry.Open();
+                            byte[] buffer = new byte[81920];
+                            long remaining = entry.Length;
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                if (read > remaining) throw new InvalidDataException("ZIP entry exceeds its declared length.");
+                                output.Write(buffer, 0, read);
+                                remaining -= read;
+                            }
+                            if (remaining != 0) throw new InvalidDataException("ZIP entry is shorter than its declared length.");
+                        }
+                        File.SetLastWriteTime(staged, entry.LastWriteTime.DateTime);
+                        recordEntry.HashAfter = FileHash.Sha256(staged);
+                        ct.ThrowIfCancellationRequested();
+                        // Written down before the file changes, so a killed process leaves proof.
+                        AppendJournal(JournalPath(recordPath, record.PendingId!.Value), recordEntry);
+                        File.Move(staged, dest, overwrite: bakRel is not null || previous.ContainsKey(relPath));
+                        ownsStaged = false;
+                    }
+                    finally
+                    {
+                        if (ownsStaged) try { File.Delete(staged); } catch { /* best effort */ }
+                    }
                     applied.Add(recordEntry);
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { interrupted = true; break; }
                 catch { failed++; } // entry stays OUT of `applied`, so the settled record won't claim it
             }
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────
-            if (applied.Count == 0)
+            // Files this attempt did not reach keep the entry an earlier one gave them.
+            var written = new HashSet<string>(applied.Select(a => a.RelativePath), StringComparer.OrdinalIgnoreCase);
+            var carried = previous.Values.Where(old => !written.Contains(old.RelativePath)).ToList();
+
+            if (applied.Count == 0 && carried.Count == 0)
             {
                 // Nothing landed: the provisional record is a lie (it lists files with no backup and
                 // would make /fixes and the Fixes page report the fix as applied). Remove it, drop any
@@ -1026,8 +1149,9 @@ public class ManifestJobFactory(
                 try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
                 try
                 {
+                    // An unreadable earlier record may still own these backups.
                     string backupDir = Path.Combine(fixDir, fixKey);
-                    if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true);
+                    if (!hadRecord && Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true);
                 }
                 catch { }
                 string failErr = interrupted
@@ -1041,9 +1165,9 @@ public class ManifestJobFactory(
                 return new JobResult(false, failErr);
             }
 
-            record.Files = applied;
-            try { File.WriteAllText(recordPath, SerializeRecord(record)); }
-            catch { /* the provisional record from phase 2 stands: over-broad, but still revertable */ }
+            record.Files = [.. applied, .. carried];
+            BeforeSettle?.Invoke();
+            SettleFixRecord(recordPath, record);
 
             // Index it even on partial failure, for the same reason the record is written: files were
             // backed up, so the fix IS applied and must be listable and revertable. The index is only a
@@ -1126,6 +1250,52 @@ public class ManifestJobFactory(
         catch { return null; } // malformed path (illegal chars, too long): treat as out of bounds
     }
 
+    private static string RecoveryPath(string path, Guid id) =>
+        Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), $"{id:N}.settled");
+
+    private static string JournalPath(string path, Guid id) => Path.ChangeExtension(RecoveryPath(path, id), ".journal");
+
+    private static void AppendJournal(string journal, DenuvoFixRecordEntry entry)
+    {
+        using var stream = new FileStream(journal, FileMode.Append, FileAccess.Write, FileShare.Read);
+        stream.Write(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(entry) + "\n"));
+        stream.Flush(flushToDisk: true);
+    }
+
+    /// <summary>What an unsettled attempt inherited plus what it got as far as writing.</summary>
+    private static List<DenuvoFixRecordEntry> ReadJournal(string journal)
+    {
+        var entries = new List<DenuvoFixRecordEntry>();
+        foreach (var line in File.ReadAllLines(journal))
+        {
+            try
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecordEntry>(line, JsonOpts) is { } entry)
+                {
+                    // A retry writes the same file again: the newest line describes it.
+                    entries.RemoveAll(e => string.Equals(e.RelativePath, entry.RelativePath, StringComparison.OrdinalIgnoreCase));
+                    entries.Add(entry);
+                }
+            }
+            catch (System.Text.Json.JsonException) { /* a torn last line: that file was never replaced */ }
+        }
+        return entries;
+    }
+
+    internal static void SettleFixRecord(string path, DenuvoFixRecord record)
+    {
+        var id = record.PendingId!.Value;
+        record.PendingId = null;
+        var json = SerializeRecord(record);
+        try { AtomicFile.WriteAllText(path, json); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // If the plan is locked, save the actual changes alongside this attempt's backups.
+            // A second failure must surface to the caller, never report the plan as complete.
+            AtomicFile.WriteAllText(RecoveryPath(path, id), json);
+        }
+    }
+
     /// <summary>Read a fix's revert record from disk, or null if it doesn't exist.</summary>
     internal static DenuvoFixRecord? ReadFixRecord(string recordPath)
     {
@@ -1133,7 +1303,17 @@ public class ManifestJobFactory(
         {
             if (!File.Exists(recordPath)) return null;
             string json = File.ReadAllText(recordPath);
-            return System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(json, JsonOpts);
+            var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(json, JsonOpts);
+            if (record?.PendingId is not Guid id) return record;
+            if (!File.Exists(RecoveryPath(recordPath, id)))
+            {
+                record.Files = ReadJournal(JournalPath(recordPath, id)); // throws when there is none
+                return record;
+            }
+            var recovered = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(
+                File.ReadAllText(RecoveryPath(recordPath, id)), JsonOpts);
+            return recovered is { PendingId: null } && recovered.AppId == record.AppId &&
+                recovered.FixId == record.FixId ? recovered : null;
         }
         catch { return null; }
     }
@@ -1269,7 +1449,7 @@ public class ManifestJobFactory(
 
             // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
             // the UI would keep reading them as applied after a revert).
-            try { string marker = ManifestMarkerPath(appId, fixId); if (File.Exists(marker)) File.Delete(marker); } catch { }
+            try { string marker = ManifestMarkerPath(appId, fixId, fixIndex.Dir); if (File.Exists(marker)) File.Delete(marker); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the
             // stale entry is pruned on the next read anyway, since its record file is now gone.

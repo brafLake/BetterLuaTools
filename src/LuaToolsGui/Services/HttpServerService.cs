@@ -197,6 +197,9 @@ public class HttpServerService : IHostedService
                 var p when MatchGet(req.HttpMethod, p, "/download-status/{appid}", out var id) => HandleStatus(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/cancel/{appid}", out var id) => HandleCancel(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/remove/{appid}", out var id) => await HandleRemove(AppIdOf(id)),
+                // DLCs released after the game was added.
+                var p when MatchGet(req.HttpMethod, p, "/new-dlc/{appid}", out var id) => await HandleGetNewDlc(AppIdOf(id)),
+                var p when MatchPost(req.HttpMethod, p, "/update-dlc/{appid}", out var id) => await HandleUpdateDlc(AppIdOf(id), req),
                 // Big Picture mod: LuaTools fixes (Denuvo/OnlineFix/Rockstar/generic) for the game page.
                 var p when MatchGet(req.HttpMethod, p, "/fixes/{appid}", out var id) => await HandleGetFixes(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/fixes/{appid}/apply", out var id) => await HandleApplyFix(AppIdOf(id), req),
@@ -296,7 +299,22 @@ public class HttpServerService : IHostedService
     private Task<(int, string)> HandleHas(long appId)
     {
         var exists = _installer.ReadInstalledLua(appId) != null;
-        return Task.FromResult((200, Json(new { success = true, exists })));
+        // A DLC another game's lua already unlocks needs no lua of its own.
+        return Task.FromResult((200, !exists && IncludedIn(appId) is { } includedIn
+            ? Json(new { success = true, exists, includedIn })
+            : Json(new { success = true, exists })));
+    }
+
+    private long? IncludedIn(long appId)
+    {
+        if (_steam.StPlugInDir is not { } dir || !Directory.Exists(dir)) return null;
+        foreach (string path in Directory.GetFiles(dir, "*.lua"))
+        {
+            if (!path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                || !long.TryParse(Path.GetFileNameWithoutExtension(path), out long owner) || owner == appId) continue;
+            if (LuaFileParser.Parse(path, owner)?.Entries.Any(e => e.Id == appId) == true) return owner;
+        }
+        return null;
     }
 
     // ── Steam-plugin add: drive + reflect the real DownloadViewModel ──
@@ -362,10 +380,52 @@ public class HttpServerService : IHostedService
             installFailed = st.InstallFailed,
             error = st.Error,
             installed = completed,
+            // Only for a DLC update: how many were added; 0 = the source does not have them yet.
+            dlcAdded = st.DlcAdded,
+            // Chosen DLCs that did not get in.
+            dlcMissing = st.DlcAdded is null || st.Dlc is null ? null
+                : st.Dlc.LeftOut.Select(d => new { appid = d.AppId, name = d.Name }),
             busy = st.Busy,
             luaOnDisk = onDisk,
             stateAvailable = true,
         }));
+    }
+
+    // The page gives up after 20 s; a check still running then shows up on the next visit.
+    private static readonly TimeSpan NewDlcPatience = TimeSpan.FromSeconds(8);
+
+    private async Task<(int, string)> HandleGetNewDlc(long appId)
+    {
+        var list = await _services.GetRequiredService<DlcUpdateService>().ListAsync(appId, NewDlcPatience);
+        return (200, Json(new
+        {
+            success = true,
+            dlc = list.New.Select(d => new { appid = d.AppId, name = d.Name }),
+            all = list.All.Select(d => new { appid = d.AppId, name = d.Name, state = d.State }),
+            cost = list.Cost,
+            perDlc = list.PerDlc,
+            pending = list.Pending,
+        }));
+    }
+
+    private async Task<(int, string)> HandleUpdateDlc(long appId, HttpListenerRequest req) =>
+        await StartDlcUpdate(appId, await ReadRequestBodyAsync(req));
+
+    /// <summary>Body: <c>{dlc?: [appid, …]}</c>; without the list every missing DLC is added.</summary>
+    private async Task<(int, string)> StartDlcUpdate(long appId, string body)
+    {
+        HashSet<long>? chosen = null;
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("dlc", out var list) && list.ValueKind == JsonValueKind.Array)
+                chosen = list.EnumerateArray()
+                    .Select(e => long.TryParse(e.ToString(), out long id) ? id : 0).ToHashSet();
+        }
+        catch (JsonException) { /* no body: everything missing */ }
+        string? code = await _services.GetRequiredService<DlcUpdateService>().StartAsync(appId, chosen);
+        return (200, code is null ? Json(new { success = true }) : Json(new { success = false, code }));
     }
 
     /// <summary>Plugin picked a source by name (FastFetch-off path) → download+install it headlessly.</summary>
@@ -523,12 +583,10 @@ public class HttpServerService : IHostedService
             try
             {
                 var q = _services.GetRequiredService<Services.Downloads.DownloadQueue>();
-                if (q.FindActive($"manifest:{appId}") is { } active)
-                {
-                    q.Cancel(active);
-                    // An install that already started runs to its end and would write the lua again.
-                    await Task.WhenAny(active.Completion, Task.Delay(RemoveWaitsForInstall));
-                }
+                var active = q.CancelLuaWriters(appId);
+                // An install that already started runs to its end and would write the lua again.
+                if (active.Count > 0)
+                    await Task.WhenAny(Task.WhenAll(active.Select(i => i.Completion)), Task.Delay(RemoveWaitsForInstall));
             }
             catch { }
             var deleted = _installer.Remove(appId);
@@ -763,10 +821,11 @@ public class HttpServerService : IHostedService
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
-        if (!apiOk && ryuuFixes.Count == 0)
-            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
+        var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);
+        if (!apiOk && ryuuFixes.Count == 0 && recorded.Count == 0)
+            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
         // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
         // regular file fixes: downloaded from generator.ryuu.lol/fixes with the user's auth_key and
@@ -775,6 +834,7 @@ public class HttpServerService : IHostedService
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
+        ManifestJobFactory.AddUnlisted(allFixes, recorded);
 
         var fixes = new List<object>();
         if (allFixes.Count > 0)
@@ -782,7 +842,7 @@ public class HttpServerService : IHostedService
             foreach (var f in allFixes)
             {
                 if (f is null || string.IsNullOrWhiteSpace(f.Id)) continue;
-                bool applied = ManifestJobFactory.IsFixApplied(appId, installDir, f);
+                bool applied = ManifestJobFactory.IsFixApplied(appId, installDir, f, luaDir: _steam.StPlugInDir);
                 object? active = null;
                 if (_bpmFixJobs.TryGetValue(FixJobKey(appId, f.Id), out var tr))
                     active = tr.Status();
@@ -863,7 +923,7 @@ public class HttpServerService : IHostedService
         // when the fix also has a manifest slot (the manifest is chained, never applied on its own).
         if (fix.HasFix && installDir is null)
             return (200, JsonErr(Resources.Strings.Fixes_NotInstalled_Hint));
-        if (ManifestJobFactory.IsFixApplied(appId, installDir, fix))
+        if (ManifestJobFactory.IsFixApplied(appId, installDir, fix, luaDir: _steam.StPlugInDir))
             return (200, JsonErr(Resources.Strings.Fixes_Applied_Hint));
 
         // Same (appid, fixId) already working? Hand back the running status instead of queueing again.
@@ -955,7 +1015,7 @@ public class HttpServerService : IHostedService
         }
         catch (Exception ex)
         {
-            _bpmFixJobs.TryRemove(key, out _);
+            _bpmFixJobs.TryRemove(new KeyValuePair<string, BpmFixTracker>(key, tracker));
             return (200, JsonErr(ex.Message));
         }
         return (200, Json(new { success = true, fix = fix.Id, status = tracker.Status() }));
@@ -996,6 +1056,13 @@ public class HttpServerService : IHostedService
         return (200, Json(new { success = true, cancelled, status = tr.Status() }));
     }
 
+    internal static void ForgetAfterRevert(ConcurrentDictionary<string, BpmFixTracker> jobs, string key, BpmFixTracker? active)
+    {
+        // A new apply can replace the entry while the revert response is pending.
+        if (active is not null && !active.IsActive)
+            jobs.TryRemove(new KeyValuePair<string, BpmFixTracker>(key, active));
+    }
+
     private async Task<(int, string)> HandleRevertFix(long appId, HttpListenerRequest req)
     {
         string fixId = "", gameName = "";
@@ -1013,9 +1080,7 @@ public class HttpServerService : IHostedService
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
         var queue = _services.GetRequiredService<DownloadQueue>();
         var key = FixJobKey(appId, fixId);
-        // Never revert on top of an in-flight apply, and never drop the tracker the UI is polling.
-        if (_bpmFixJobs.TryGetValue(key, out var active) && active.IsActive)
-            return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
+        BpmFixTracker? active;
         if (string.IsNullOrWhiteSpace(gameName)) gameName = appId.ToString(CultureInfo.InvariantCulture);
         // A big revert (or one waiting for another install) outlives the page's request. Answer
         // "reverting" in that case and let the page ask again: it joins the same revert, so a slow
@@ -1024,6 +1089,9 @@ public class HttpServerService : IHostedService
         Task<JobResult> revert;
         lock (_bpmFixJobsGate)
         {
+            // Never revert on top of an in-flight apply, and never drop the tracker the UI is polling.
+            if (_bpmFixJobs.TryGetValue(key, out active) && active.IsActive)
+                return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
             if (!_bpmReverts.TryGetValue(key, out var pending) || (pending.IsCompleted && !join))
             {
                 // Same install gate as job installs: a revert can no longer interleave with an apply that
@@ -1038,8 +1106,7 @@ public class HttpServerService : IHostedService
         JobResult result;
         try { result = await revert; }
         catch (Exception ex) { return (200, Json(new { success = true, ok = false, message = ex.Message })); }
-        if (active is null || !active.IsActive)
-            _bpmFixJobs.TryRemove(key, out _);
+        ForgetAfterRevert(_bpmFixJobs, key, active);
         return (200, Json(new { success = true, ok = result.Ok, message = result.Message ?? "" }));
     }
 

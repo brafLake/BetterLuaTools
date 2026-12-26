@@ -289,8 +289,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     public ManageViewModel(SteamService steam, SteamAppListCache appList, SteamAppInfoCache appInfo,
         CoverCache covers, ToastService toast, SettingsService settings,
-        SteamlessService steamless, LuaInstaller installer)
+        SteamlessService steamless, LuaInstaller installer, DlcUpdateService? dlc = null)
     {
+        _dlc = dlc;
         _installer = installer;
         _steam = steam;
         _appList = appList;
@@ -337,6 +338,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         SelectedTile = tile;
         Overview = _appInfo.GetOverview(tile.AppId); // instant when the blob is already on disk
+        _ = LoadDlcAsync(tile);
 
         // The flyout binds its cover to SelectedTile.Cover. When opened from outside Manage
         // (Home → game detail) the tile was never rendered/scrolled into view, so its cover
@@ -429,7 +431,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                 {
                     "no-install" => Resources.Strings.Manage_Steamless_NoInstall,
                     "no-exe" => Resources.Strings.Manage_Steamless_NoInstall,
-                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    "tool" => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, result.Error),
                 };
                 _toast.Show(Resources.Strings.Manage_Action_RemoveDrm, msg, error: true);
             }
@@ -570,20 +573,14 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         try
         {
             string? steamPath = _steam.EffectivePath;
-            if (steamPath is null)
+            string? dir = steamPath is null ? null : Path.Combine(steamPath, "config", "stplug-in");
+            if (dir is null || !Directory.Exists(dir))
             {
                 _all = [];
+                RecountSelection();
+                CloseDetail();
                 ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoSteam);
-                return;
-            }
-
-            string dir = Path.Combine(steamPath, "config", "stplug-in");
-            if (!Directory.Exists(dir))
-            {
-                _all = [];
-                ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
+                SetEmpty(steamPath is null ? Resources.Strings.Manage_Empty_NoSteam : Resources.Strings.Manage_Empty_NoLuas);
                 return;
             }
 
@@ -622,6 +619,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             if (_all.Count == 0) SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
 
             StartCoverPrefetch(_all);
+            StartDlcCheck(_all);
         }
         finally
         {

@@ -155,6 +155,20 @@ public class DownloadQueue : IHostedService
         Items.FirstOrDefault(i => i.IsActive &&
             string.Equals(i.Job.DedupeKey, dedupeKey, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Cancel everything that would still write this game's lua, so a removal is not undone by a
+    /// download finishing later. Returns the items, for the caller to wait on.</summary>
+    public IReadOnlyList<DownloadItem> CancelLuaWriters(long appId) => Dispatcher.Invoke(() =>
+    {
+        var items = Items.Where(i => i.IsActive && i.Job.AppId == appId &&
+            i.Job.Kind is DownloadKind.Manifest or DownloadKind.Dlc or DownloadKind.DenuvoManifest).ToList();
+        foreach (var item in items) Cancel(item);
+        return items;
+    });
+
+    /// <summary>True while something queued for this game would still write its lua or its files.</summary>
+    public bool HasActiveWriter(long appId) => Dispatcher.Invoke(() => Items.Any(i => i.IsActive
+        && i.Job.AppId == appId && i.Job.Kind is not (DownloadKind.Depot or DownloadKind.Tool)));
+
     public void Cancel(DownloadItem item) => Dispatcher.Invoke(() =>
     {
         if (!item.IsActive) return;

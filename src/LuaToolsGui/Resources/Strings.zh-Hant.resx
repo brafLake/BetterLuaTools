@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>以訪客身分瀏覽</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>已登入</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>立即重新啟動 Steam？這會關閉 Steam 及所有執行中的遊戲，然後重新啟動它。</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>有遊戲正在執行。請關閉遊戲後再試一次。</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>帳戶</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>一般</value></data>
@@ -687,4 +688,28 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>以 Discord 連線並複製 auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>開啟設定</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>知道了</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 個新 DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} 個新 DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>安裝 DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>下載 {0} 的新清單？
+
+{1}
+
+這會使用今天的一次下載次數。</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>已新增到 {0} 的 DLC：{1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>來源還沒有 {0} 的新 DLC。未做任何變更。</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>無法下載新清單。未做任何變更。</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>已套用的修正鎖定了此遊戲的版本。請先還原修正，再更新 DLC。</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>此遊戲已有正在進行的下載。</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>更新 DLC 之前（{0}）</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· 已解鎖</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· 已關閉</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· 缺少</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>所有 DLC 皆已解鎖。</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>未加入：{0}。</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>重新開啟 {0} 的這些 DLC？
+
+{1}
+
+不會使用下載次數。</value></data>
 </root>
