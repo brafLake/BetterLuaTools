@@ -129,12 +129,16 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     /// table via Supabase REST. The same source the website reads. RLS scopes it to the signed-in
     /// user, so no user id is needed. Null on failure / not signed in.
     /// </summary>
+    // Invariant: under a Thai interface the year is Buddhist, under a Finnish one ':' becomes '.'.
+    internal static string StartOfDayUtc(DateTime utcNow) =>
+        utcNow.Date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
     public async Task<StandardUsage?> GetStandardUsageAsync(CancellationToken ct = default)
     {
         try
         {
             // Count today's rows without fetching them: HEAD + Prefer: count=exact → Content-Range header.
-            var todayUtc = DateTime.UtcNow.Date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+            var todayUtc = StartOfDayUtc(DateTime.UtcNow);
             string url = $"{AppConfig.SupabaseUrl}/rest/v1/user_downloads" +
                          $"?select=appid&downloaded_at=gte.{Uri.EscapeDataString(todayUtc)}";
 

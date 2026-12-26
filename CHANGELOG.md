@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- The daily download counter now shows the right number in Thai, Finnish and Indonesian.
+- A damaged or interrupted manifest download is repaired when you add the game again, instead of reporting success and leaving it broken.
 - If one Steam DLL is locked during installation, neither is replaced, so Steam is not left with a mixed pair.
 - Uninstalling after an update no longer leaves our DLLs behind in Steam.
 - If restoring the original launch options fails, the saved originals are kept so you can try again.
