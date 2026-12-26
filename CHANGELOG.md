@@ -6,6 +6,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Store: when the source search finds nothing to download, the window says so instead of showing "Checking availability" forever.
+- Store: "Failed to start download" now appears in your Steam language.
+- Store (Big Picture): the Remove and Restart buttons of an added game come back if Steam redraws that part of the page.
+- Store (Big Picture): a failed removal says what failed in your language instead of in English.
 - Big Picture: if another message covers the add window (source list or download progress), the add window comes back after you close that message.
 - Big Picture: when the highlighted button disappears from the game page, the controller stays on our other buttons.
 - Migrating from SteamTools now preserves a newer xinput1_4.dll even if an older backup exists. Uninstall restores the newer file and retains the older copy separately.

@@ -195,3 +195,57 @@ test('a delete for the current game still refreshes the interface', async () => 
   assert.equal(f.refreshes(), 1);
   assert.equal(f.alerts.length, 1);
 });
+
+for (const [name, sources, finished] of [
+  ['an empty source list', [], true],
+  ['a list where nothing can be downloaded', [{ name: 'a', available: false, canDownload: false }], false],
+]) {
+  test(name + ' explains itself instead of staying silent', async () => {
+    const f = addFixture();
+    f.api.startLuaToolsAdd(10);
+    f.calls[0].resolve({ success: true });
+    await settle();
+    f.tick();
+    f.calls[1].resolve({ stateAvailable: true, sourcesLoaded: true, checking: false, sources });
+    await settle();
+    assert.equal(f.elements.get('.luatools-status').textContent,
+      'No download source is available for this game.');
+    assert.equal(f.api.runState.inProgress, !finished);
+    if (finished) assert.equal(f.elements.get('.luatools-hide-btn').textContent, 'Close');
+  });
+}
+
+test('every store language has every text the script asks for', () => {
+  const context = {};
+  vm.runInNewContext(section('  const LT_LOCALES', '  function ltGetLocaleStrings') +
+    'globalThis.locales = LT_LOCALES;', context);
+  const asked = [...source.matchAll(/\blt\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g)]
+    .map(m => JSON.parse('"' + m[1] + '"'));
+  for (const [code, raw] of Object.entries(context.locales)) {
+    const strings = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    assert.deepEqual(asked.filter(k => !strings[k]), [], code);
+  }
+});
+
+for (const bigPicture of [true, false]) {
+  test((bigPicture ? 'Big Picture restores the row' : 'the desktop store leaves an added game') +
+    ' after Steam redraws the store block', () => {
+    let changed, scheduled, rebuilt = 0;
+    vm.runInNewContext(
+      section('  if (typeof MutationObserver !== "undefined") {\n    let mutationTimeout;',
+        '  function showLoadedAppsPopup'), {
+        window: { __LUATOOLS_IS_BIG_PICTURE__: bigPicture, __LuaToolsGameAdded: true },
+        MutationObserver: class { constructor(fn) { changed = fn; } observe() {} },
+        document: {
+          documentElement: {},
+          querySelector: s => (s.includes('#FeatureTarget_interest-buttons') ? {} : null),
+          getElementById: () => null,
+        },
+        setTimeout: fn => { scheduled = fn; }, clearTimeout() {},
+        updateButtonTranslations() {}, addLuaToolsButton() { rebuilt++; },
+      });
+    changed();
+    scheduled();
+    assert.equal(rebuilt, bigPicture ? 1 : 0);
+  });
+}
