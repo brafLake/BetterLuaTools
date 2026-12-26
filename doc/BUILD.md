@@ -272,7 +272,7 @@ hot-add changes are compiled into it. That is why the updater is built out of ou
 
 ### The upstream bot
 
-`.github/workflows/upstream-bot.yml` looks every three hours for a new release of LuaTools or BetterSteamTools
+`.github/workflows/upstream-bot.yml` looks every 15 minutes for a new release of LuaTools or BetterSteamTools
 and, when there is one, releases our version of it without anyone stepping in:
 
 1. **prepare** (`scripts/Invoke-UpstreamBot.ps1`): merges the LuaTools tag and moves `bst/btl-hotadd.patch` to the

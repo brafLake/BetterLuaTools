@@ -5,7 +5,7 @@ name: Upstream bot
 # Installed copies update themselves from there. Needs the secret KEY (OpenRouter).
 on:
   schedule:
-    - cron: '17 */3 * * *'
+    - cron: '7,22,37,52 * * * *' # GitHub may start it some minutes late
   workflow_dispatch:
     inputs:
       publish:
@@ -64,7 +64,7 @@ jobs:
       - id: day
         shell: bash
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-      # After a failure, wait for the next day instead of spending AI credit every three hours.
+      # After a failure, wait for the next day instead of spending AI credit every 15 minutes.
       - id: failed
         if: steps.check.outputs.new == 'true' && github.event_name == 'schedule'
         uses: actions/cache/restore@v4
