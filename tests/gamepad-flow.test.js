@@ -86,7 +86,8 @@ function fixture() {
   const instrumented = source.replace(marker, `
     findPlayTarget = function () { return window.testTarget; };
     window.testApi = { state: state, bindActivation: bindActivation, onRestartClick: onRestartClick,
-      ensureModalFocus: ensureModalFocus, tick: tick, window: window };
+      ensureModalFocus: ensureModalFocus, tick: tick, window: window,
+      mountRow: mountRow, onAddClick: onAddClick, handleAddStatus: handleAddStatus, openAlert: openAlert };
     ${marker}`);
   vm.runInNewContext(instrumented, { window, document, navigator, console,
     Date: { now: () => now }, setTimeout: fn => { timers.push(fn); return timers.length; },
@@ -217,4 +218,50 @@ test('a replaced native play block retains focus on the matching rebuilt row but
   f.api.window.testTarget.node = new Nav(tree, wrapperNode);
   f.api.tick();
   assert.ok(f.document.activeElement === play, 'rebuilding does not steal native focus');
+});
+
+for (const [name, status] of [
+  ['source picker', { success: true, sourcesLoaded: true, sources: [{ name: 'a', canDownload: true }] }],
+  ['download progress', { success: true, sourcesLoaded: true, fastFetch: true,
+    sources: [{ name: 'a', canDownload: true, downloading: true, progress: 40 }] }],
+]) {
+  test(`the add ${name} comes back after a late alert replaced it`, () => {
+    const f = fixture();
+    f.api.onAddClick(10);
+    const flow = f.api.state.addFlow;
+    f.api.handleAddStatus(flow, status);
+    const shown = f.api.state.modal;
+    f.api.openAlert('Game removed'); // answer of an earlier action
+    f.api.handleAddStatus(flow, status);
+    assert.notEqual(f.api.state.modal, shown);
+    assert.equal(f.api.state.modal.btns[0].textContent, 'OK', 'the alert is not covered');
+    f.advance(500); f.press(0); // dismiss the alert
+    f.api.handleAddStatus(flow, status);
+    assert.ok(f.api.state.modal, 'the add is visible again');
+    assert.equal(f.api.state.modal, flow.modal);
+    assert.ok(f.document.activeElement === f.api.state.modal.btns[0]);
+  });
+}
+
+test('focus stays in the row when the focused action disappears', () => {
+  const f = fixture();
+  class Nav {
+    constructor(tree, parent) { this.m_Tree = tree; this.m_Parent = parent; }
+    SetProperties() {}
+    OnMount(el) { this.m_element = el; }
+    OnUnmount() {}
+  }
+  const tree = { m_Root: { m_element: f.root } };
+  const column = new Nav(tree, null); column.m_element = f.root;
+  const wrap = new f.Element('div'); f.root.appendChild(wrap);
+  const play = new f.Element('button'); wrap.appendChild(play);
+  play.appendChild(new f.Element('div'));
+  const wrapper = new Nav(tree, column); wrapper.m_element = wrap;
+  Object.assign(f.api.state, { playNode: new Nav(tree, wrapper), playBtn: play, added: false,
+    fixes: [{ id: 'f' }], rowEl: null });
+  f.api.mountRow();
+  f.api.state.rowEl.querySelector('[data-ltbpm-kind="fix"]').focus();
+  f.api.state.fixes = [];
+  f.api.mountRow();
+  assert.ok(f.api.state.rowEl.contains(f.document.activeElement));
 });

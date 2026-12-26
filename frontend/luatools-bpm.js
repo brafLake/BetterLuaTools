@@ -603,7 +603,10 @@
     state.rowSig = rowSigForCurrent();
     if (focusedKind) {
       try {
-        var again = rowEl.querySelector('[data-ltbpm-kind="' + focusedKind + '"]');
+        // The focused action can be gone (fix list emptied, Add became Remove): stay in the row
+        // instead of leaving the controller on nothing.
+        var again =
+          rowEl.querySelector('[data-ltbpm-kind="' + focusedKind + '"]') || items[0].btn;
         if (again && again.focus) again.focus();
       } catch (_) {}
     }
@@ -1897,7 +1900,8 @@
         name: dl.displayName || dl.name || "?",
         pct: pct,
       });
-      if (flow.modalKind !== "progress") openProgressModal(flow, text);
+      // !state.modal: a late alert replaced this add's dialog and was dismissed; show it again.
+      if (flow.modalKind !== "progress" || !state.modal) openProgressModal(flow, text);
       else if (flow.modal && flow.modal.setMessage) flow.modal.setMessage(text);
       return;
     }
@@ -1907,7 +1911,7 @@
     }
     if (st.sourcesLoaded && sources.length) {
       if (st.fastFetch) {
-        if (flow.modalKind !== "progress") openProgressModal(flow, T("addStarting"));
+        if (flow.modalKind !== "progress" || !state.modal) openProgressModal(flow, T("addStarting"));
         else if (flow.modal && flow.modal.setMessage)
           flow.modal.setMessage(T("addStarting"));
       } else if (!flow.picked) {
@@ -1916,9 +1920,11 @@
             return (s.name || "") + ":" + (s.canDownload ? 1 : 0);
           })
           .join("|");
-        if (flow.pickerKey !== key || flow.modalKind !== "picker") {
+        if (flow.pickerKey !== key || flow.modalKind !== "picker" || !state.modal) {
           openPickerModal(flow, sources);
         }
+      } else if (!state.modal) {
+        openProgressModal(flow, T("addStarting"));
       } else if (flow.modal && flow.modal.setMessage) {
         flow.modal.setMessage(T("addStarting"));
       }

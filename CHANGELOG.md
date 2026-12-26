@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Big Picture: if another message covers the add window (source list or download progress), the add window comes back after you close that message.
+- Big Picture: when the highlighted button disappears from the game page, the controller stays on our other buttons.
 - Migrating from SteamTools now preserves a newer xinput1_4.dll even if an older backup exists. Uninstall restores the newer file and retains the older copy separately.
 - In the store, a failed source selection can be retried. Late removal replies no longer change the controls for a different game.
 - Cancelling an add before it reaches the queue or the local cache now prevents that pending operation from installing files later.
