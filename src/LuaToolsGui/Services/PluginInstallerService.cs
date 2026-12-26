@@ -296,7 +296,16 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     }
 
     // ── Install / update ──
-    public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
+    /// <summary>A newer loader DLL waits for Steam to be closed: the user did not ask for this update, so it
+    /// may not close Steam by itself.</summary>
+    public bool DllUpdatePending { get; private set; }
+
+    private static bool SteamIsOpen => Process.GetProcessesByName("steam").Length > 0;
+
+    /// <param name="mayCloseSteam">False for an update nobody asked for: with Steam open the DLLs stay as they
+    /// are and <see cref="DllUpdatePending"/> tells.</param>
+    public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default,
+        bool mayCloseSteam = true)
     {
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
@@ -342,6 +351,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
                     return (false, string.Format(Resources.Strings.Plugin_Err_VerifyFailed, slot.DllAsset));
             }
 
+            // The manifest lives in the folder replaced next, and holds what uninstalling has to give back.
+            var previous = ReadManifest();
+
             // 1) Frontend → %AppData%\LuaToolsGui\plugin (fresh).
             if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
             Directory.CreateDirectory(FrontendDir);
@@ -367,9 +379,11 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             bool anySlotNeedsUpdate = Slots.Any(slot =>
                 SlotPath(slot) is not { } cur || !File.Exists(cur) || AssetHash.OfFile(cur) != slotShas[slot]);
             bool dllNeedsUpdate = !DllUpdateDisabled && (anySlotNeedsUpdate || legacyPresent);
+            DllUpdatePending = dllNeedsUpdate && !mayCloseSteam && SteamIsOpen;
+            if (DllUpdatePending) dllNeedsUpdate = false;
             if (dllNeedsUpdate)
             {
-                bool wasRunning = Process.GetProcessesByName("steam").Length > 0;
+                bool wasRunning = SteamIsOpen;
                 steam.StopSteam();
                 await Task.Delay(1200, ct); // let file handles on the loader DLLs release after the kill
 
@@ -412,7 +426,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
                 Tag = latest.TagName,
                 DllShas = slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value),
                 ZipSha = zipSha,
-                DisabledMillenniumEntries = disabledMillenniumEntries,
+                DisabledMillenniumEntries = disabledMillenniumEntries ?? previous?.DisabledMillenniumEntries,
             });
             return (true, null);
         }
@@ -420,8 +434,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         finally { try { Directory.Delete(tmp, recursive: true); } catch { /* temp cleanup */ } }
     }
 
-    /// <summary>Silent auto-update: if an update is available for an already-installed plugin, apply it
-    /// (frontend silently; DLL change stops/swaps/restarts Steam). Returns true if an update was applied.
+    /// <summary>Silent auto-update: if an update is available for an already-installed plugin, apply it.
+    /// The frontend goes live at once; a DLL change waits (<see cref="DllUpdatePending"/>) while Steam is
+    /// open. Returns true if an update was applied.
     /// Fire-and-forget safe: swallows offline/errors. Called from the app's Steam-open update flow.</summary>
     public async Task<bool> AutoUpdateAsync(CancellationToken ct = default)
     {
@@ -429,7 +444,12 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         {
             var st = await GetStatusAsync(force: true, ct);
             if (!st.UpdateAvailable) return false; // not installed, offline, or already current
-            var (ok, _) = await InstallAsync(progress: null, ct);
+            if (st.InstalledTag == st.LatestTag && !DllUpdateDisabled && SteamIsOpen)
+            {
+                DllUpdatePending = true; // only the DLL is behind, and it would be put off again
+                return false;
+            }
+            var (ok, _) = await InstallAsync(progress: null, ct, mayCloseSteam: false);
             return ok;
         }
         catch { return false; }

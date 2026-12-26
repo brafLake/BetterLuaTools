@@ -106,6 +106,29 @@ public partial class App : Application
     // Guards RunUpdateFlowAsync so overlapping triggers (startup + the re-poke a DLL/Steam restart causes)
     // never run it concurrently. A second caller drops out immediately.
     private readonly System.Threading.SemaphoreSlim _updateFlowGate = new(1, 1);
+    private bool _dllUpdateOffered;
+
+    /// <summary>What a restart nobody asked for would interrupt right now. Dispatcher thread only.</summary>
+    private AppUpdateWatcher.Situation LookAround()
+    {
+        var window = _host.Services.GetRequiredService<MainWindow>();
+        return new(
+            WindowOpen: window.IsVisible && window.WindowState != WindowState.Minimized,
+            Busy: _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>().HasWork,
+            GameRunning: AppUpdateWatcher.GameRunning());
+    }
+
+    /// <summary>Close properly (see OnExit) and come back as the new version. Dispatcher thread only.</summary>
+    private void RestartIntoUpdate(params string[] args)
+    {
+        if (Updates.PrepareRestart(args)) Quit();
+    }
+
+    private void Quit()
+    {
+        _host.Services.GetRequiredService<MainWindow>().PrepareToExit();
+        Shutdown();
+    }
 
     /// <summary>Move an upstream CloudRedirect install onto the fork and an OST install onto BST (see
     /// <see cref="UnlockerService.MigrateLegacyCloudRedirectAsync"/> and
@@ -223,12 +246,16 @@ public partial class App : Application
             try
             {
                 var appUpdate = await Updates.CheckAndStageAsync();
-                if (appUpdate == UpdateCheckResult.Ready && Updates.HasStagedUpdate)
+                if (appUpdate == UpdateCheckResult.Ready && !Updates.StagedVersionFailed)
                 {
-                    // Nobody asked for this restart, so come back hidden in the tray instead of popping
-                    // the window over the Steam that is just opening.
-                    Dispatcher.Invoke(() => Updates.ApplyAndRestart(["--minimized", "--tray-locked"]));
-                    return; // Velopack restarts into the new version now
+                    // Nobody asked for this restart. Come back hidden in the tray instead of popping the
+                    // window over the Steam that is just opening, and never cut off a download, an install
+                    // or somebody using the window: the watcher takes over and waits or asks.
+                    if (Dispatcher.Invoke(LookAround).CanRestart)
+                        Dispatcher.Invoke(() => RestartIntoUpdate("--minimized", "--tray-locked"));
+                    else
+                        _host.Services.GetRequiredService<AppUpdateWatcher>().Hurry();
+                    return; // the plugin waits for the new version, see above
                 }
             }
             catch { /* offline / feed error: keep running the current app */ }
@@ -241,15 +268,14 @@ public partial class App : Application
             try
             {
                 var installer = _host.Services.GetRequiredService<PluginInstallerService>();
-                var st = await installer.GetStatusAsync(force: true);
-                if (st.UpdateAvailable)
+                await installer.AutoUpdateAsync();
+                if (installer.DllUpdatePending && !_dllUpdateOffered)
                 {
-                    if (!st.DllMatches)
-                    {
-                        var t = _host.Services.GetRequiredService<ToastService>();
-                        Dispatcher.Invoke(() => t.Show("BetterLuaTools", "Updating plugin. Steam will restart."));
-                    }
-                    await installer.InstallAsync(progress: null);
+                    _dllUpdateOffered = true;
+                    var window = _host.Services.GetRequiredService<MainWindow>();
+                    Dispatcher.Invoke(() => window.ShowInstallNotification(
+                        LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
+                        () => _ = Task.Run(() => installer.InstallAsync(progress: null))));
                 }
             }
             catch { /* offline / install error. Retry next Steam-open */ }
@@ -379,7 +405,7 @@ public partial class App : Application
                 LuaToolsGui.Resources.Strings.Settings_Update_ReadyTitle,
                 string.Format(LuaToolsGui.Resources.Strings.Settings_Update_Ready, Updates.StagedVersion),
                 LuaToolsGui.Resources.Strings.Lang_Changed_Restart,
-                () => Updates.ApplyAndRestart(Program.SessionTrayLock ? ["--tray-locked"] : null)));
+                () => RestartIntoUpdate(Program.SessionTrayLock ? ["--tray-locked"] : [])));
 
         // App updates now apply silently via RunUpdateFlowAsync (restart-on-Steam-open, unconditionally
         // and before any plugin update), so no "Restart" prompt toast.
@@ -587,15 +613,15 @@ public partial class App : Application
             window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
                 () => _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
 
-        var queue = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
         var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();
         _ = Task.Run(() => watcher.RunAsync(
-            look: () => Dispatcher.Invoke(() => new AppUpdateWatcher.Situation(
-                WindowOpen: window.IsVisible && window.WindowState != WindowState.Minimized,
-                Busy: queue.HasWork || _updateFlowGate.CurrentCount == 0,
-                GameRunning: AppUpdateWatcher.GameRunning())),
+            look: () =>
+            {
+                var now = Dispatcher.Invoke(LookAround);
+                return now with { Busy = now.Busy || _updateFlowGate.CurrentCount == 0 };
+            },
             offer: () => settingsVm.RequestUpdateRestartPrompt?.Invoke(),
-            restart: () => Dispatcher.Invoke(() => Updates.ApplyAndRestart(Program.SessionTrayLock
+            restart: () => Dispatcher.Invoke(() => RestartIntoUpdate(Program.SessionTrayLock
                 ? ["--minimized", "--tray-locked", AppUpdateWatcher.BackgroundArg]
                 : ["--minimized", AppUpdateWatcher.BackgroundArg]))));
     }
@@ -653,7 +679,7 @@ public partial class App : Application
         catch { /* if relaunch fails, the user can reopen manually */ }
         finally
         {
-            Shutdown();
+            Quit();
         }
     }
 
