@@ -523,12 +523,10 @@ public class HttpServerService : IHostedService
             try
             {
                 var q = _services.GetRequiredService<Services.Downloads.DownloadQueue>();
-                if (q.FindActive($"manifest:{appId}") is { } active)
-                {
-                    q.Cancel(active);
-                    // An install that already started runs to its end and would write the lua again.
-                    await Task.WhenAny(active.Completion, Task.Delay(RemoveWaitsForInstall));
-                }
+                var active = q.CancelLuaWriters(appId);
+                // An install that already started runs to its end and would write the lua again.
+                if (active.Count > 0)
+                    await Task.WhenAny(Task.WhenAll(active.Select(i => i.Completion)), Task.Delay(RemoveWaitsForInstall));
             }
             catch { }
             var deleted = _installer.Remove(appId);
@@ -763,10 +761,11 @@ public class HttpServerService : IHostedService
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
-        if (!apiOk && ryuuFixes.Count == 0)
-            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
+        var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);
+        if (!apiOk && ryuuFixes.Count == 0 && recorded.Count == 0)
+            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
         // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
         // regular file fixes: downloaded from generator.ryuu.lol/fixes with the user's auth_key and
@@ -775,6 +774,15 @@ public class HttpServerService : IHostedService
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
+        // An applied fix no source lists now (provider off, offline, taken down) must stay revertable.
+        foreach (var record in recorded)
+            if (!allFixes.Any(f => string.Equals(f.Id, record.FixId, StringComparison.OrdinalIgnoreCase)))
+                allFixes.Add(new DenuvoFix
+                {
+                    Id = record.FixId,
+                    Title = record.FixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? record.FixId[5..] : record.FixId,
+                    HasFix = true,
+                });
 
         var fixes = new List<object>();
         if (allFixes.Count > 0)

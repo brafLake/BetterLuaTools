@@ -142,9 +142,34 @@ public class ManifestJobFactory(
         root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui"),
         "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
 
+    /// <summary>The fixes with a readable revert record in this game's folder.</summary>
+    internal static IReadOnlyList<DenuvoFixRecord> RecordedFixes(long appId, string? installDir)
+    {
+        if (installDir is null) return [];
+        try
+        {
+            string dir = Path.Combine(installDir, FixRecordDir);
+            if (!Directory.Exists(dir)) return [];
+            return Directory.GetFiles(dir, "*.json").Select(ReadFixRecord)
+                .OfType<DenuvoFixRecord>()
+                .Where(r => r.FixId.Length > 0 && (r.AppId == appId || r.AppId == 0))
+                .ToList();
+        }
+        catch { return []; }
+    }
+
+    /// <summary>A manifest-only fix is its lua: once the game is removed or added again, it is gone.</summary>
+    private static bool MarkerStillHolds(string marker)
+    {
+        if (!File.Exists(marker)) return false;
+        var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(File.ReadAllText(marker), JsonOpts);
+        // Markers written before the lua was noted cannot be checked.
+        return record?.LuaPath is not { } lua || (File.Exists(lua) && FileHash.Matches(lua, record.LuaHash));
+    }
+
     /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or
     /// (for manifest-only fixes) the manifest-applied marker.</summary>
-    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix)
+    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix, string? stateRoot = null)
     {
         if (installDir is not null)
         {
@@ -152,7 +177,7 @@ public class ManifestJobFactory(
         }
         if (!fix.HasFix && fix.HasManifest)
         {
-            try { return File.Exists(ManifestMarkerPath(appId, fix.Id)); } catch { }
+            try { return MarkerStillHolds(ManifestMarkerPath(appId, fix.Id, stateRoot)); } catch { }
         }
         return false;
     }
@@ -857,6 +882,8 @@ public class ManifestJobFactory(
                     AppId = appId,
                     FixId = fixId,
                     AppliedAt = DateTimeOffset.UtcNow.ToString("o"),
+                    LuaPath = installer.LuaPath(appId),
+                    LuaHash = FileHash.Sha256(installer.LuaPath(appId)),
                 }));
             }
             catch { /* marker is a convenience; the lua is already installed */ }

@@ -85,6 +85,11 @@ public class DenuvoFixRecord
     public Guid? PendingId { get; set; }
     [JsonPropertyName("appId")] public long AppId { get; set; }
     [JsonPropertyName("fixId")] public string FixId { get; set; } = "";
+    // Only in the marker of a manifest-only fix: the lua that carries it.
+    [JsonPropertyName("luaPath"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LuaPath { get; set; }
+    [JsonPropertyName("luaHash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LuaHash { get; set; }
     [JsonPropertyName("appliedAt")] public string AppliedAt { get; set; } = "";
     [JsonPropertyName("files")] public List<DenuvoFixRecordEntry> Files { get; set; } = [];
 }

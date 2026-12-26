@@ -6,6 +6,9 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- In Steam, an applied fix can still be reverted when its provider is turned off, offline or no longer lists it.
+- A fix that only changes the game's lua no longer stays marked as applied after you remove or re-add the game.
+- Removing a game while a fix or DLC is still downloading now cancels it, so the game does not come back.
 - The daily download counter now shows the right number in Thai, Finnish and Indonesian.
 - A damaged or interrupted manifest download is repaired when you add the game again, instead of reporting success and leaving it broken.
 - If one Steam DLL is locked during installation, neither is replaced, so Steam is not left with a mixed pair.

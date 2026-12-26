@@ -521,6 +521,9 @@ public partial class App : Application
             if (await appInfo.EnsureFullDetailsAsync(appId))
                 await home.RefreshLibraryAsync();
         });
+        // Removing from the Manage page must also stop the downloads that would bring the game back.
+        var downloads = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
+        luaInstaller.Removed += appId => downloads.CancelLuaWriters(appId);
         // A game removed inside Steam disappears here too. Later, so the Manage page has already dropped the
         // games it removed itself: reading it all again would clear what is selected there.
         bool removalPending = false;
