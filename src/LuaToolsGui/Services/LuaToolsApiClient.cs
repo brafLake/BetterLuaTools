@@ -273,7 +273,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
             if (!isZip)
             {
                 try { File.Delete(file.FilePath); } catch { }
-                throw new ApiException("Ryuu's Manifest: resposta inesperada (nao e um pacote zip de manifestos)");
+                throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
             }
             return file with { Provider = "Ryuu's Manifest" };
         }
@@ -357,7 +357,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttps ||
             !string.Equals(uri.Host, "generator.ryuu.lol", StringComparison.OrdinalIgnoreCase))
-            throw new ApiException("Ryuu's Manifest: URL de fix invalida");
+            throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
         return uri.AbsoluteUri;
     }
 

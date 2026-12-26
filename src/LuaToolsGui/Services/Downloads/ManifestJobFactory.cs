@@ -176,17 +176,24 @@ public class ManifestJobFactory(
         return path;
     }
 
-    /// <summary>Local luavault text for this app: a specific pinned build when buildId is given, else
-    /// the plain "default" variant (or the newest stored one). Null when the vault has nothing.</summary>
+    /// <summary>
+    /// Which stored lua may stand in for a failed download: the exact pinned build when one is asked for,
+    /// else ONLY the plain "default" variant. A "build" or preset variant is never a substitute for a normal
+    /// add: it is version-pinned, so installing it would silently put the user on an old build. Same rule as
+    /// <c>PluginAddService.TryApplyVaultLua</c>.
+    /// </summary>
+    internal static LuaVariant? PickFallbackVariant(IReadOnlyList<LuaVariant> variants, string? buildId) =>
+        string.IsNullOrWhiteSpace(buildId)
+            ? variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default)
+            : variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Build && v.BuildId == buildId);
+
+    /// <summary>Local luavault text for this app (see <see cref="PickFallbackVariant"/>). Null when the
+    /// vault has nothing usable.</summary>
     private string? TryGetVaultLua(long appId, string? buildId = null)
     {
         try
         {
-            var variants = vault.GetVariants(appId);
-            if (variants.Count == 0) return null;
-            LuaVariant? pick = !string.IsNullOrWhiteSpace(buildId)
-                ? variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Build && v.BuildId == buildId)
-                : (variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default) ?? variants[0]);
+            LuaVariant? pick = PickFallbackVariant(vault.GetVariants(appId), buildId);
             if (pick is null) return null;
             string text = vault.ReadText(appId, pick.Hash);
             return string.IsNullOrWhiteSpace(text) ? null : text;
@@ -272,7 +279,7 @@ public class ManifestJobFactory(
     {
         string cache = FixCachePath(appId, fixId, "fix", fallbackName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? fallbackName : fallbackName + ".zip");
         string fileName = fallbackName;
-        string failure = "auth_key do Ryuu's Manifest nao configurada (Configuracoes)";
+        string failure = Resources.Strings.Settings_RyuuKeyPlaceholder;
         string? ryuuKey = settings.RyuuAuthKey;
         if (!string.IsNullOrWhiteSpace(ryuuKey) && !string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
         {
@@ -1222,7 +1229,7 @@ public class ManifestJobFactory(
             try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
 
             // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
-// the UI would keep reading them as applied after a revert).
+            // the UI would keep reading them as applied after a revert).
             try { string marker = ManifestMarkerPath(appId, fixId); if (File.Exists(marker)) File.Delete(marker); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the

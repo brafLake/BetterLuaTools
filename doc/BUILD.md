@@ -57,15 +57,15 @@ This produces `build\LuaTools.dll` plus the app host, runtimeconfig and dependen
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 ```
 
-Expected: **343 passing** (includes `BigPictureNavigationTests` added by this fork).
+Expected: **346 passing** (includes `BigPictureNavigationTests` added by this fork).
 
 ---
 
 ## 3. Build BetterSteamTools (C++ / CMake)
 
 The BetterSteamTools patch lives in `bst\btl-hotadd.patch` (base: `madoiscool/BetterSteamTools` main,
-commit `67e90424`, tag `v1.1.1`). The script clones/updates upstream, applies the patch on a clean
-`origin/main` and builds Release with CMake + Ninja Multi-Config + MSVC x64, copying the two DLLs to
+commit `67e90424`, tag `v1.1.1`). The script fetches that pinned commit, applies the patch on a clean
+checkout of it and builds Release with CMake + Ninja Multi-Config + MSVC x64, copying the two DLLs to
 `build\bst\`.
 
 ```powershell
@@ -76,16 +76,17 @@ Options:
 
 | Option | Effect |
 | --- | --- |
-| `-KeepBuild` | Keep the work directory (`%TEMP%\betterluatools-bst`) and its `build\` folder for incremental builds. Without it, the script does a fresh `origin/main` checkout, removes `build\` and deletes the work directory on success. |
+| `-KeepBuild` | Keep the work directory (`%TEMP%\betterluatools-bst`) and its `build\` folder for incremental builds. Without it, the script does a fresh checkout of the pinned commit, removes `build\` and deletes the work directory on success. |
 | `-WorkDir <path>` | Work directory (default `%TEMP%\betterluatools-bst`). Spaces/accents are supported. |
+| `-Commit <sha>` | Upstream commit to build (default: the pinned one above). Refresh the patch before moving it. |
 | `-Logging` | Configure with `-DOST_RELEASE_LOGGING=ON`: logging is compiled into the Release DLL and written to `<Steam>\opensteamtool\*.log`. The hardcoded `PicsDiag` diagnostic still requires defining `OPENSTEAMTOOL_PICS_DIAG`. |
 
 What the script does in detail:
-1. `git clone --depth 1 -b main https://github.com/madoiscool/BetterSteamTools.git <workdir>` (or
-   `fetch --depth 1 origin main` when reusing). A failed fetch only warns and falls back to the local
-   `origin/main`; clone/checkout/clean/apply failures abort.
-2. `git checkout -f -B btl-build origin/main`, `git clean -fd -e build -e build-log`,
-   `git apply --whitespace=nowarn bst\btl-hotadd.patch` (argument arrays, so spaces in paths work).
+1. `git init <workdir>` (unless reusing one) and
+   `git fetch --depth 1 https://github.com/madoiscool/BetterSteamTools.git <commit>`. A failed fetch only
+   warns and falls back to a local copy of the commit; init/checkout/clean/apply failures abort.
+2. `git checkout -f -B btl-build <commit>`, `git clean -fd -e build -e build-log`,
+   `git apply --whitespace=nowarn` with an LF copy of `bst\btl-hotadd.patch` (argument arrays, so spaces in paths work).
 3. Captures the environment from `vcvars64.bat` (`cmd /c "chcp 65001 & call vcvars & set"` with a
    minimal child `PATH`, so Steam's `ext\bin` can't break it), prepends the VS CMake/Ninja dirs,
    removes `Steam\ext\bin` entries, and runs:
@@ -125,7 +126,7 @@ standalone `install.ps1`/`uninstall.ps1` anymore.
 ## 5. Tests
 
 ```powershell
-# C# unit tests (343 tests)
+# C# unit tests (346 tests)
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 
 # JavaScript syntax

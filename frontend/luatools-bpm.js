@@ -159,10 +159,10 @@
       "#" + ROW_ID + " .ltbpm-label { font-size: 13px !important; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       "#" + ROW_ID + " .ltbpm-btn.gpfocus, #" + ROW_ID + " .ltbpm-btn:focus { outline: 3px solid #fff !important; outline-offset: 2px; box-shadow: 0 0 18px rgba(255,255,255,.35); }",
       ".ltbpm-modal-overlay { position: fixed; inset: 0; z-index: 200000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.72); font-family: 'Motiva Sans', Arial, sans-serif; }",
-      ".ltbpm-modal { width: 480px; max-width: calc(100vw - 64px); box-sizing: border-box; background: #1b2838; color: #fff; border: 1px solid #34495e; border-radius: 14px; padding: 28px 30px; box-shadow: 0 24px 80px rgba(0,0,0,.75); text-align: center; }",
+      ".ltbpm-modal { width: 480px; max-width: calc(100vw - 64px); box-sizing: border-box; background: #1b2838; color: #fff; border: 1px solid #34495e; border-radius: 14px; padding: 28px 30px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; box-shadow: 0 24px 80px rgba(0,0,0,.75); text-align: center; }",
       ".ltbpm-modal-title { font-size: 22px; font-weight: 700; margin-bottom: 12px; }",
-      ".ltbpm-modal-msg { font-size: 16px; line-height: 1.55; color: #c6d4df; margin-bottom: 24px; white-space: pre-line; }",
-      ".ltbpm-modal-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; justify-content: center; }",
+      ".ltbpm-modal-msg { font-size: 16px; line-height: 1.55; color: #c6d4df; margin-bottom: 24px; white-space: pre-line; overflow-wrap: anywhere; min-height: 48px; flex: 0 1 auto; overflow-y: auto; }",
+      ".ltbpm-modal-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; justify-content: center; flex: 0 1 auto; min-height: 58px; padding: 6px; overflow-y: auto; }",
       ".ltbpm-modal-btn { flex: 1 1 130px; max-width: 220px; min-width: 120px; height: 46px; display: flex; align-items: center; justify-content: center; padding: 0 10px; box-sizing: border-box; border-radius: 6px; background: linear-gradient(90deg, #3d4450 0%, #4a5361 100%); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; user-select: none; outline: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       ".ltbpm-modal-btn.ltbpm-primary { background: linear-gradient(90deg, #1a6fb5 0%, #2a8ad8 100%); }",
       ".ltbpm-modal-btn.ltbpm-danger { background: linear-gradient(90deg, #8a3434 0%, #b04545 100%); }",
@@ -480,6 +480,8 @@
     } catch (_) {}
     cleanupRow();
     if (!state.appid || !state.playNode) return;
+    // Presence not known yet: wait for HasLuaToolsForApp instead of guessing "Add" on a managed game.
+    if (state.added === null || state.added === undefined) return;
     ensureStyle();
     var target = getPlayParent(state.playNode);
     if (!target || !target.parent.m_element || !state.playBtn || !state.playBtn.isConnected) return;
@@ -1524,6 +1526,7 @@
         if (isWaitingOpen()) waiting.close(false);
         finish();
         if (p && p.success === true && p.ok === true) report(true, "");
+        else if (p && p.code === "running") report(false, T("fixRunning"));
         else report(false, p && (p.message || p.error) ? p.message || p.error : "");
       },
       function (err) {

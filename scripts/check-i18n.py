@@ -46,6 +46,17 @@ def placeholders(value):
     return set(PLACEHOLDER_RE.findall(value))
 
 
+def check_frontends():
+    """The injected scripts carry their own locale tables; catch a botched brand find-and-replace there."""
+    problems = []
+    for name in ("luatools.js", "luatools-bpm.js"):
+        path = os.path.join("frontend", name)
+        count = open(path, encoding="utf-8").read().count("BetterBetter")
+        if count:
+            problems.append(f"{path}: {count} occurrence(s) of the doubled brand 'BetterBetter...'")
+    return problems
+
+
 def main():
     if not os.path.exists(ENGLISH):
         print(f"ERROR: {ENGLISH} not found (run from repo root)")
@@ -53,7 +64,7 @@ def main():
 
     en = parse(ENGLISH)
     base_keys = set(en)
-    problems = []
+    problems = check_frontends()
 
     for path in sorted(glob.glob(os.path.join(RES_DIR, "Strings.*.resx"))):
         name = os.path.basename(path)

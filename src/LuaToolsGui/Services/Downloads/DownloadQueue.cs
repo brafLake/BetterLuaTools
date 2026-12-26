@@ -403,9 +403,7 @@ public class DownloadQueue : IHostedService
             // so the offline fallbacks get a chance to run instead of being skipped as "cancelled".
             string message = ex is ApiException or DownloadAbortedException or AuthException
                 ? ex.Message
-                : ex is OperationCanceledException
-                    ? Resources.Strings.Add_Err_Download + " (tempo esgotado)"
-                    : Resources.Strings.Add_Err_Download;
+                : Resources.Strings.Add_Err_Download;
 
             // Some aborts are not failures — a declined elevation prompt, or a runtime that installed but
             // wants a reboot. Those settle as Cancelled so they don't read as something having broken.

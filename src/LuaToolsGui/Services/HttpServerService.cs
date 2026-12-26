@@ -849,7 +849,7 @@ public class HttpServerService : IHostedService
                     anyFailed = true;
                     if (failMsg.Length == 0) failMsg = tr.ChainMessage;
                 }
-                else if (tr.Cancelled) { anyCancelled = true; if (cancelMsg.Length == 0) cancelMsg = "Cancelado"; }
+                else if (tr.Cancelled) { anyCancelled = true; if (cancelMsg.Length == 0) cancelMsg = Resources.Strings.Err_Cancelled; }
                 else if (!anyFailed && !anyCancelled && !anyCompleted)
                 {
                     anyActive = true;
@@ -914,7 +914,7 @@ public class HttpServerService : IHostedService
         var library = _services.GetRequiredService<SteamLibraryService>();
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
         if (!apiOk)
-            return (200, Json(new { success = false, error = "Não foi possível consultar as correções do BetterLuaTools agora." }));
+            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
 
@@ -991,7 +991,7 @@ public class HttpServerService : IHostedService
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
 
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
-        if (!apiOk) return (200, JsonErr("Não foi possível consultar as correções do BetterLuaTools agora."));
+        if (!apiOk) return (200, JsonErr(Resources.Strings.Fixes_Err_Load));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
         if (fix is null && fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase))
         {
@@ -999,17 +999,17 @@ public class HttpServerService : IHostedService
             try { fix = (await GetRyuuFixesForAppAsync(api, appId)).FirstOrDefault(f => string.Equals(f.Id, fixId, StringComparison.OrdinalIgnoreCase)); }
             catch { }
         }
-        if (fix is null) return (200, JsonErr("Correção não encontrada para este jogo."));
-        if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr("Esta correção não tem arquivos para baixar."));
+        if (fix is null) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
+        if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
 
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
         // A fix with a "fix" (files) slot writes into the game folder: it requires the game installed even
         // when the fix also has a manifest slot (the manifest is chained, never applied on its own).
         if (fix.HasFix && installDir is null)
-            return (200, JsonErr("Instale o jogo antes de aplicar esta correção."));
+            return (200, JsonErr(Resources.Strings.Fixes_NotInstalled_Hint));
         if (ManifestJobFactory.IsFixApplied(appId, installDir, fix))
-            return (200, JsonErr("Esta correção já está aplicada. Reverta antes de aplicar de novo."));
+            return (200, JsonErr(Resources.Strings.Fixes_Applied_Hint));
 
         // Same (appid, fixId) already working? Hand back the running status instead of queueing again.
         // The check + insert is atomic under _bpmFixJobsGate (two concurrent POSTs used to both create
@@ -1136,7 +1136,7 @@ public class HttpServerService : IHostedService
         var key = FixJobKey(appId, fixId);
         // Never revert on top of an in-flight apply, and never drop the tracker the UI is polling.
         if (_bpmFixJobs.TryGetValue(key, out var active) && IsTrackerActive(active))
-            return (200, Json(new { success = true, ok = false, message = "A correção ainda está em andamento. Cancele ou aguarde antes de reverter." }));
+            return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
         if (string.IsNullOrWhiteSpace(gameName)) gameName = appId.ToString(CultureInfo.InvariantCulture);
         JobResult result;
         try

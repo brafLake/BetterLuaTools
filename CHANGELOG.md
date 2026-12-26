@@ -2,6 +2,25 @@
 
 All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
+## Unreleased
+
+Bug-fix audit of the fork.
+
+### Fixed
+
+- **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.
+- **Re-adding a game could silently pin an old build**: when lua.tools failed and the luavault had no `Default` lua, the first stored variant was used, even a version-pinned `Build` or a preset. Only `Default` is used now, as already documented.
+- **Big Picture game page showed "Add" on games already added** until the backend answered. The row now waits for the answer.
+- **Big Picture dialogs with a long fix description pushed their buttons off the screen**. The text now scrolls and the buttons stay visible.
+- **App window popped up after an automatic update on Steam start**: the silent restart passes `--minimized` again, like upstream.
+- **Portuguese text shown to every language**: backend errors for fixes, Ryuu, timeouts and cached adds, plus the "Remove"/"Restart Steam" labels and the controller hint in the Big Picture store, now follow the selected language.
+- **`bst/build-bst-release.ps1` failed on a default Git for Windows checkout** (patch checked out as CRLF), and always built the latest upstream `main`. It normalizes the patch and builds a pinned commit (`-Commit` overrides it).
+- **`scripts/Sync-Upstream.ps1` rejected every tag** (invalid `git rev-parse -e`).
+
+### Changed
+
+- `scripts/New-VelopackRelease.ps1` requires `-Version` (the old default would have repacked 1.0.1).
+
 ## v1.0.1 - 2026-12-26
 
 Compatibility with future LuaTools updates (modifications always prevail).

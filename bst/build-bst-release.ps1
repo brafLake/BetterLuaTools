@@ -2,8 +2,9 @@
 <#
     BetterLuaTools - builds the patched BetterSteamTools (OpenSteamTool.dll + dwmapi.dll) from source.
 
-    - Clones madoiscool/BetterSteamTools (main), applies bst\btl-hotadd.patch and builds Release with
-      CMake (Ninja Multi-Config) + MSVC x64 (VS 2022 Build Tools + Windows SDK).
+    - Checks out madoiscool/BetterSteamTools at the pinned $Commit (the one the patch was made against,
+      so every build starts from the same source; pass -Commit to move to a newer one), applies
+      bst\btl-hotadd.patch and builds Release with CMake (Ninja Multi-Config) + MSVC x64 (VS 2022 Build Tools + Windows SDK).
     - The output is copied to build\bst\OpenSteamTool.dll and build\bst\dwmapi.dll (used by install.ps1).
     - -Logging compiles diagnostics into the Release build (writes Steam\opensteamtool\*.log); the
       normal Release build has logging compiled out, like upstream.
@@ -22,6 +23,7 @@
 [CmdletBinding()]
 param(
     [string]$WorkDir = '',
+    [string]$Commit = '67e90424fef164a6b7ddfe4636f2cf47c85ce39a',
     [switch]$Logging,
     [switch]$KeepBuild
 )
@@ -53,7 +55,7 @@ if (-not (Test-Path -LiteralPath $cmake -PathType Leaf)) {
 }
 $ninjaDir = Join-Path $vsCmakeDir 'Ninja'
 
-# ── source: clone or reuse, then apply the patch on a clean main ────────────────
+# ── source: init or reuse, then apply the patch on a clean checkout of $Commit ──
 # Native commands write progress to stderr; with ErrorActionPreference=Stop PowerShell 5.1 would
 # turn that into a terminating NativeCommandError, so run them with 'Continue' and check the exit
 # code explicitly. Argument arrays (not a split string) keep paths with spaces intact.
@@ -79,16 +81,20 @@ if (Test-Path -LiteralPath $WorkDirFull) {
 }
 if (-not (Test-Path -LiteralPath (Join-Path $WorkDirFull '.git'))) {
     New-Item -ItemType Directory -Force -Path $WorkDirFull | Out-Null
-    if ((Invoke-Git '' @('clone', '--depth', '1', '-b', 'main', 'https://github.com/madoiscool/BetterSteamTools.git', $WorkDirFull)) -ne 0) {
-        throw 'git clone do BetterSteamTools falhou.'
-    }
-} else {
-    $fetchExit = Invoke-Git $WorkDirFull @('fetch', '--depth', '1', 'origin', 'main')
-    if ($fetchExit -ne 0) { Write-Warning "git fetch falhou (exit $fetchExit); usando o origin/main local, se existir." }
+    if ((Invoke-Git $WorkDirFull @('init')) -ne 0) { throw 'git init do BetterSteamTools falhou.' }
 }
-if ((Invoke-Git $WorkDirFull @('checkout', '-f', '-B', 'btl-build', 'origin/main')) -ne 0) { throw 'git checkout origin/main falhou.' }
+# Fetch by URL (not by remote name) so a reused work tree needs no particular remote configured.
+$fetchExit = Invoke-Git $WorkDirFull @('fetch', '--depth', '1', 'https://github.com/madoiscool/BetterSteamTools.git', $Commit)
+if ($fetchExit -ne 0) { Write-Warning "git fetch falhou (exit $fetchExit); usando o commit local, se existir." }
+if ((Invoke-Git $WorkDirFull @('checkout', '-f', '-B', 'btl-build', $Commit)) -ne 0) { throw "git checkout $Commit falhou." }
 if ((Invoke-Git $WorkDirFull @('clean', '-fd', '-e', 'build', '-e', 'build-log')) -ne 0) { throw 'git clean falhou.' }
-if ((Invoke-Git $WorkDirFull @('apply', '--whitespace=nowarn', $patch)) -ne 0) { throw "git apply falhou: $patch" }
+# The upstream tree is LF; a patch checked out as CRLF (core.autocrlf) would not apply, so use an LF copy.
+$patchLf = Join-Path ([System.IO.Path]::GetTempPath()) ("btl-hotadd-" + [Guid]::NewGuid().ToString('N') + ".patch")
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($patchLf, [System.IO.File]::ReadAllText($patch, $utf8).Replace("`r`n", "`n"), $utf8)
+try {
+    if ((Invoke-Git $WorkDirFull @('apply', '--whitespace=nowarn', $patchLf)) -ne 0) { throw "git apply falhou: $patch" }
+} finally { Remove-Item -LiteralPath $patchLf -Force -ErrorAction SilentlyContinue }
 Write-Host "[ok] Patch aplicado em $WorkDirFull"
 
 # ── vcvars environment + direct cmake invocation ────────────────────────────────

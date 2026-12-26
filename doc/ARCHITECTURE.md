@@ -184,7 +184,7 @@ State per appid (`AddState`): `GameName`, `Checking`, `FastFetch`, `SourcesLoade
    - **Failed** (`result == null || !result.Ok`): if not key-gated and `TryApplyVaultLua` succeeds → success; else `Error = failure`, `InstallFailed = true`.
    - **Success**: `InstallStatus = result.Message + " " + Add_FastFetch_Via(row.Name)`.
    - `finally`: clears row flags and `state.Busy = false` under `_stateGate`.
-5. **`TryApplyVaultLua`** — only the `Default` variant (`variants.FirstOrDefault(v => v.Kind == Default)`); `vault.Apply(appId, pick)` writes the lua; then `installer.NotifyExternalLuaInstalled(appId)` (LoadedAppIds, shard invalidation, `Installed` event); sets `InstallStatus = "Adicionado {name} (via cache local do LuaTools)."`.
+5. **`TryApplyVaultLua`** — only the `Default` variant (`variants.FirstOrDefault(v => v.Kind == Default)`); `vault.Apply(appId, pick)` writes the lua; then `installer.NotifyExternalLuaInstalled(appId)` (LoadedAppIds, shard invalidation, `Installed` event); sets `InstallStatus` to the localized `Add_Status_AddedFetch`.
 6. **`Cancel(appid)`** — under `_stateGate`: removes state, sets `Cancelled=true`, `Checking=false`. The HTTP `/cancel` also cancels the queue item.
 
 `HandleAddStatus` projects the state; `installed` is true only when `!Busy && !InstallFailed && InstallStatus != null`. With no state, `stateAvailable=false` is returned so the frontend can fail instead of waiting forever.
@@ -195,7 +195,7 @@ The manifest job itself (`CreateManifestJob`):
   - lua.tools: `api.DownloadManifestAsync(appId, source, gameName)`.
   - Ryuu's Manifest (optional network provider, `LuaToolsApiClient.DownloadRyuuLuaAsync`): `GET https://generator.ryuu.lol/api/download/{appid}?file_type=manifest` with `X-Auth-Key: <auth_key>` (header never logged). This returns Ryuu's ZIP bundle: `<appid>.lua` with **active** `setManifestid` pins plus the depot `.manifest` files (same shape as the lua.tools manifest download). On 404 it calls `GET /request?appid=` once, waits 5 s and retries once. The ZIP is sniffed (`PK`) and installed through `InstallManifest` → `LuaInstaller.InstallZip` (lua to `config\stplug-in`, manifests to `depotcache`) and captured into the luavault (Default variant). The earlier implementation used the bare `?file_type=lua` endpoint, whose lua has commented manifest pins and no manifests - that made Steam install only depots already cached in `depotcache` (GTA Vice City DE installed only the 283 MB shared redistributable depot 1899671 and failed with a missing executable). Downloaded files carry `Provider = "Ryuu's Manifest"`, which `InstallManifest`/`JobResult` propagate so the add status and logs say `via Ryuu's Manifest`. The key is obtained by the user at generator.ryuu.lol after logging in with Discord (`/login?next=/api` shows the auth_key; joining Ryuu's Discord server is required by Ryuu). Its free tier allows 50 downloads/day and Ryuu's own limits/terms apply; it does not touch the lua.tools quota.
   - `PluginAddService.CheckAsync` overrides the upstream source probe for Ryuu (the legacy probe reports `error 403`): with a configured key and mode != `off` the row is published as `available`; in `primary` mode it is moved ahead of the other standard sources so FastFetch picks Ryuu first. Source rows for other providers are unchanged.
-  - Local luavault: `TryGetVaultLua(appId)` (staged as `<appid>.lua`, `Provider = "cache local do LuaTools"`) - tried before the Ryuu fallback in `fallback` mode.
+  - Local luavault: `TryGetVaultLua(appId)` (staged as `<appid>.lua`, `Default` variant only, `Provider = "local cache"`) - tried before the Ryuu fallback in `fallback` mode.
   - `OperationCanceledException` is rethrown only when the caller token was cancelled (an HTTP timeout falls back, not silently cancels).
 - Install: `InstallManifest` - `IsZip(file)` sniffs `PK\x03\x04`; `installer.InstallZip` or `InstallLua`; deletes the staged file in `finally`; returns a message and `installer.ReadInstalledLua(appId)` as the installed path, plus `Provider = file.Provider`.
 
@@ -405,13 +405,13 @@ File derived from `madoiscool/ltsteamplugin` with BetterLuaTools additions.
 - `UpdateService` uses `AppConfig.GithubReleasesRepos = ["https://github.com/brafLake/BetterLuaTools"]` (Velopack feed assets). Because the app is now its own Velopack package (`packId BetterLuaTools`), `RunUpdateFlowAsync` runs the app update from the fork feed first (automatic on `--tray-locked` Steam-open launches and manual via `/check-updates`; Velopack applies and restarts into the new version, then the plugin check runs). Official LuaTools updates only touch `%LOCALAPPDATA%\LuaTools`, never the BetterLuaTools package. `SettingsService.AppSettings` keeps unknown future fields via `[JsonExtensionData]`.
 - `UnlockerService` recognizes the patched BetterSteamTools (`v1.1.1-btl`, hash against the bundled `btl\bst` payload or version marker): `GetStateAsync(Bst)` reports `UpToDate` (the upstream manifest is never offered as an update), `InstallAsync(Bst)` is a safe no-op that only persists the mode, and `DetectActiveModeAsync` accepts our patched DLLs as BST.
 - Maintainer sync: `scripts/Sync-Upstream.ps1` (fetch upstream tags, backup branch, `git rebase <tag>`, run C# tests + JS syntax; never pushes); release steps and the runtime guarantees that keep modifications prevailing are documented in [BUILD.md](BUILD.md) §7.
-- Tests: 343 C# tests (no coverage for the PowerShell helpers beyond parser checks and the 343 suite), JS `node --check`, PowerShell parser checks; live verification notes in [AUDIT.md](AUDIT.md) / [CHANGELOG.md](../CHANGELOG.md).
+- Tests: 346 C# tests (no coverage for the PowerShell helpers beyond parser checks and the 346 suite), JS `node --check`, PowerShell parser checks; live verification notes in [AUDIT.md](AUDIT.md) / [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
 ## 13. Tests
 
-- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 343 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, etc. (including the new navigation tests).
+- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 346 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, etc. (including the new navigation tests).
 - `node --check frontend/luatools.js frontend/luatools-bpm.js` for syntax.
 - PowerShell parser checks for `packaging/patch-steam.ps1`, `packaging/restore-steam.ps1`, `scripts/New-VelopackRelease.ps1`.
 - Live verification notes are summarized in [AUDIT.md](AUDIT.md) and [CHANGELOG.md](../CHANGELOG.md).

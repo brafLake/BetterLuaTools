@@ -223,7 +223,9 @@ public partial class App : Application
                 var appUpdate = await Updates.CheckAndStageAsync();
                 if (appUpdate == UpdateCheckResult.Ready && Updates.HasStagedUpdate)
                 {
-                    Updates.ApplyAndRestart(Program.SessionTrayLock ? ["--tray-locked"] : null);
+                    // Nobody asked for this restart, so come back hidden in the tray instead of popping
+                    // the window over the Steam that is just opening.
+                    Dispatcher.Invoke(() => Updates.ApplyAndRestart(["--minimized", "--tray-locked"]));
                     return; // Velopack restarts into the new version now
                 }
             }
