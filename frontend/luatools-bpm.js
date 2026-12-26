@@ -12,6 +12,8 @@
   var TICK_MIN_MS = 450;
   var PRESENCE_REFRESH_MS = 15000;
   var ADD_POLL_MS = 700;
+  var SHORTCUT_IDS = 2147483648; // Steam gives non-Steam games ids from here on
+  var DESK_BAR_MAX_HEIGHT = 120;
 
   var state = {
     appid: null,
@@ -45,7 +47,7 @@
     fixAppId: null,
     fixLoadedAt: 0,
     fixFlow: null,
-    fixBusy: false,
+    fixBusy: null, // the request behind the last press of the Fix button, while it is being answered
     revertFlow: null,
     rowSig: "",
     noStatePolls: 0,
@@ -402,7 +404,7 @@
     state.rowNodes = [];
     if (DESKTOP) removeDesktopButtons(null);
     clearFocusMarks();
-    if (state.rowEl && state.rowEl.parentElement) {
+    if (state.rowEl) {
       try {
         state.rowEl.remove();
       } catch (_) {}
@@ -627,9 +629,17 @@
   function restorePlayFocus() {
     var kind = state.openerKind;
     var openerApp = state.openerAppId;
+    var openerEl = state.openerEl;
     state.openerKind = null;
-    if (kind && openerApp === state.appid && state.rowEl && state.rowEl.isConnected) {
-      var own = state.rowEl.querySelector('[data-ltbpm-kind="' + kind + '"]');
+    state.openerEl = null;
+    if (kind && openerApp === state.appid) {
+      // The desktop bar exists twice, so the very button is preferred over one of the same kind.
+      var own =
+        openerEl && openerEl.isConnected
+          ? openerEl
+          : document.querySelector(
+              "#" + ROW_ID + ' [data-ltbpm-kind="' + kind + '"], .' + DESK_CLASS + '[data-ltbpm-kind="' + kind + '"]',
+            );
       if (own) {
         try {
           own.focus();
@@ -648,6 +658,12 @@
         b.focus();
       } catch (_) {}
     }
+  }
+
+  function rememberOpener(btn) {
+    state.openerKind = btn.getAttribute("data-ltbpm-kind");
+    state.openerAppId = state.appid;
+    state.openerEl = btn;
   }
 
   function closeModal(restoreFocus) {
@@ -671,9 +687,8 @@
     try {
       // Dialogs that follow one another keep the button that started the chain.
       var opener = document.activeElement;
-      if (opener && state.rowEl && state.rowEl.contains(opener)) {
-        state.openerKind = opener.getAttribute("data-ltbpm-kind");
-        state.openerAppId = state.appid;
+      if (opener && opener.matches && opener.matches("#" + ROW_ID + " [data-ltbpm-kind], ." + DESK_CLASS)) {
+        rememberOpener(opener);
       }
     } catch (_) {}
     closeModal(false);
@@ -791,6 +806,8 @@
           } catch (err) {
             log("modal action error: " + err);
           }
+          // The action answers later (or never opens anything): do not leave the controller on nothing.
+          if (!state.modal) restorePlayFocus();
         }
       });
       b.addEventListener("vgp_oncancel", function (ev) {
@@ -981,14 +998,12 @@
       mountDesktopButtons(findDesktopSlots());
       return true;
     }
-    // Re-mount the row only when the button set/state actually changed (avoids stealing focus) and
-    // the presence is known (otherwise the row waits for HasLuaToolsForApp).
+    // Re-mount the row only when the button set/state actually changed (avoids stealing focus). While
+    // the presence is unknown mountRow itself decides whether the row still waits for it.
     if (
       state.playNode &&
       state.playBtn &&
       state.playBtn.isConnected &&
-      state.added !== null &&
-      state.added !== undefined &&
       !(state.addFlow && state.addFlow.appid === appid) &&
       state.rowSig !== rowSigForCurrent()
     ) {
@@ -998,7 +1013,7 @@
   }
 
   function loadFixes(appid, force) {
-    if (appid >= 2147483648) return; // a non-Steam shortcut: no provider knows this id
+    if (appid >= SHORTCUT_IDS) return; // no provider knows these
     var now = Date.now();
     if (!force && state.fixAppId === appid && now - state.fixLoadedAt < FIXES_REFRESH_MS) return;
     state.fixAppId = appid;
@@ -1096,7 +1111,7 @@
   }
 
   function onFixClick() {
-    if (state.fixBusy) return;
+    if (state.fixBusy && state.fixBusy.appid === state.appid) return;
     if (state.fixFlow && state.fixFlow.appid === state.appid && !state.fixFlow.done) {
       // A fix is still running (its progress modal may have been closed with B): show it again.
       openFixProgressModal(state.fixFlow);
@@ -1105,33 +1120,29 @@
     // Always re-read the fixes list from the backend before showing a dialog: the cached copy can be
     // up to 15 s old, so right after installing the game it still says "install the game first".
     var appid = state.appid;
-    state.fixBusy = true;
+    var busy = { appid: appid };
+    state.fixBusy = busy;
     var waiting = null;
     var dismissed = false;
+    // Giving up frees the button at once; a late answer of this request must not free a newer one.
+    function dismiss() {
+      dismissed = true;
+      if (state.fixBusy === busy) state.fixBusy = null;
+    }
     // A slow provider used to leave the button looking dead for up to 8 s: say what is going on.
     var slow = setTimeout(function () {
-      if (state.appid !== appid || (state.modal && !state.modal.closed)) return;
+      if (dismissed || state.appid !== appid || (state.modal && !state.modal.closed)) return;
       waiting = openModal({
         title: T("fixPickerTitle"),
         message: T("addChecking"),
         defaultIndex: 0,
-        onCancel: function () {
-          dismissed = true;
-        },
-        buttons: [
-          {
-            label: T("cancel"),
-            action: function () {
-              dismissed = true;
-              restorePlayFocus();
-            },
-          },
-        ],
+        onCancel: dismiss,
+        buttons: [{ label: T("cancel"), action: dismiss }],
       });
     }, 400);
     function done() {
       clearTimeout(slow);
-      state.fixBusy = false;
+      if (state.fixBusy === busy) state.fixBusy = null;
       if (waiting && !waiting.closed && state.modal === waiting) waiting.close(false);
     }
     function fallback() {
@@ -1276,7 +1287,7 @@
     // same appid, different fix: stop its timer as before.
     if (state.fixFlow) {
       var old = state.fixFlow;
-      if (old.appid !== state.appid) old.done = true;
+      old.done = true;
       stopFixFlow(old, true);
     }
     var flow = {
@@ -1690,7 +1701,6 @@
       label: T("cancel"),
       action: function () {
         cancelAddFlow(flow);
-        restorePlayFocus();
       },
     };
   }
@@ -1842,7 +1852,12 @@
   function handleAddStatus(flow, st) {
     if (!flow || flow.finished || state.addFlow !== flow) return;
     if (!st || st.success === false) {
-      if (st && st.error) failAddFlow(flow, T("addFail") + "\n" + st.error);
+      if (st && st.error) {
+        failAddFlow(flow, T("addFail") + "\n" + st.error);
+        return;
+      }
+      flow.noState = (flow.noState || 0) + 1;
+      if (flow.noState >= 3) failAddFlow(flow, T("addLost"));
       return;
     }
     if (st.error || st.installFailed) {
@@ -2100,7 +2115,8 @@
       return;
     }
     var target = findPlayTarget();
-    if (!target) {
+    // A non-Steam shortcut has nothing to add, remove or fix: its id is made up by Steam.
+    if (!target || target.overview.appid >= SHORTCUT_IDS) {
       if (state.appid !== null) resetPage();
       return;
     }
@@ -2223,6 +2239,8 @@
         slot = slot.parentElement;
       }
       if (!slot.parentElement || slot.parentElement === document.body) continue;
+      // Climbed out of the icon bar into the page: better no button than one in the wrong place.
+      if (slot.parentElement.getBoundingClientRect().height > DESK_BAR_MAX_HEIGHT) continue;
       slots.push({ gear: gear, before: slot, group: slot.parentElement, overview: ov });
     }
     return slots;
@@ -2260,15 +2278,14 @@
     btn.appendChild(document.createElement("span"));
     bindActivation(btn, function () {
       // Steam can already show another game in this same bar before our next tick.
-      var ov = overviewOf(btn.nextElementSibling && btn.nextElementSibling.querySelector('[role="button"], button')) ||
-        overviewOf(btn.nextElementSibling);
-      if (ov && ov.appid !== state.appid) {
+      var current = findDesktopSlots().some(function (s) {
+        return s.before.previousElementSibling === btn && s.overview.appid === state.appid;
+      });
+      if (!current) {
         scheduleTick(0);
         return false;
       }
-      state.openerKind = "fix";
-      state.openerAppId = state.appid;
-      state.rowEl = btn.parentElement;
+      rememberOpener(btn);
       onFixClick();
     });
     return btn;
@@ -2277,6 +2294,7 @@
   function mountDesktopButtons(slots) {
     if (state.destroyed) return;
     var keep = [];
+    var focused = -1;
     if (state.appid !== null && state.fixes && state.fixes.length > 0) {
       ensureStyle();
       var label = desktopFixLabel();
@@ -2287,6 +2305,10 @@
         if (!btn || !btn.classList.contains(DESK_CLASS)) {
           btn = makeDesktopButton(s);
           s.group.insertBefore(btn, s.before);
+          // Steam drew the bar again and dropped the button that had the keyboard focus.
+          if (state.deskFocused === i && !state.modal && (!document.activeElement || document.activeElement === document.body)) {
+            btn.focus();
+          }
         }
         // Write only what changed: every write wakes our own MutationObserver.
         var text = btn.lastElementChild;
@@ -2299,8 +2321,10 @@
         var narrow = !!bar && bar.getBoundingClientRect().width < DESK_COMPACT_BELOW;
         if (btn.classList.contains("ltbpm-compact") !== narrow) btn.classList.toggle("ltbpm-compact", narrow);
         keep.push(btn);
+        if (document.activeElement === btn) focused = i;
       }
     }
+    state.deskFocused = focused;
     removeDesktopButtons(keep);
   }
 
@@ -2344,6 +2368,7 @@
   }
 
   function boot() {
+    if (state.destroyed) return;
     ensureStyle();
     try {
       tick();
@@ -2364,7 +2389,7 @@
     }, 1000);
   }
 
-  window.__LuaToolsBpm = {
+  var api = {
     state: state,
     refresh: function () {
       scheduleTick(0);
@@ -2373,7 +2398,9 @@
       closeModal(true);
     },
     destroy: function () {
+      if (state.destroyed) return;
       state.destroyed = true;
+      document.removeEventListener("DOMContentLoaded", boot);
       try {
         if (state.scheduled) clearTimeout(state.scheduled);
         state.scheduled = null;
@@ -2389,11 +2416,14 @@
       cancelPresenceCheck();
       closeModal(false);
       cleanupRow();
+      // The style and the flag belong to whoever took over meanwhile.
+      if (window.__LuaToolsBpm !== api) return;
       var st = document.getElementById(STYLE_ID);
       if (st && st.parentElement) st.remove();
-      if (window.__LuaToolsBpmReady === true) window.__LuaToolsBpmReady = false;
+      window.__LuaToolsBpmReady = false;
     },
   };
+  window.__LuaToolsBpm = api;
   window.__LuaToolsBpmReady = true;
 
   if (document.readyState === "loading") {

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<!-- luatools-bpm.js against a stand-in for Steam's pages. Open it in a browser, or run
+       msedge -headless -disable-gpu -virtual-time-budget=60000 -dump-dom file:///<path>/bpm-pages.html
+     and read the lines of #out. Every line must start with "ok". -->
+<html><head><meta charset="utf-8"></head><body>
+<pre id="out"></pre>
+<div id="page" style="width:1200px;height:800px"></div>
+<script>
+var out = document.getElementById("out");
+function check(name, ok) { out.textContent += (ok ? "ok   " : "FAIL ") + name + "\n"; }
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+window.onerror = function (m) { check("script error: " + m, false); };
+
+// ── The app behind the bridge ──
+var calls = [], answers = {};
+window.Millennium = { callServerMethod: function (p, method, args) {
+  calls.push(method + ":" + args.appid);
+  var a = answers[method];
+  return Promise.resolve(typeof a === "function" ? a(args) : a || { success: true });
+} };
+function fixes(n) { return function (args) { var l = []; for (var i = 0; i < n; i++) l.push({ id: "f" + i, title: "Fix " + i, tags: [], canApply: true, hasFix: true }); return { success: true, installed: true, fixes: l, appid: args.appid }; }; }
+function count(m) { return calls.filter(function (c) { return c.indexOf(m) === 0; }).length; }
+
+// ── Steam's page ──
+function fiber(el, chain) { el.__reactFiber$x = chain; }
+function Nav(tree, parent) { this.m_Tree = tree; this.m_Parent = parent; this.m_rgChildren = []; this.m_Properties = {}; }
+Nav.prototype.SetProperties = function (p) { this.m_Properties = p; };
+Nav.prototype.OnMount = function (el) { this.m_element = el; };
+Nav.prototype.OnUnmount = function () {};
+var page = document.getElementById("page");
+
+function desktopPage(appid, name) {
+  page.innerHTML = '<div><div id="group" style="display:flex;width:300px;height:40px">' +
+    '<div class="w"><div role="button" class="icon" id="gear" style="width:32px;height:32px"><svg class="SVGIcon_Settings"></svg></div></div>' +
+    '<div class="w"><div role="button" class="icon" style="width:32px;height:32px">i</div></div></div></div>';
+  fiber(document.getElementById("gear"), { memoizedProps: { overview: { appid: appid, display_name: name } } });
+}
+function bigPicturePage(appid) {
+  page.innerHTML = '<div id="column"><div id="playwrap"><div role="button" tabindex="0" id="play" style="width:200px;height:48px"><div>Play</div></div></div></div>';
+  var tree = {}; var root = new Nav(tree, null); root.m_element = page; tree.m_Root = root;
+  var col = new Nav(tree, root); col.m_element = document.getElementById("column");
+  var wrap = new Nav(tree, col); wrap.m_element = document.getElementById("playwrap");
+  var node = new Nav(tree, wrap); node.m_element = document.getElementById("play"); node.m_Properties = { autoFocus: true };
+  fiber(node.m_element, { tag: 10, memoizedProps: { value: node }, return: { memoizedProps: { overview: { appid: appid, display_name: "G" + appid } } } });
+}
+function load(desktop) {
+  window.__LUATOOLS_DESKTOP_LIBRARY__ = desktop;
+  return new Promise(function (r) { var s = document.createElement("script"); s.src = "../../frontend/luatools-bpm.js?" + Math.random(); s.onload = r; document.head.appendChild(s); });
+}
+function q(s) { return document.querySelector(s); }
+function press(label) {
+  var b = [].slice.call(document.querySelectorAll(".ltbpm-modal-btn")).filter(function (x) { return x.textContent === label; })[0];
+  if (b) b.click();
+  return !!b;
+}
+
+(async function () {
+  window.__LuaToolsSteamLang = "en";
+  // ── Desktop library ──
+  answers.GetGameFixes = fixes(2);
+  desktopPage(10, "Ten");
+  await load(true); await wait(1500);
+  var btn = q(".ltbpm-desk");
+  check("desktop: Fix button in Steam's bar", btn && btn.parentElement.id === "group");
+  btn.focus(); btn.click(); await wait(700);
+  check("desktop: the fixes open", !!q(".ltbpm-modal"));
+  __LuaToolsBpm.closeModal();
+  check("desktop: focus is back on the button", document.activeElement === btn);
+  answers.GetGameFixes = fixes(0);
+  var group = q("#group");
+  fiber(q("#gear"), { memoizedProps: { overview: { appid: 11, display_name: "Eleven" } } });
+  await wait(1500);
+  check("desktop: Steam's bar survives changing game", group.isConnected && group.querySelectorAll(".icon").length === 2);
+  check("desktop: no button for a game without fixes", !q(".ltbpm-desk"));
+
+  answers.GetGameFixes = fixes(1);
+  fiber(q("#gear"), { memoizedProps: { overview: { appid: 12, display_name: "Twelve" } } });
+  await wait(2000);
+  btn = q(".ltbpm-desk"); btn.focus(); await wait(1200);
+  btn.remove(); if (document.activeElement !== document.body) document.activeElement.blur();
+  await wait(1500);
+  check("desktop: a redrawn bar keeps the focus", q(".ltbpm-desk") && document.activeElement === q(".ltbpm-desk"));
+  var before = count("GetGameFixes");
+  fiber(q("#gear"), { memoizedProps: {} }); // Steam is between two games
+  q(".ltbpm-desk").click();
+  check("desktop: a click between two games does nothing", count("GetGameFixes") === before && !q(".ltbpm-modal"));
+  page.innerHTML = '<div id="whole" style="height:700px"><div role="button" id="gear" style="width:32px;height:32px"><svg class="SVGIcon_Settings"></svg></div><p style="height:400px"></p><button>x</button><button>y</button></div>';
+  fiber(q("#gear"), { memoizedProps: { overview: { appid: 12 } } });
+  await wait(1500);
+  check("desktop: never outside an icon bar", !q(".ltbpm-desk"));
+
+  // ── Replacing an instance ──
+  var old = __LuaToolsBpm;
+  await load(true);
+  check("a second run leaves the live instance alone", __LuaToolsBpm === old);
+  old.destroy(); await load(false);
+  var fresh = __LuaToolsBpm; old.destroy();
+  check("the old one cannot take the new one down", fresh !== old && window.__LuaToolsBpmReady === true && !!q("#ltbpm-style"));
+
+  // ── Big Picture ──
+  answers.HasLuaToolsForApp = { success: true, exists: true };
+  bigPicturePage(20); await wait(2500);
+  function kinds() { return [].map.call(document.querySelectorAll("#ltbpm-row [data-ltbpm-kind]"), function (b) { return b.getAttribute("data-ltbpm-kind"); }).join(); }
+  check("big picture: buttons " + kinds(), kinds() === "remove,fix,restart");
+
+  var finish; answers.GetGameFixes = function () { return new Promise(function (r) { finish = r; }); };
+  q('[data-ltbpm-kind="fix"]').focus(); q('[data-ltbpm-kind="fix"]').click(); await wait(1200);
+  check("big picture: a slow list says so", !!q(".ltbpm-modal"));
+  press("Cancel");
+  check("big picture: cancel returns the focus", document.activeElement === q('[data-ltbpm-kind="fix"]'));
+  before = count("GetGameFixes"); var late = finish; await wait(400);
+  q('[data-ltbpm-kind="fix"]').click(); await wait(900);
+  check("big picture: Fix works again right after cancel", count("GetGameFixes") === before + 1 && !!q(".ltbpm-modal"));
+  late(fixes(1)({ appid: 20 })); await wait(100);
+  check("big picture: the abandoned answer changes nothing", !!q(".ltbpm-modal") && !!__LuaToolsBpm.state.fixBusy);
+  finish(fixes(3)({ appid: 20 })); await wait(300);
+  check("big picture: the new answer opens the list", document.querySelectorAll(".ltbpm-modal-btn").length === 4);
+  await wait(400); press("Cancel"); await wait(100);
+
+  answers.GetGameFixes = fixes(1);
+  var removed; answers.DeleteLuaToolsForApp = function () { return new Promise(function (r) { removed = r; }); };
+  q('[data-ltbpm-kind="remove"]').focus(); q('[data-ltbpm-kind="remove"]').click(); await wait(500);
+  q(".ltbpm-modal .ltbpm-danger").click();
+  check("big picture: focus stays on the page while removing", document.activeElement === q('[data-ltbpm-kind="remove"]'));
+  answers.HasLuaToolsForApp = { success: true, exists: false };
+  removed({ success: true }); await wait(500);
+  check("big picture: Add replaces Remove", /^add/.test(kinds()));
+  await wait(400); __LuaToolsBpm.closeModal();
+
+  answers.HasLuaToolsForApp = { success: false };
+  bigPicturePage(21); await wait(14000);
+  check("big picture: fixes and restart without an answer about the game: " + kinds(), kinds() === "fix,restart");
+
+  bigPicturePage(3000000000); await wait(2000);
+  check("big picture: nothing on a non-Steam game", !q("#ltbpm-row"));
+  __LuaToolsBpm.destroy();
+  check("destroy leaves nothing behind", !q("[class*=ltbpm]") && !q("#ltbpm-style") && window.__LuaToolsBpmReady === false);
+  out.textContent += "END\n";
+})().catch(function (e) { check("stopped: " + (e && e.stack || e), false); });
+</script></body></html>
