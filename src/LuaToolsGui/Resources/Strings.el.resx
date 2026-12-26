@@ -688,4 +688,28 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Σύνδεση με Discord και αντιγραφή auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Άνοιγμα ρυθμίσεων</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Κατανοητό</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 νέο DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} νέα DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Εγκατάσταση DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Λήψη της νέας λίστας για το {0};
+
+{1}
+
+Θα χρησιμοποιηθεί μία από τις σημερινές λήψεις.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC που προστέθηκαν στο {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Η πηγή δεν έχει ακόμη το νέο DLC για το {0}. Δεν άλλαξε τίποτα.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Δεν ήταν δυνατή η λήψη της νέας λίστας. Δεν άλλαξε τίποτα.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Μια εφαρμοσμένη διόρθωση κλειδώνει την έκδοση του παιχνιδιού. Αναιρέστε τη για να ενημερώσετε τα DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Υπάρχει ήδη λήψη σε εξέλιξη για αυτό το παιχνίδι.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Πριν από την ενημέρωση DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· ξεκλειδωμένο</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· απενεργοποιημένο</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· λείπει</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Όλα τα DLC είναι ήδη ξεκλειδωμένα.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Δεν προστέθηκαν: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Να ενεργοποιηθούν ξανά αυτά τα DLC του {0};
+
+{1}
+
+Δεν χρησιμοποιείται λήψη.</value></data>
 </root>

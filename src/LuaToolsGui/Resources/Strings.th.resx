@@ -688,4 +688,28 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>เชื่อมต่อกับ Discord และคัดลอก auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>เปิดการตั้งค่า</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>เข้าใจแล้ว</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>DLC ใหม่ 1 รายการ</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>DLC ใหม่ {0} รายการ</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>ติดตั้ง DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>ดาวน์โหลดรายการใหม่ของ {0} หรือไม่
+
+{1}
+
+จะใช้สิทธิ์ดาวน์โหลดของวันนี้หนึ่งครั้ง</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC ที่เพิ่มใน {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>แหล่งดาวน์โหลดยังไม่มี DLC ใหม่ของ {0} ไม่มีอะไรเปลี่ยนแปลง</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>ดาวน์โหลดรายการใหม่ไม่ได้ ไม่มีอะไรเปลี่ยนแปลง</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>มีการแก้ไขที่ล็อกเวอร์ชันของเกมนี้อยู่ ยกเลิกการแก้ไขก่อนจึงจะอัปเดต DLC ได้</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>เกมนี้กำลังดาวน์โหลดอยู่แล้ว</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>ก่อนอัปเดต DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· ปลดล็อกแล้ว</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· ปิดอยู่</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· ยังไม่มี</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>DLC ทั้งหมดปลดล็อกแล้ว</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>ไม่ได้เพิ่ม: {0}</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>เปิด DLC เหล่านี้ของ {0} อีกครั้งหรือไม่
+
+{1}
+
+ไม่ใช้สิทธิ์ดาวน์โหลด</value></data>
 </root>

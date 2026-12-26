@@ -688,4 +688,28 @@ Anuluj - kontynuuj pobieranie</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Połącz z Discordem i skopiuj auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Otwórz ustawienia</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Rozumiem</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nowe DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Nowe DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Zainstaluj DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Pobrać nową listę dla {0}?
+
+{1}
+
+Zużyje to jedno z dzisiejszych pobrań.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC dodane do {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Źródło nie ma jeszcze nowego DLC dla {0}. Nic się nie zmieniło.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Nie udało się pobrać nowej listy. Nic się nie zmieniło.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Zastosowana poprawka blokuje wersję gry. Cofnij ją, aby zaktualizować DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Dla tej gry trwa już pobieranie.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Przed aktualizacją DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· odblokowane</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· wyłączone</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· brakuje</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Wszystkie DLC są już odblokowane.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Pominięte: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Włączyć ponownie te DLC gry {0}?
+
+{1}
+
+Nie zużywa to pobrania.</value></data>
 </root>

@@ -333,6 +333,9 @@ public class SteamAppInfoCache
         }
     }
 
+    /// <summary>Drop what is stored for this app, for an answer that can change (an unreleased DLC).</summary>
+    internal void Forget(long appid) => Discard(appid);
+
     /// <summary>A blob that is not JSON describes nothing. Drop it so it is fetched again.</summary>
     private void Discard(long appid)
     {

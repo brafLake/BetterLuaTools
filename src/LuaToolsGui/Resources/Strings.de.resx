@@ -688,4 +688,28 @@ Abbrechen - weiter herunterladen</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Mit Discord verbinden &amp; auth_key kopieren</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Einstellungen öffnen</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Verstanden</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 neuer DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} neue DLCs</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLCs installieren</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Die neue Liste für {0} herunterladen?
+
+{1}
+
+Das verbraucht einen der heutigen Downloads.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>Zu {0} hinzugefügte DLCs: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Die Quelle hat den neuen DLC für {0} noch nicht. Nichts wurde geändert.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Die neue Liste konnte nicht heruntergeladen werden. Nichts wurde geändert.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Ein angewendeter Fix hält die Version dieses Spiels fest. Mache den Fix rückgängig, um die DLCs zu aktualisieren.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Für dieses Spiel läuft bereits ein Download.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Vor dem DLC-Update ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· freigeschaltet</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· ausgeschaltet</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· fehlt</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alle DLCs sind bereits freigeschaltet.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Nicht hinzugefügt: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Diese DLCs von {0} wieder einschalten?
+
+{1}
+
+Es wird kein Download verbraucht.</value></data>
 </root>

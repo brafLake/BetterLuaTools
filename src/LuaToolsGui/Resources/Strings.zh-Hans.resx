@@ -708,4 +708,28 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>用 Discord 连接并复制 auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>打开设置</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>明白了</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 个新 DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} 个新 DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>安装 DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>下载 {0} 的新列表？
+
+{1}
+
+这会使用今天的一次下载次数。</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>已添加到 {0} 的 DLC：{1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>来源还没有 {0} 的新 DLC。未做任何更改。</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>无法下载新列表。未做任何更改。</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>已应用的修复锁定了此游戏的版本。请先还原修复，再更新 DLC。</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>此游戏已有正在进行的下载。</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>更新 DLC 之前（{0}）</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· 已解锁</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· 已关闭</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· 缺少</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>所有 DLC 均已解锁。</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>未添加：{0}。</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>重新开启 {0} 的这些 DLC？
+
+{1}
+
+不消耗下载次数。</value></data>
 </root>
