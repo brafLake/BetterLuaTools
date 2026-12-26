@@ -380,7 +380,7 @@ if (-not $heading.IsMatch($text)) { throw 'CHANGELOG.md sem a secao Unreleased.'
 $pending = [regex]::Match($text, '(?ms)^## Unreleased[ \t]*\r?\n(.*?)(?=^## |\z)').Groups[1].Value.Trim()
 if (-not $what -and -not $pending) { throw 'Nao ha nada novo para lancar.' }
 $intro = if ($what) { "Updated to $title.`n`n$notesText" } else { '' }
-$entry = "## Unreleased`n`n## $version - $(Get-Date -Format 'yyyy-MM-dd')" + $(if ($intro) { "`n`n$intro" })
+$entry = "## Unreleased`n`n## v$version - $(Get-Date -Format 'yyyy-MM-dd')" + $(if ($intro) { "`n`n$intro" })
 Write-Text $changelog $heading.Replace($text, $entry.Replace('$', '$$'), 1)
 
 Write-Step "[..] Montando a versao $version..."
