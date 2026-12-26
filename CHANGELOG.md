@@ -20,6 +20,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
 - In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
 - **Installing our Steam DLL failed when the app was started from PowerShell 7**.
 - **Saving settings or the download history failed** if an antivirus was holding the file at that moment. It tries again.
