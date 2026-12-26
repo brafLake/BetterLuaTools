@@ -1182,7 +1182,7 @@
             st.sourcesLoaded && !st.checking && !(st.sources && st.sources.length);
           if (dlc && !st.error && !st.installFailed &&
               (typeof st.dlcAdded === "number" || st.installed || st.installStatus)) {
-            endDlc(storeDlcResult(appid, dlc, st));
+            endDlc(storeDlcResult(dlc, st));
             askStoreDlcAgain();
             return;
           }
@@ -3631,8 +3631,8 @@
     ensureStoreDlc();
   }
 
-  // What to say at the end, asking Steam for the content where it offers a way to.
-  function storeDlcResult(appid, picked, st) {
+  // What to say at the end. The app itself asks Steam for the content.
+  function storeDlcResult(picked, st) {
     const added = st.dlcAdded || 0;
     const missing = Array.isArray(st.dlcMissing) ? st.dlcMissing : [];
     const gone = {};
@@ -3651,15 +3651,6 @@
       }).join(", ")));
     if (unlocked.length) {
       lines.push(lt("Steam will download the content."));
-      try {
-        const apps = window.SteamClient && window.SteamClient.Apps;
-        if (apps && typeof apps.SetDLCEnabled === "function") {
-          unlocked.forEach(function (d) {
-            const r = apps.SetDLCEnabled(appid, Number(d.appid), true);
-            if (r && r.catch) r.catch(function () {});
-          });
-        }
-      } catch (_) {}
     }
     return lines.join("\n") || lt("The source does not have this DLC yet.");
   }
@@ -3690,8 +3681,9 @@
     const added = window.__LuaToolsGameAdded === true;
     if (isNaN(appid)) {
       storeDlc = { appid: null, list: [] };
-    } else if (storeDlc.appid !== appid || storeDlc.added !== added) {
-      const request = { appid: appid, added: added, list: [], cost: 0 };
+    } else if (storeDlc.appid !== appid || storeDlc.added !== added || Date.now() >= storeDlc.retryAt) {
+      const tries = storeDlc.appid === appid && storeDlc.added === added ? storeDlc.tries || 0 : 0;
+      const request = { appid: appid, added: added, list: tries ? storeDlc.list : [], cost: 0, tries: tries };
       storeDlc = request;
       ltRpc("GetNewDlc", { appid }, 25000).then(function (raw) {
         if (storeDlc !== request || getStoreAppId() !== appid) return;
@@ -3699,6 +3691,12 @@
         const ok = result && result.success === true && Array.isArray(result.all);
         request.list = ok ? result.all : [];
         request.cost = ok ? Number(result.cost) || 0 : 0;
+        request.perDlc = ok && result.perDlc === true;
+        // Steam had not answered the app yet: ask again shortly, a few times at most.
+        if (ok && result.pending === true && request.tries < 5) {
+          request.tries++;
+          request.retryAt = Date.now() + 4000;
+        }
         ensureStoreDlc();
       }).catch(function () {});
     }
@@ -3767,6 +3765,7 @@
       el.style.cssText = "margin-bottom:12px;font-size:14px;unicode-bidi:plaintext;";
       el.textContent = value;
       modal.appendChild(el);
+      return el;
     }
     function button(parent, label, primary, onPress) {
       const b = document.createElement("button");
@@ -3800,11 +3799,22 @@
         if (!can) return;
         chosen[d.appid] = !chosen[d.appid];
         b.textContent = (chosen[d.appid] ? "☑ " : "☐ ") + name;
+        showCost();
       });
       if (!can) item.setAttribute("aria-disabled", "true");
     });
     if (!choosable.length) text(lt("All DLCs are already unlocked."));
-    else if (storeDlc.cost > 0) text(lt("This uses {n} of today's downloads.").replace("{n}", storeDlc.cost));
+    const costLine = choosable.length ? text("") : null;
+    // Only missing ones use downloads: one each, or one price for all of them.
+    function showCost() {
+      const n = choosable.filter(function (d) {
+        return chosen[d.appid] && d.state === "missing";
+      }).length;
+      const cost = storeDlc.perDlc ? n : n ? storeDlc.cost : 0;
+      if (costLine)
+        costLine.textContent = cost > 0 ? lt("This uses {n} of today's downloads.").replace("{n}", cost) : "";
+    }
+    showCost();
     if (choosable.length) {
       button(modal, lt("Install"), true, function () {
         const picked = choosable.filter(function (d) {

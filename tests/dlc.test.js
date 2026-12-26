@@ -86,6 +86,7 @@ function makeDom() {
 function load(desktop) {
   const { document, Element } = makeDom();
   let now = 10000;
+  const timers = [];
   const calls = [];
   const window = {
     __LUATOOLS_DESKTOP_LIBRARY__: desktop,
@@ -99,14 +100,14 @@ function load(desktop) {
       tickDesktop: tickDesktop, resetPage: resetPage };
     window.t.checkPresence = checkAdded;
     var api = {`), { window, document, navigator: { language: 'en' }, console,
-    Date: { now: () => now }, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
+    Date: { now: () => now }, setTimeout: (fn, ms) => { if (ms === 4000) timers.push(fn); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
   const t = window.t;
   const answer = async (method, value) => {
     const call = calls.find(c => c.method === method && !c.done);
     assert.ok(call, 'expected a call to ' + method + ', got ' + calls.map(c => c.method));
     call.done = true; call.resolve(value); await settle();
   };
-  return { t, window, document, Element, calls, answer, press(el) { now += 1000; el.dispatch('vgp_onok'); },
+  return { t, window, document, Element, calls, answer, runTimers: () => timers.splice(0).forEach(fn => fn()), press(el) { now += 1000; el.dispatch('vgp_onok'); },
     back(el) { now += 1000; el.dispatch('vgp_oncancel'); },
     count: method => calls.filter(c => c.method === method).length };
 }
@@ -216,18 +217,16 @@ test('when nothing is left to install the dialog says so', async () => {
   assert.equal(f.t.state.modal.btns.map(b => b.textContent).join('|'), '✓ Artbook — Unlocked|OK');
 });
 
-for (const [state, message, asked] of [
-  [{ dlcAdded: 1 }, 'DLCs added: 1\nSteam will download the content.', [11]],
-  [{ dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }, 'The source does not have: Expansion', []],
-  [{ dlcAdded: 0 }, 'The source does not have this DLC yet.', []],
+for (const [state, message] of [
+  [{ dlcAdded: 1 }, 'DLCs added: 1\nSteam will download the content.'],
+  [{ dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }, 'The source does not have: Expansion'],
+  [{ dlcAdded: 0 }, 'The source does not have this DLC yet.'],
 ]) {
   test('an install ending with ' + JSON.stringify(state) + ' says so and asks again', async () => {
-    const f = gamePage(), enabled = [];
-    f.window.SteamClient = { Apps: { SetDLCEnabled: (app, id, on) => enabled.push(id) } };
+    const f = gamePage();
     await startUpdate(f);
     await f.answer('GetLuaToolsAddStatus', { success: true, installed: true, ...state });
     assert.equal(f.text(), message);
-    assert.equal(enabled.join(), asked.join());
     await f.answer('GetNewDlc', REPLY);
     f.press(f.t.state.modal.btns[0]);
     assert.ok(f.t.state.rowEl.contains(f.document.activeElement), 'focus stays in our row');
@@ -349,7 +348,7 @@ test('the store update popup calls UpdateGameDlc and reports the result', async 
       document: { querySelector: s => (s === '.luatools-overlay' ? overlay : null) },
       setTimeout: () => 1, clearTimeout() {}, setInterval: fn => { tick = fn; return 1; }, clearInterval() {},
       showTestPopup() {}, getPageGameName: () => 'x', lt: s => s, ltErrorText: s => s,
-      addCancellationBarrier: () => null, askStoreDlcAgain: () => askedAgain++, storeDlcResult: (id, picked, st) => 'DLCs added: ' + st.dlcAdded,
+      addCancellationBarrier: () => null, askStoreDlcAgain: () => askedAgain++, storeDlcResult: (picked, st) => 'DLCs added: ' + st.dlcAdded,
       runState: { inProgress: false, operation: null, pollTimer: null },
     };
     vm.runInNewContext(section('  function ltRpc(', '  // Store-page button') +
@@ -411,14 +410,34 @@ test('the store remembers an included DLC per app id and marks its button', () =
 });
 
 test('the store result names what the source lacks and never claims an install', () => {
-  const enabled = [];
-  const context = {
-    window: { SteamClient: { Apps: { SetDLCEnabled: (app, id) => enabled.push(id) } } }, lt: s => s,
-  };
+  const context = { lt: s => s };
   vm.runInNewContext(store.slice(store.indexOf('  function storeDlcResult('),
     store.indexOf('  function storeDlcMissing(')) + 'globalThis.api = storeDlcResult;', context);
   const picked = [{ appid: 11, state: 'missing' }, { appid: 12, state: 'off' }];
-  assert.equal(context.api(10, picked, { dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }),
+  assert.equal(context.api(picked, { dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }),
     'The source does not have: Expansion\nSteam will download the content.');
-  assert.equal(enabled.join(), '12');
+});
+
+test('with a price per DLC the cost follows what is ticked', async () => {
+  const f = gamePage();
+  f.t.setAdded(true);
+  const two = [DLC[0], { appid: 14, name: 'Levels', state: 'missing' }, DLC[1]];
+  await f.answer('GetNewDlc', { success: true, dlc: [], all: two, cost: 2, perDlc: true });
+  f.press(f.button('dlc'));
+  assert.match(f.text(), /uses 2 of/);
+  f.press(f.option('Levels'));
+  assert.match(f.text(), /uses 1 of/);
+  f.press(f.option('Expansion'));
+  f.press(f.option('Soundtrack'));
+  assert.doesNotMatch(f.text(), /downloads/);
+});
+
+test('a pending answer is asked again, a few times at most', async () => {
+  const f = gamePage();
+  f.t.setAdded(true);
+  for (let i = 0; i < 6; i++) {
+    await f.answer('GetNewDlc', { success: true, dlc: [], all: [], pending: true });
+    f.runTimers();
+  }
+  assert.equal(f.count('GetNewDlc'), 6);
 });
