@@ -1,0 +1,78 @@
+name: Update BetterSteamTools
+
+# Once a day: if BetterSteamTools changed, move our patch to it and open a pull request.
+# Needs the secret OPENROUTER_API_KEY and "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: BetterSteamTools commit (empty = newest)
+        required: false
+
+permissions: {}
+
+concurrency: update-bst
+
+jobs:
+  # Compiles third-party code, so it gets no write access.
+  prepare:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      branch: ${{ steps.result.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install -g opencode-ai@1.19.6
+      - name: Update, compile and commit
+        shell: powershell
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BST_COMMIT: ${{ inputs.commit }}
+        run: .\scripts\Update-BetterSteamTools.ps1 -NoPush -Commit "$env:BST_COMMIT"
+      - id: result
+        shell: bash
+        run: |
+          d="$(cygpath "$TEMP")/betterluatools-bot"
+          mkdir out
+          if [ -f "$d/result.txt" ]; then
+            cp "$d/result.txt" "$d/result.bundle" "$d/pr.md" out/
+            echo "branch=$(cat "$d/result.txt")" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.result.outputs.branch
+        uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: out
+
+  pull-request:
+    needs: prepare
+    if: needs.prepare.outputs.branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ needs.prepare.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: out
+      - run: |
+          [[ "$BRANCH" =~ ^bot/bst-[0-9a-f]{7}$ ]] || exit 1
+          if git ls-remote --exit-code --heads origin "$BRANCH"; then echo "already sent"; exit 0; fi
+          git fetch out/result.bundle HEAD
+          # The bot may only change the DLL patch and its build script.
+          if git diff --name-only "HEAD...FETCH_HEAD" | grep -vE '^bst/'; then echo "unexpected files"; exit 1; fi
+          git push origin "FETCH_HEAD:refs/heads/$BRANCH"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$BRANCH" --title "Update BetterSteamTools to ${BRANCH#bot/bst-}" --body-file out/pr.md
