@@ -299,6 +299,9 @@ What no step can see: a logged-in Steam account, so a game showing up in the lib
 - The server: `bash watch-upstream.sh install` signs in to GitHub with a code in the browser and adds the hourly cron
   line. `~/.betterluatools-watch/log` has what it saw. To undo: `crontab -e`, delete that folder and revoke *GitHub CLI*
   in the account's authorized applications.
+- What the AI is told is `scripts/ai-briefing.md`, plain text. Before any work it has to greet and say what it is about to do;
+  without an answer (key, credit, model) the run stops in the first minutes.
+- Rehearsal: `bash watch-upstream.sh rehearse` on the server does everything with a stand-in version and publishes nothing.
 - Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
   prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 
