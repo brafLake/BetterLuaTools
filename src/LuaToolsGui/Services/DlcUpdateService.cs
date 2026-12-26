@@ -434,7 +434,7 @@ public class DlcUpdateService
             bool filesOff = run.SwitchOn.Any(d => OwnLua(d.AppId, ".lua.disabled"));
             if (ReferenceEquals(result, old) && !filesOff)
             {
-                run.LeftOut = run.Missing;
+                run.LeftOut = run.Missing.Concat(run.SwitchOn).ToList();
                 return new JobResult(true, run.NothingMessage) { Provider = file?.Provider };
             }
 
