@@ -1,66 +1,239 @@
-<p align="center">
-  <img width="1920" alt="lt" src="https://github.com/user-attachments/assets/658f539a-f4a9-4ad5-a3a2-6bb7aa6809bd" />
+# BetterLuaTools
 
-</p>
+**A fork of [LuaTools](https://github.com/madoiscool/LuaTools) (based on v1.3.4) that brings LuaTools into Steam's Big Picture (GamepadUI) — fully controllable with a gamepad — and adds/removes games and applies/reverts game fixes without restarting Steam.**
 
-# LuaTools
-<p>
-  <img align="right" height="250" src="https://github.com/user-attachments/assets/df083fb0-9be7-4690-9f0f-c8b0a73da881" />
+**Language:** **English** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md)
 
-  [Discord](https://discord.gg/luatools) • [Website](https://lua.tools) • [Git Mirror](https://git.lua.tools/luatools)
-  
-  A Windows desktop client for managing Steam manifest/lua configurations, built with WPF on .NET 8.
-    
-  LuaTools browses and installs manifest sources, edits `stplug-in` lua files (depot pinning,
-  per-depot enable/disable), manages unlocker modes, and injects a companion plugin into Steam's
-  store pages.
-  
-  It ships fully translated in 29 languages and auto-updates via Velopack.
-  <br><sub>Found a translation error? Tell us about it over on [Discord](https://discord.gg/luatools)</sub>
-</p>
+This repository **is a fork of LuaTools**: the C# code under `src/` is LuaTools 1.3.4 with the BetterLuaTools changes applied on the `betterluatools` branch, and the mod assets (installers, injected frontends, the BetterSteamTools patch, tests and documentation) live at the repository root. (GitHub has no native per-repository README translation, so each language is a separate README file linked above; the detailed docs are in English.)
 
-## Statistics
-<div>
-  <img src="https://img.shields.io/github/downloads/madoiscool/luatools/LuaTools-win-Setup.exe?displayAssetName=true&style=for-the-badge" />
-  <img src="https://img.shields.io/github/downloads/madoiscool/luatools/LuaTools-win-Portable.zip?displayAssetName=true&style=for-the-badge" />
-</div>
+---
 
-<a href="https://www.star-history.com/?repos=madoiscool%2Fluatools&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=madoiscool/luatools&type=date&theme=dark&legend=top-left&sealed_token=1SX6CDP2N0Emx5IbGfQmEz4TxM11iXtfLKL9K1utRzINJPEDv55f5XEYjliBUB1No6wbcWbMs-cSzO65OC7kAlMLAHJXjqmDoeRCM6hVtW9xd7fyg8cr2DG4gATwkgym1JvgPs4_PeGi6XMAm7_2CVXU9UxRLBW_GP4-Qmd3-AosSRCM1Nkm7dEr2_Ut" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=madoiscool/luatools&type=date&legend=top-left&sealed_token=1SX6CDP2N0Emx5IbGfQmEz4TxM11iXtfLKL9K1utRzINJPEDv55f5XEYjliBUB1No6wbcWbMs-cSzO65OC7kAlMLAHJXjqmDoeRCM6hVtW9xd7fyg8cr2DG4gATwkgym1JvgPs4_PeGi6XMAm7_2CVXU9UxRLBW_GP4-Qmd3-AosSRCM1Nkm7dEr2_Ut" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=madoiscool/luatools&type=date&legend=top-left&sealed_token=1SX6CDP2N0Emx5IbGfQmEz4TxM11iXtfLKL9K1utRzINJPEDv55f5XEYjliBUB1No6wbcWbMs-cSzO65OC7kAlMLAHJXjqmDoeRCM6hVtW9xd7fyg8cr2DG4gATwkgym1JvgPs4_PeGi6XMAm7_2CVXU9UxRLBW_GP4-Qmd3-AosSRCM1Nkm7dEr2_Ut" />
- </picture>
-</a>
+## What it is
 
-## Requirements
+[LuaTools](https://github.com/madoiscool/LuaTools) is a Windows client (WPF/.NET 8) that manages `.lua` files in Steam's `stplug-in` and ships a store-page plugin. [BetterSteamTools](https://github.com/madoiscool/BetterSteamTools) (a fork of OpenSteamTool) is the DLL that makes Steam load those luas and applies manifest overrides.
 
-- Windows 10/11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the released installer bundles a
-  check for the .NET 8 **Desktop Runtime** and installs it if missing; [building from source](https://github.com/madoiscool/LuaTools/blob/main/CONTRIBUTING.md#building-from-source--developing) needs
-  the full SDK
+**BetterLuaTools** integrates both and adds:
+
+1. **LuaTools UI inside Big Picture (GamepadUI)** — a row of buttons on every library game page, right below Play/Install/Buy, navigable with a controller:
+   - **Add via LuaTools** / **Remove via LuaTools**
+   - **Fix via LuaTools** (LuaTools fixes: Denuvo, Online-Fix, Rockstar, generic…)
+   - **Restart Steam** (back into Big Picture and reopens the game page)
+2. **Hot-add / hot-remove** — `bst/btl-hotadd.patch` makes adding/removing a `.lua` while Steam is running update the library and the native installer **immediately**, in Big Picture **and** desktop mode, with no Steam restart.
+3. **Fixes from Big Picture** — pick, apply (progress modal with cancel), revert and see applied state, using the same pipeline as the desktop app (`DownloadQueue` + `ManifestJobFactory`).
+4. **Open the game page** — after adding, the game enters the library hot and the mod opens its native Big Picture page (`OpenSteamAppPage`).
+5. **Local offline fallbacks** — when lua.tools refuses a download (e.g. its 25/day quota), the add flow and a fix's `manifest` slot reuse what this machine already has (`luavault` and `fixcache`), with no network request.
+6. **Robustness and security** — loopback backend with HTTP method checks and CSRF blocking, concurrent CEF bridge with timeouts, serialized queues, C++ locks in BetterSteamTools, fixed cancellation/chaining of fixes and a full audit (see [doc/AUDIT.md](doc/AUDIT.md).
+
+The official LuaTools plugin folder (`%APPDATA%\LuaToolsGui\plugin\`) is **never modified**: the patched DLL prefers files in `%APPDATA%\LuaToolsGui\bpm-mod\`, so plugin updates/reinstalls don't undo the mod UI.
+
+---
+
+## Features
+
+### Big Picture game page
+- Vertical button row built from clones of the native buttons and registered as real nodes in GamepadUI's navigation tree (`layout: 1`): D-pad up/down walks the column, A activates, B cancels dialogs.
+- The row only appears after the backend confirms whether the game is already added (no more Add → Remove → Remove+Fix flicker) and keeps controller focus on the same button when it is remounted.
+- Buttons and text localized in pt-BR and English.
+
+### Fixes (corrections)
+- The list is always fetched fresh from the backend when opened (`GetGameFixes` with timeout; invalid responses keep the cache, retried in ~3 s).
+- Single fix: details directly; multiple: picker. Details show plain-text description, what will be applied (`.lua` manifest and/or files extracted into the game folder with backups) and Apply/Revert/Cancel buttons.
+- **Apply is chained**: the manifest (versioned lua installed into `stplug-in`, hot reload) first; only after it succeeds the fix files are queued and extracted (revert record in `.luatools-fix/<hash>.json`). Status covers the hand-off.
+- **Progress modal**: **Hide** is the default button (A only closes the modal; the row button reopens it); **Cancel** is on the right, styled as danger. Polling starts right away ("Starting fix…"), with an error counter and timeouts.
+- **Cancel confirms the real state** with `GetGameFixStatus`: already done shows "applied", already failed shows the real error, only then "cancelled". Each flow belongs to one appid.
+- **Revert** is serialized with installs (same queue gate) and refused while a job is active; result alerts only appear on the game that started the revert.
+- Manifest-only fixes get an "applied" marker in `%APPDATA%\LuaToolsGui\fixstate` (no revert); fixes with files require the game installed; a fix that applied 0 files leaves no fake record/index.
+
+### Hot add / remove
+- **Add from the page button**: FastFetch downloads directly or opens the source picker; when done, the "Game added!" dialog offers **Open game page** (selected for the controller) and **Later**.
+- **Remove** deletes the `.lua` from `stplug-in` and BetterSteamTools drops the license live; the dialog no longer asks for a restart.
+- **Cancel** during source checking aborts the in-flight check; `/remove` also cancels an in-flight add; cancelling during install stops between files.
+- The add poll tolerates invalid JSON (counts as an error; 12 errors = failure) and a restarted backend/lost state (`stateAvailable:false` → fails after a few polls instead of hanging on "Checking availability…").
+
+### Store inside Big Picture
+- **Add via LuaTools** button on store pages with its own popup, driven by controller `vgp_*` events (D-pad moves, A activates, B/X/Esc closes). On success the **Open game page** button is created and selected automatically; if the page cannot be opened the popup shows the error and stays open.
+- The overlay controller resyncs selection when actionable rows appear/disappear, skips non-clickable rows and clears stale focus marks (single highlighted button). Desktop store pages keep the legacy Gamepad API scanner; in BPM it is disabled while the `vgp` controller is active.
+
+### Desktop mode
+- The BetterSteamTools patch updates the desktop client's library/home live (Big Picture and desktop share the overview stream).
+- The desktop LuaTools app keeps all its screens (Fixes/Downloads use the same pipeline and fallbacks).
+
+### Offline fallbacks
+- **luavault** (`%APPDATA%\LuaToolsGui\luavault\<appid>`): add uses the already downloaded `default` variant; a fix's `manifest` slot uses the `build` variant whose `BuildId` matches the file name **or** the fix title.
+- **fixcache** (`%APPDATA%\LuaToolsGui\fixcache\<appid>\<fix-key>\<slot>.<ext>`): every successful fix download is copied there; if the server later fails (quota, network or timeout) the cache is used without a new request.
+- Without either file, the download depends on lua.tools (see Limitations).
+
+---
+
+## How it works (short version)
+
+```
+Steam (steam.exe)
+  dwmapi.dll (proxy) -> OpenSteamTool.dll = BetterSteamTools + bst/btl-hotadd.patch
+  license/package-0 hooks, SteamUI queue (QueueTouch/QueueRemoval/RunFrame),
+  BuildDepotDependency (setManifestid + self-heal), AppLicensesChanged_t callback
+        ^ hot reload of .lua files (FileWatchers)         | CDP 127.0.0.1:8080
+LuaTools.exe (WPF) + LuaTools.dll (this fork)
+  - HTTP 127.0.0.1:6767 (/has /add /remove /fixes /open-app ...)
+  - CefInjectorService: injects scripts into GamepadUI and store, drains bridge RPCs
+    (atomic claim, off-loop execution, timeouts)
+  - DownloadQueue + ManifestJobFactory: add/fix/revert, fallbacks, fixcache
+  - PluginAddService, BigPictureNavigation, SteamAppInfoShardCache
+        ^ RPC (window.Millennium.callServerMethod)        | injected scripts
+Steam CEF (Big Picture / GamepadUI and store)
+  - frontend/luatools-bpm.js -> game-page button row + modals
+  - frontend/luatools.js     -> store button/popup + overlay controller
+```
+
+1. **Injection**: every ~1 s the `CefInjectorService` polls `http://127.0.0.1:8080/json`, injects `luatools-bpm.js` into the GamepadUI window and `luatools.js` into `store.steampowered.com` pages whenever `__LuaToolsBpmReady` / `__LuaToolsReady` is missing (survives SPA navigation).
+2. **RPC bridge**: scripts call `window.Millennium.callServerMethod("luatools", method, args)`. The polyfill stores the call in `_pending` with a 25 s timeout; the injector atomically claims pending entries, runs the matching method against a local HTTP route and delivers the response by calling `__ltDeliver(id, response)` in the page (no timers, which Big Picture's CEF throttles hard).
+3. **`.lua` hot reload**: creating/deleting a file in `config/stplug-in` (or editing `opensteamtool.toml`) makes BetterSteamTools' file watchers reparse luas (`LuaConfig`), update package 0 (`NotifyLicenseChanged`), force a full library reload in the `AppLicensesChanged_t` callback, touch changed apps in SteamUI (`QueueTouch`), hide removed apps (`QueueRemoval` clears `OwnershipFlags`) and restore flags when an app is re-added (`CancelRemoval`).
+4. **Fixes**: `/fixes/{appid}` queries the lua.tools API and returns `applied`, `canApply`, `canRevert`, `active`. Applying queues the manifest and chains the fix files; reverting uses the backup record.
+
+Full details (route tables, flows, locks, state machines, security, design decisions) are in [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) (English).
+
+---
 
 ## Installation
-You can find release builds on the [luatools website](https://lua.tools/app) or in the [releases](https://github.com/madoiscool/LuaTools/releases/latest) tab. 
 
-## Credits / Adjacent software
+### End users (prebuilt release zip)
 
-- [Millennium](https://steambrew.app/): the Steam plugin framework whose injection API this app
-  polyfills when Millennium isn't installed
-- [Velopack](https://velopack.io/): installer and auto-update framework
-- [DepotDownloaderMod](https://github.com/SteamAutoCracks/DepotDownloaderMod): downloads depot content
-  from Steam's CDN, powering the Download action on the Tools page's Depots tab. A fork of
-  [DepotDownloader](https://github.com/SteamRE/DepotDownloader), fetched and run as a standalone tool
-- [SteamAutoCrack](https://github.com/SteamAutoCracks/Steam-auto-crack): fetched and launched from the
-  Downloads page
-- [Steamless](https://github.com/atom0s/Steamless): removes SteamStub from game executables
-- [Steam Achievement Manager](https://github.com/gibbed/SteamAchievementManager): its Steam API wrapper
-  powers achievement and stat editing on the Tools page
-- [CloudRedirect](https://github.com/madoiscool/CloudRedirect): Steam Cloud revival project, can be turned on via the mode page
+1. Download the latest Release zip (e.g. `BetterLuaTools-v1.0.0.zip`) and extract it anywhere.
+2. Requirements:
+   - **LuaTools 1.3.4** installed and opened once — **or let the bootstrap install it for you**.
+   - **Steam** with the **official BetterSteamTools installed** (`OpenSteamTool.dll`, `dwmapi.dll` and `steam.exe` in the Steam root) — **or let the bootstrap install it for you**. The installer replaces those DLLs and needs the originals for backup.
+   - **Administrator rights** to write into the Steam folder.
+   - No game running on Steam.
+3. **Quickest way: double-click `Instalar.cmd`.** It asks for administrator rights (UAC), runs `install.ps1 -Bootstrap` in a visible window and pauses at the end. `-Bootstrap` downloads and installs the unmodified official prerequisites only if they are missing: LuaTools 1.3.4 (official portable zip, MIT) and BetterSteamTools v1.1.1 (official Release zip, GPL-3.0). Nothing else is downloaded.
+4. Or run PowerShell as Administrator in the extracted folder:
 
-## Licence
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+# or with the prerequisite bootstrap:
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
+```
 
-MIT. See [LICENSE](LICENSE).
+Flags:
 
-<img width="100%" alt="928c14bad5bbc258894b050af1e17ba8" src="https://github.com/user-attachments/assets/90ed4a2b-6fec-4afa-a56d-4983ea190ddb" />
+```powershell
+# only the LuaTools part (do not touch Steam)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipSteamTools
 
+# point to another Steam installation
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SteamDir "D:\Steam"
+
+# uninstall (or double-click Desinstalar.cmd)
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+The installer validates everything **before** closing LuaTools or Steam. If Steam was open it is closed and relaunched in Big Picture (`-gamepadui`); if anything fails after closing it, Steam is relaunched automatically. Original backups go to `backup\`.
+
+Full guide (what each step does, backups, `-Force`, auto-update, troubleshooting): [doc/INSTALL.md](doc/INSTALL.md) (English).
+
+### From source
+
+```powershell
+# 1) LuaTools (this fork): compiles the patched DLL into build\
+dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
+
+# 2) Patched BetterSteamTools: clones upstream, applies bst\btl-hotadd.patch and builds
+powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
+
+# 3) install (needs build\LuaTools.dll and build\bst\*.dll)
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Requirements and details: [doc/BUILD.md](doc/BUILD.md) (English).
+
+---
+
+## Big Picture controls
+
+| Context | Action | Control |
+| --- | --- | --- |
+| Game page | Move down from the main button into the LuaTools row | D-pad down / stick |
+| LuaTools row (column) | Walk Add/Remove, Fix, Restart | D-pad up/down |
+| LuaTools row / modals | Activate | A |
+| Modals (buttons side by side) | Switch button | D-pad left/right |
+| Fix progress modal | "Hide" is the default (A only hides; row button reopens); "Cancel" is on the right | D-pad right + A |
+| Store add popup (success) | "Open game page" is already selected; "Close" is on the left | A / D-pad left |
+| Modals | Cancel / back (hides the progress modal) | B or Esc |
+| Source picker (FastFetch off) | Pick source (focus leaves Cancel when sources appear) | D-pad + A |
+| Store overlays | Move / activate / close | D-pad / A / B or X |
+
+---
+
+## Security
+
+- The HTTP backend listens on `127.0.0.1:6767` only and **checks the HTTP method of every route** (GET for reads/status, POST for actions) and **rejects cross-site calls** (`Sec-Fetch-Site`/`Origin` from external sites → 403). `Access-Control-Allow-Origin: *` was removed. A random web page can no longer trigger `/remove/{appid}`, `/add/{appid}`, `/fixes/.../apply`, etc. via `<img>`/`fetch`.
+- There is no session token; local tools (CEF bridge, curl/PowerShell) keep working.
+- The BetterSteamTools build compiles its self-updater **out** (`-DOST_ENABLE_UPDATER=OFF`) with version `v1.1.1-btl`; `install.ps1` also writes `[update] enabled = false` in `opensteamtool.toml`.
+- The `PicsDiag` diagnostic (hardcoded app dump and token logging) is compiled out even in `-Logging` builds, and tokens are never logged.
+
+---
+
+## Limitations
+
+- **lua.tools quota**: the 25 downloads/day limit is enforced by the lua.tools server (per account; applies to luas and fix zips from `/api/denuvo/download`). BetterLuaTools **does not bypass** it; fallbacks only reuse files already on this machine. A fix zip never downloaded before needs the daily reset or a lua.tools Supporter subscription.
+- **Big Picture game page** relies on GamepadUI internals (`m_Tree`, `Ctor(tree, parent, ring)`, `layout` 0/1); the script finds the main button by structural hints (`autoFocus` node + `overview.appid`) with a multi-language word fallback. Big Valve changes may require tweaking `frontend/luatools-bpm.js`.
+- **`Invalid content configuration` / 0 usable depots**: caused by appinfo missing/in flux in the live PICS cache right after a hot-add. The `BuildDepotDependency` guard fails the call and the self-heal re-evaluates the app every 2 s for up to ~90 s until appinfo arrives; the native download then proceeds. If it persists, use **Restart Steam**.
+- **BetterSteamTools depends on `steam-monitor` patterns** for the running Steam build (downloaded automatically to `<Steam>\opensteamtool\pattern|ipc`). If Steam updates and a hook no longer matches, the hook is skipped without crashing, but hot-add may stop until upstream publishes new patterns.
+- **`dwmapi.dll` must be the one matching `OpenSteamTool.dll`** (the built-in `ProxyHeal` rewrites it on next boot if different). Never use a Debug `dwmapi.dll` in the Steam root.
+- **Auto-update**: the LuaTools app's silent auto-update is disabled by the patched DLL; the official plugin can update freely (the mod uses `bpm-mod\`). A manual LuaTools app update requires running `install.ps1 -Force` again; an official BetterSteamTools update over ours replaces the DLLs — run `install.ps1` again.
+- **Timer throttling in BPM's CEF store webview** (`visibilityState = "hidden"`): that's why the polyfill delivers responses via `__ltDeliver`, modal initial focus is synchronous, and the store popup selects "Open game page" synchronously.
+- **Controller**: the virtual controller (ViGEm/XInput) is not visible to `navigator.getGamepads()` inside BPM's CEF; events arrive as `vgp_*` and native navigation uses GamepadUI's focus tree. Desktop store pages keep the legacy scanner/Gamepad API.
+- **Manifest-only fixes** have no revert (no lua/manifest backups to restore).
+- **Windows Steam only**; tested with Steam from December 2026 (build 1797911173).
+
+---
+
+## Repository layout
+
+```
+src/                      LuaTools 1.3.4 C# code + BetterLuaTools mods (branch betterluatools)
+tests/                    LuaTools .NET tests (includes BigPictureNavigationTests)
+install.ps1               installer (LuaTools + BetterSteamTools, full pre-flight, backups, -Bootstrap)
+uninstall.ps1             uninstaller (restores backups, removes generated TOML, keeps BPM launch mode)
+Instalar.cmd              one-click installer (self-elevates, runs install.ps1 -Bootstrap, pauses)
+Desinstalar.cmd           one-click uninstaller (self-elevates, runs uninstall.ps1, pauses)
+frontend/
+  luatools-bpm.js         injected into GamepadUI (button row, modals, fixes, add flow)
+  luatools.js             injected into the store (button/popup + overlay controller)
+bst/
+  btl-hotadd.patch        BetterSteamTools patch (hot-add/hot-remove, locks, self-heal, updater off)
+  build-bst-release.ps1   builds the patched BetterSteamTools (clone upstream, apply patch, CMake+Ninja)
+scripts/
+  Test-InstallScripts.ps1 isolated (mocked) tests for install.ps1/uninstall.ps1
+  New-ReleaseZip.ps1      assembles the release zip (dist/BetterLuaTools-<version>.zip)
+doc/                      documentation (architecture, installation, build, audit)
+THIRD-PARTY-NOTICES.md    third-party licenses and credits (read before redistributing)
+CHANGELOG.md              version history
+LICENSE                   LuaTools' MIT license (kept from upstream)
+```
+
+Generated locally and **not committed**: `build/`, `backup/`, `dist/`, `bin/`, `obj/`.
+
+---
+
+## Documentation (English)
+
+- [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) — internals: components, HTTP routes, CEF bridge, download queue, fixes, BetterSteamTools patch, frontends, security.
+- [doc/INSTALL.md](doc/INSTALL.md) — install, uninstall, backups, flags, auto-update, troubleshooting.
+- [doc/BUILD.md](doc/BUILD.md) — requirements, building C# and C++, tests, release packaging.
+- [doc/AUDIT.md](doc/AUDIT.md) — audit findings (frontend, backend, BST, scripts) and fixes.
+- [doc/LuaTools-README.original.md](doc/LuaTools-README.original.md) — upstream LuaTools README.
+
+---
+
+## License and credits
+
+- The LuaTools base is **MIT** (`LICENSE`, Copyright (c) 2026 LuaTools) and stays MIT in this fork.
+- BetterLuaTools' own changes (installer scripts, `frontend/luatools-bpm.js`, changes to `frontend/luatools.js`, docs and the `src/` fixes) are released under **MIT**.
+- `bst/btl-hotadd.patch` is a patch derived from **BetterSteamTools / OpenSteamTool**, which is **GPL-3.0**: the patch and generated DLLs (`OpenSteamTool.dll`/`dwmapi.dll`) fall under GPL-3.0. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [licenses/GPL-3.0.txt](licenses/GPL-3.0.txt).
+- `frontend/luatools.js` derives from the public plugin [madoiscool/ltsteamplugin](https://github.com/madoiscool/ltsteamplugin) (no license file found upstream at publication time); credit to its author, included for interoperability — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Credits: [madoiscool/LuaTools](https://github.com/madoiscool/LuaTools), [madoiscool/BetterSteamTools](https://github.com/madoiscool/BetterSteamTools), [OpenSteam001/OpenSteamTool](https://github.com/OpenSteam001/OpenSteamTool), [madoiscool/ltsteamplugin](https://github.com/madoiscool/ltsteamplugin), [madoiscool/steam-monitor](https://github.com/madoiscool/steam-monitor), [IlluminaeX/luatools-tools](https://github.com/IlluminaeX/luatools-tools) and [swwayps/luatools-moon](https://github.com/swwayps/luatools-moon).
+
+---
+
+**Notice**: this project modifies the local behavior of the Steam client and LuaTools. Use it only with games/licenses you are entitled to use, respecting Steam's terms of service and your local laws. It hosts or distributes no game content and does not bypass third-party server limits.

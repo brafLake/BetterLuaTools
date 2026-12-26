@@ -44,3 +44,9 @@ build-release.ps1
 *.p12
 *.pem
 *.snk
+
+# BetterLuaTools local outputs (built DLLs are distributed in Releases; backups are per-machine)
+/build/
+/backup/
+/dist/
+*.zip
