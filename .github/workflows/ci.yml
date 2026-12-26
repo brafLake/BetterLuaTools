@@ -1,9 +1,8 @@
 name: CI
 
-# Tests only, on purpose. Releases are packed locally with scripts/New-VelopackRelease.ps1, because the
-# package must carry the btl payload (patched BetterSteamTools DLLs, which are not in the repo). The
-# upstream release.yml was removed: it packed "LuaTools" without that payload, and installed copies
-# auto-update from this repo's releases.
+# Tests only. Releases are made by upstream-bot.yml, because the package must carry the btl payload (patched
+# BetterSteamTools DLLs, built there). The upstream release.yml was removed: it packed "LuaTools" without that
+# payload, and installed copies update themselves from this repo's releases.
 on:
   pull_request:
   push:
