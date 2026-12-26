@@ -212,6 +212,43 @@ function Test-FileText([string]$Path, [string]$Text) {
     return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
 }
 
+# Stage on the backup volume so replacement is atomic even when Steam is on another drive.
+# Keep older, different loaders outside steam-bst-original, which uninstall removes.
+function Save-OtherSteamLoader([string]$LoaderPath, [string]$BackupPath, [string]$ArchiveDir) {
+    $stage = Join-Path (Split-Path -Parent $BackupPath) ('.xinput1_4.tmp-' + [guid]::NewGuid().ToString('N'))
+    $saved = $false
+    try {
+        $sourceHash = (Get-FileHash -LiteralPath $LoaderPath -Algorithm SHA256).Hash
+        [IO.File]::Copy($LoaderPath, $stage, $false)
+        if ((Get-FileHash -LiteralPath $stage -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'xinput1_4.dll mudou durante a copia; arquivo original mantido.'
+        }
+        if (Test-Path -LiteralPath $BackupPath -PathType Leaf) {
+            $oldHash = (Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash
+            if ($oldHash -ne $sourceHash) {
+                $archive = Join-Path $ArchiveDir ('xinput1_4.previous-' + [guid]::NewGuid().ToString('N') + '.dll')
+                [IO.File]::Replace($stage, $BackupPath, $archive)
+                Write-Log "backup anterior de xinput1_4.dll preservado em $archive"
+            }
+        } else {
+            [IO.File]::Move($stage, $BackupPath)
+        }
+        if ((Get-FileHash -LiteralPath $BackupPath -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'backup de xinput1_4.dll nao confirmado; arquivo original mantido.'
+        }
+        $saved = $true
+        if ((Get-FileHash -LiteralPath $LoaderPath -Algorithm SHA256).Hash -ne $sourceHash) {
+            throw 'xinput1_4.dll mudou antes da remocao; arquivo original mantido.'
+        }
+        Remove-Item -LiteralPath $LoaderPath -Force
+    } finally {
+        # Retain a staged copy on failure when no verified backup exists.
+        if ($saved -and (Test-Path -LiteralPath $stage -PathType Leaf)) {
+            Remove-Item -LiteralPath $stage -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 try {
     $payload = $PayloadDir.TrimEnd('\')
     $bstNames = @('OpenSteamTool.dll', 'dwmapi.dll')
@@ -369,8 +406,7 @@ try {
         }
         if ($hasOther) {
             $aside = Join-Path $bstBackupDir 'xinput1_4.dll'
-            if (Test-Path -LiteralPath $aside -PathType Leaf) { Remove-Item -LiteralPath $otherLoader -Force }
-            else { Move-Item -LiteralPath $otherLoader -Destination $aside }
+            Save-OtherSteamLoader -LoaderPath $otherLoader -BackupPath $aside -ArchiveDir $backupRoot
             Write-Log 'xinput1_4.dll de outro desbloqueador (SteamTools) guardado no backup'
         }
         $createdNow = Set-BstUpdateDisabled -TomlPath $tomlDst
