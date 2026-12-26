@@ -4,6 +4,20 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Fixed
+
+- Closing the store popup during startup now cancels that add in order, and a quick retry waits for the previous cancellation.
+- If preferences are locked at startup, a later save now preserves existing choices and unknown fields. Each damaged file is retained separately for recovery.
+- Automatic updates now recheck open windows, games and active work immediately before restarting the app.
+- A damaged fix download or cancellation during extraction no longer leaves an existing game file empty or partially written.
+- Restarting BetterLuaTools with the Big Picture script removed now clears its old controls from open Steam windows.
+- Invalid numeric or combined mode names now prompt for a new choice instead of silently selecting a mode during migration.
+- Changing games in the desktop library while fixes load no longer opens the previous game's menu.
+- Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
+- In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
+
+## v1.0.4 - 2026-12-26
+
 Bug-fix audit of the fork.
 
 ### Coming from the original LuaTools
@@ -20,15 +34,6 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
-- Closing the store popup during startup now cancels that add in order, and a quick retry waits for the previous cancellation.
-- If preferences are locked at startup, a later save now preserves existing choices and unknown fields. Each damaged file is retained separately for recovery.
-- Automatic updates now recheck open windows, games and active work immediately before restarting the app.
-- A damaged fix download or cancellation during extraction no longer leaves an existing game file empty or partially written.
-- Restarting BetterLuaTools with the Big Picture script removed now clears its old controls from open Steam windows.
-- Invalid numeric or combined mode names now prompt for a new choice instead of silently selecting a mode during migration.
-- Changing games in the desktop library while fixes load no longer opens the previous game's menu.
-- Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
-- In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
 - **Installing our Steam DLL failed when the app was started from PowerShell 7**.
 - **Saving settings or the download history failed** if an antivirus was holding the file at that moment. It tries again.
 - **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.
