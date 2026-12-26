@@ -106,7 +106,11 @@ public class ManifestJobFactory(
                 if (!isManifestSlot && library.GetInstallDir(appId) is null)
                     throw new DownloadAbortedException(
                         string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName));
-                return DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
+                // Ryuu's Manifest fixes (ids prefixed "ryuu:") come from generator.ryuu.lol/fixes with the
+                // user's auth_key; everything else uses the lua.tools Denuvo fix endpoint + fallbacks.
+                return fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase)
+                    ? DownloadRyuuFixWithFallbackAsync(fixId, appId, fallbackName, progress, ct)
+                    : DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
             },
             (file, item, ct) => Task.FromResult(isManifestSlot
                 ? InstallDenuvoManifest(file, appId, gameName, fixId)
@@ -193,6 +197,31 @@ public class ManifestJobFactory(
     private async Task<DownloadedFile> DownloadManifestWithFallbackAsync(
         long appId, string sourceName, string? gameName, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
+        string mode = settings.RyuuMode; // "fallback" (default) | "primary" | "off"
+        string? ryuuKey = settings.RyuuAuthKey;
+        bool ryuuEnabled = !string.IsNullOrWhiteSpace(ryuuKey) && !string.Equals(mode, "off", StringComparison.OrdinalIgnoreCase);
+        bool ryuuFirst = ryuuEnabled && string.Equals(mode, "primary", StringComparison.OrdinalIgnoreCase);
+        string? ryuuFirstError = null;
+
+        // Provider option: "Ryuu's Manifest first" (uses Ryuu's own quota; lua.tools and luavault remain
+        // as fallbacks). With the default "fallback" mode lua.tools is tried first and Ryuu only kicks in
+        // when lua.tools fails (quota/network) and there is no local copy.
+        if (ryuuFirst)
+        {
+            try
+            {
+                var ryuu = await api.DownloadRyuuLuaAsync(appId.ToString(), ryuuKey!, progress, ct);
+                PluginLog.Log($"ManifestDownload appid={appId}: using Ryuu's Manifest first (mode=primary, {ryuu.FileName})");
+                return ryuu;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception rex)
+            {
+                ryuuFirstError = rex.Message;
+                PluginLog.Log($"ManifestDownload appid={appId}: Ryuu's Manifest (primary) failed ({rex.Message}); falling back to lua.tools");
+            }
+        }
+
         try
         {
             return await api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct);
@@ -200,12 +229,78 @@ public class ManifestJobFactory(
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
+            // 1) Local copy first: the luavault lua (no network, no quota anywhere).
             string? vaultText = TryGetVaultLua(appId);
-            if (vaultText is null) throw;
-            PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
-            string staged = StageTextFile($"{appId}.lua", vaultText);
-            return new DownloadedFile(staged, $"{appId}.lua");
+            if (vaultText is not null)
+            {
+                PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
+                string staged = StageTextFile($"{appId}.lua", vaultText);
+                return new DownloadedFile(staged, $"{appId}.lua");
+            }
+            // 2) Optional Ryuu's Manifest fallback (only when configured and not used first already).
+            if (ryuuEnabled && !ryuuFirst)
+            {
+                try
+                {
+                    var ryuu = await api.DownloadRyuuLuaAsync(appId.ToString(), ryuuKey!, progress, ct);
+                    PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using Ryuu's Manifest fallback ({ryuu.FileName})");
+                    return ryuu;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ryyuEx)
+                {
+                    PluginLog.Log($"ManifestDownload appid={appId}: Ryuu's Manifest fallback failed ({ryyuEx.Message})");
+                }
+            }
+            else if (ryuuFirst && !string.IsNullOrEmpty(ryuuFirstError))
+            {
+                PluginLog.Log($"ManifestDownload appid={appId}: lua.tools also failed ({ex.Message}); Ryuu error was: {ryuuFirstError}");
+            }
+            else if (!ryuuEnabled)
+            {
+                PluginLog.Log($"ManifestDownload appid={appId}: no local luavault copy; Ryuu's Manifest is not configured/enabled (Settings)");
+            }
+            throw;
         }
+    }
+
+    /// <summary>Download for a Ryuu's Manifest fix (id "ryuu:&lt;filename&gt;"): generator.ryuu.lol/fixes
+    /// with the user's auth_key; falls back to the local fixcache when Ryuu fails (401/quota/network).</summary>
+    private async Task<DownloadedFile> DownloadRyuuFixWithFallbackAsync(
+        string fixId, long appId, string fallbackName, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        string cache = FixCachePath(appId, fixId, "fix", fallbackName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? fallbackName : fallbackName + ".zip");
+        string fileName = fallbackName;
+        string failure = "auth_key do Ryuu's Manifest nao configurada (Configuracoes)";
+        string? ryuuKey = settings.RyuuAuthKey;
+        if (!string.IsNullOrWhiteSpace(ryuuKey) && !string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                string url = await api.ResolveRyuuFixUrlAsync(appId, fileName, ct);
+                var file = await api.DownloadRyuuFixAsync(appId, fileName, url, ryuuKey, progress, ct);
+                SaveFixCache(cache, file.FilePath);
+                PluginLog.Log($"RyuuFixDownload appid={appId} fix={fixId}: downloaded {fileName}");
+                return file;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                failure = ex.Message;
+                PluginLog.Log($"RyuuFixDownload appid={appId} fix={fixId}: failed ({ex.Message}); trying local fixcache");
+            }
+        }
+        // Replay from the local fixcache when Ryuu refuses/fails (e.g. 50/day limit or offline).
+        if (File.Exists(cache) && new FileInfo(cache).Length > 0)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "LuaToolsGui", "downloads");
+            Directory.CreateDirectory(dir);
+            string staged = Path.Combine(dir, Guid.NewGuid().ToString("N") + "_" + fileName);
+            File.Copy(cache, staged, overwrite: true);
+            PluginLog.Log($"RyuuFixDownload appid={appId} fix={fixId}: using local fixcache for {fileName}");
+            return new DownloadedFile(staged, fileName);
+        }
+        throw new ApiException("Ryuu's Manifest: " + failure);
     }
 
     private async Task<DownloadedFile> DownloadDenuvoWithFallbackAsync(

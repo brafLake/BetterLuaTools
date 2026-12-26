@@ -877,6 +877,37 @@ public class HttpServerService : IHostedService
         }
     }
 
+    /// <summary>Ryuu's Manifest fixes for this appid as DenuvoFix entries (ids "ryuu:&lt;filename&gt;"),
+    /// offered only when the user configured a Ryuu auth_key and the provider mode is not "off".
+    /// Listing comes from the public fixes.json; downloading a fix uses the key and the user's own
+    /// Ryuu quota (50/day free). Any failure returns an empty list (the lua.tools list is authoritative).</summary>
+    private async Task<List<DenuvoFix>> GetRyuuFixesForAppAsync(LuaToolsApiClient api, long appId)
+    {
+        var settings = _services.GetRequiredService<SettingsService>();
+        if (string.IsNullOrWhiteSpace(settings.RyuuAuthKey) ||
+            string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
+            return new List<DenuvoFix>();
+        var entries = await api.GetRyuuFixesAsync(appId);
+        var list = new List<DenuvoFix>();
+        foreach (var e in entries)
+        {
+            string title = Path.GetFileNameWithoutExtension(e.Filename);
+            string badges = e.Badges.Count > 0 ? string.Join(" / ", e.Badges) : "fix";
+            list.Add(new DenuvoFix
+            {
+                Id = "ryuu:" + e.Filename,
+                Title = title,
+                Description = $"Ryuu's Manifest: {badges}" + (string.IsNullOrEmpty(e.Size) ? "" : $" ({e.Size})") +
+                    ". Fix alternativo do Ryuu's Manifest (baixado com a sua auth_key; consome os downloads diarios do Ryuu).",
+                HasFix = true,
+                HasManifest = false,
+                FixFilename = e.Filename,
+                Tags = e.Badges.Select(b => new DenuvoTag { Id = b.ToLowerInvariant(), Name = b, Slug = b.ToLowerInvariant() }).ToList(),
+            });
+        }
+        return list;
+    }
+
     private async Task<(int, string)> HandleGetFixes(long appId)
     {
         var api = _services.GetRequiredService<LuaToolsApiClient>();
@@ -887,10 +918,18 @@ public class HttpServerService : IHostedService
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
 
-        var fixes = new List<object>();
+        // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
+        // regular file fixes: downloaded from generator.ryuu.lol/fixes with the user's auth_key and
+        // applied/reverted by the same ApplyDenuvoFix/RevertDenuvoFix pipeline.
+        var allFixes = new List<DenuvoFix>();
         if (data?.Fixes is { Count: > 0 } list)
+            foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
+        try { allFixes.AddRange(await GetRyuuFixesForAppAsync(api, appId)); } catch { }
+
+        var fixes = new List<object>();
+        if (allFixes.Count > 0)
         {
-            foreach (var f in list)
+            foreach (var f in allFixes)
             {
                 if (f is null || string.IsNullOrWhiteSpace(f.Id)) continue;
                 bool applied = ManifestJobFactory.IsFixApplied(appId, installDir, f);
@@ -951,6 +990,12 @@ public class HttpServerService : IHostedService
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
         if (!apiOk) return (200, JsonErr("Não foi possível consultar as correções do LuaTools agora."));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
+        if (fix is null && fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase))
+        {
+            // Ryuu's Manifest fix (listed from generator.ryuu.lol/fixes.json): resolve it from that list.
+            try { fix = (await GetRyuuFixesForAppAsync(api, appId)).FirstOrDefault(f => string.Equals(f.Id, fixId, StringComparison.OrdinalIgnoreCase)); }
+            catch { }
+        }
         if (fix is null) return (200, JsonErr("Correção não encontrada para este jogo."));
         if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr("Esta correção não tem arquivos para baixar."));
 

@@ -5,6 +5,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('LuaToolsModTest-' + [guid]::NewGuid().ToString('N'))
 $oldLocal = $env:LOCALAPPDATA
 $oldRoaming = $env:APPDATA
+$oldTestFlag = $env:BETTERLUATOOLS_TEST
+$env:BETTERLUATOOLS_TEST = '1'   # scripts use mocked Start-Process instead of ShellExecute
 
 function Get-Process { param($Name) }
 function Start-Process { param($FilePath, $ArgumentList, $WorkingDirectory) }
@@ -221,6 +223,7 @@ try {
 } finally {
     $env:LOCALAPPDATA = $oldLocal
     $env:APPDATA = $oldRoaming
+    $env:BETTERLUATOOLS_TEST = $oldTestFlag
     if (Test-Path -LiteralPath $tempRoot) {
         $resolved = (Resolve-Path -LiteralPath $tempRoot).Path
         $expected = [IO.Path]::GetFullPath($tempRoot)

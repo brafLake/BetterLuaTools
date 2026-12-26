@@ -61,6 +61,7 @@ La carpeta del plugin oficial de LuaTools (`%APPDATA%\LuaToolsGui\plugin\`) **no
 ### Fallbacks sin conexión
 - **luavault** (`%APPDATA%\LuaToolsGui\luavault\<appid>`): en add usa la variante `default` ya descargada; en el slot `manifest` de una corrección usa la variante `build` cuyo `BuildId` coincide con el nombre del archivo **o** con el título de la corrección.
 - **fixcache** (`%APPDATA%\LuaToolsGui\fixcache\<appid>\<clave-fix>\<slot>.<ext>`): cada descarga de corrección exitosa se copia ahí; si el servidor falla después (cuota, red o timeout) se usa la caché sin nueva petición.
+- **Ryuu's Manifest (fallback/alternativa opcional)**: en *Configuración > Ryuu's Manifest*, conecta con Discord (`generator.ryuu.lol/login?next=/api` — hay que estar en el servidor Discord de Ryuu), copia el `auth_key` que aparece en `/api` y pégalo en el campo; elige el proveedor (**lua.tools primero con Ryuu como fallback** [predeterminado], **Ryuu primero** o **nunca usar**). Si lua.tools falla (p. ej. cuota de 25/día) y no hay copia en luavault, el `.lua` se descarga de Ryuu (`GET /api/download/{appid}?file_type=lua`, `X-Auth-Key`; si no existe, se pide generación una vez con `/request?appid=` y se reintenta). Con el `auth_key` configurado, los **fixes de Ryuu** para juegos instalados también aparecen en la lista de correcciones del BPM (`generator.ryuu.lol/files/fixes.json`; descarga en `/fixes/<archivo>.zip` con la clave, caché en `fixcache` y reversión por el mismo mecanismo). El plan gratis de Ryuu da 50 descargas/día, con sus límites y términos: es otro proveedor elegido por ti y no elude la cuota de lua.tools.
 - Sin ninguno de esos archivos, la descarga depende de lua.tools (ver Limitaciones).
 
 ---
@@ -78,39 +79,26 @@ Detalles completos (en inglés): [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) y [d
 
 ## Instalación
 
-### Usuarios finales (zip de Release)
+### Usuarios finales (instalador .exe — al estilo del instalador oficial de LuaTools)
 
-1. Descarga el zip de la última Release (p. ej. `BetterLuaTools-v1.0.0.zip`) y extráelo donde quieras.
-2. Requisitos:
-   - **LuaTools 1.3.4** instalado y abierto una vez.
-   - **Steam** con el **BetterSteamTools oficial instalado** (`OpenSteamTool.dll`, `dwmapi.dll` y `steam.exe` en la raíz de Steam): el instalador sustituye esas DLL y necesita los originales para la copia de seguridad.
-   - PowerShell como **administrador** (para escribir en la carpeta de Steam).
-   - Ningún juego en ejecución en Steam.
-3. **Lo más rápido: doble clic en `Instalar.cmd`.** Pide permisos de administrador (UAC), ejecuta `install.ps1 -Bootstrap` en una ventana visible y pausa al final. `-Bootstrap` descarga e instala los requisitos oficiales sin modificar solo si faltan: LuaTools 1.3.4 (zip portable oficial, MIT) y BetterSteamTools v1.1.1 (zip Release oficial, GPL-3.0).
-4. O ejecuta PowerShell como administrador en la carpeta extraída:
+1. Descarga **`BetterLuaTools-win-Setup.exe`** de la última Release y haz doble clic (acepta el UAC).
+2. El setup es un instalador único y autocontenido: extrae BetterLuaTools en `Program Files\BetterLuaTools`, **incluye los requisitos oficiales sin modificar** (zip portable de LuaTools 1.3.4 y zip Release de BetterSteamTools v1.1.1) y ejecuta `install.ps1 -Bootstrap` elevado — no hay que descargar nada aparte:
+   - si falta **LuaTools 1.3.4**, se instala primero la build oficial incluida;
+   - si faltan los DLL oficiales de **BetterSteamTools** en la carpeta de Steam, se coloca primero la release oficial incluida (se convierten en las copias de seguridad);
+   - se guardan los originales, se instalan el `LuaTools.dll` parcheado + frontends `bpm-mod`, Steam recibe `OpenSteamTool.dll`/`dwmapi.dll` parcheados y `[update] enabled = false`, y LuaTools + Steam (Big Picture) se reinician como el usuario normal del escritorio.
+3. Requisitos: Windows 10/11 x64, Steam, permisos de administrador (UAC), ningún juego en ejecución. Si Steam estaba abierta se cierra y se relanza en Big Picture (`-gamepadui`); si algo falla después de cerrarla, se relanza automáticamente.
+4. **Desinstalar**: *Configuración > Aplicaciones* de Windows (o el acceso directo *Desinstalar BetterLuaTools* del menú Inicio). El desinstalador ejecuta primero `uninstall.ps1` (restaura el `LuaTools.dll` original, los DLL de Steam y `opensteamtool.toml`, borra el TOML creado desde cero, relanza LuaTools/Steam en el modo original) y después elimina `Program Files\BetterLuaTools`.
+
+Los mismos scripts están en la raíz del repositorio para uso avanzado (PowerShell como administrador):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-# o con el bootstrap de requisitos:
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
-```
-
-Opciones útiles:
-
-```powershell
-# solo la parte de LuaTools (no toca Steam)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipSteamTools
-
-# apuntar a otra instalación de Steam
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -SteamDir "D:\Steam"
-
-# desinstalar (o doble clic en Desinstalar.cmd)
+# opciones: -SkipSteamTools (solo LuaTools) | -SteamDir "D:\Steam" | -Force
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-El instalador valida todo **antes** de cerrar LuaTools o Steam (versión, copias de seguridad, `steam.exe`, DLL oficiales, TOML, juego abierto). Si Steam estaba abierta, se cierra y se relanza en Big Picture (`-gamepadui`); si algo falla después de cerrarla, se relanza automáticamente. Las copias originales van a `backup\`.
-
 Guía completa (en inglés): [doc/INSTALL.md](doc/INSTALL.md).
+
 
 ### Desde el código fuente
 
@@ -176,8 +164,8 @@ src/                      código C# de LuaTools 1.3.4 + mods de BetterLuaTools 
 tests/                    pruebas .NET de LuaTools (incluye BigPictureNavigationTests)
 install.ps1               instalador (LuaTools + BetterSteamTools, pre-flight completo, copias, -Bootstrap)
 uninstall.ps1             desinstalador (restaura copias, quita TOML generado, conserva modo BPM)
-Instalar.cmd              instalador con un clic (UAC, ejecuta install.ps1 -Bootstrap, pausa al final)
-Desinstalar.cmd           desinstalador con un clic (UAC, ejecuta uninstall.ps1, pausa al final)
+installer/
+  BetterLuaTools.iss      script do Inno Setup 6 que gera o BetterLuaTools-win-Setup.exe
 frontend/
   luatools-bpm.js         inyectado en GamepadUI (fila de botones, modales, correcciones, add)
   luatools.js             inyectado en la tienda (botón/popup + controlador de overlays)
@@ -186,7 +174,7 @@ bst/
   build-bst-release.ps1   compila BetterSteamTools parcheado (clona upstream, aplica parche, CMake+Ninja)
 scripts/
   Test-InstallScripts.ps1 pruebas aisladas (mockeadas) de install.ps1/uninstall.ps1
-  New-ReleaseZip.ps1      arma el zip de release (dist/BetterLuaTools-<versión>.zip)
+  New-Installer.ps1      gera o instalador .exe (ISCC + prerequisitos oficiais embutidos)
 doc/                      documentación (arquitectura, instalación, compilación, auditoría; en inglés)
 THIRD-PARTY-NOTICES.md    licencias y créditos de terceros (leer antes de redistribuir)
 CHANGELOG.md              historial de versiones

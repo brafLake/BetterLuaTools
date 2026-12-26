@@ -665,4 +665,13 @@ Cancelar - continuar baixando</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Isso não é uma chave do LuaCloud. Copie-a em lua.tools/cloud; ela começa com lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Entre no LuaTools primeiro ou cole sua chave de lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud configurado. Reinicie a Steam para começar a sincronizar.</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key do Ryuu&apos;s Manifest</value></data>
+    <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Opcional: cole seu auth_key do generator.ryuu.lol. Entre com o Discord (é preciso estar no servidor Discord do Ryuu) e copie a chave mostrada em generator.ryuu.lol/api. Usado como provedor alternativo/fallback para baixar luas (quando o lua.tools falhar, ex.: cota diária, e não houver cópia local) e para listar as correções do Ryuu&apos;s Manifest para jogos instalados. Valem os limites (50 downloads/dia no plano grátis) e termos do próprio Ryuu.</value></data>
+    <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Cole seu auth_key</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu&apos;s Manifest (fallback opcional)</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Provedor (lua.tools / Ryuu&apos;s Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools primeiro, Ryuu&apos;s Manifest como fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu&apos;s Manifest primeiro, lua.tools como fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Nunca usar o Ryuu&apos;s Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Conectar com Discord e copiar o auth_key</value></data>
 </root>

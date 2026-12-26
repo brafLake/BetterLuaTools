@@ -41,6 +41,16 @@ public class AppSettings
     // sources stay locked until set. Stored locally. The app calls Hubcap directly with it.
     public string? HubcapApiKey { get; set; }
 
+    // Optional: the user's own Ryuu's Manifest auth_key (generator.ryuu.lol). Used only as a fallback
+    // when the lua.tools manifest/lua download fails (e.g. daily limit) and the local luavault has no
+    // copy. Stored locally; the app calls generator.ryuu.lol directly with the key. Null = not set.
+    public string? RyuuAuthKey { get; set; }
+
+    // How the Ryuu's Manifest provider is used: "fallback" (default: lua.tools first, Ryuu when
+    // lua.tools fails and there is no local copy), "primary" (Ryuu first, lua.tools as fallback) or
+    // "off" (never use Ryuu, not even its fixes list). Null = default ("fallback").
+    public string? RyuuMode { get; set; }
+
     // When true, register the app to launch on Windows sign-in (HKCU …\Run). Nullable so "never set"
     // (→ default OFF) is distinguishable from an explicit choice.
     public bool? StartWithWindows { get; set; }
@@ -137,6 +147,25 @@ public class SettingsService
         set { _settings.HubcapApiKey = string.IsNullOrWhiteSpace(value) ? null : value; Save(); }
     }
 
+    /// <summary>The user's Ryuu's Manifest auth_key (generator.ryuu.lol), or null if not configured.
+    /// Optional network fallback for the lua.tools daily limit; see ManifestJobFactory.</summary>
+    public string? RyuuAuthKey
+    {
+        get => _settings.RyuuAuthKey;
+        set { _settings.RyuuAuthKey = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); }
+    }
+
+    /// <summary>"fallback" (default), "primary" or "off": how Ryuu's Manifest is used relative to lua.tools.</summary>
+    public string RyuuMode
+    {
+        get
+        {
+            var m = _settings.RyuuMode;
+            return string.IsNullOrWhiteSpace(m) ? "fallback" : m;
+        }
+        set { _settings.RyuuMode = string.IsNullOrWhiteSpace(value) || value == "fallback" ? null : value; Save(); }
+    }
+
     /// <summary>When true, the app is registered to launch on Windows sign-in (default OFF).</summary>
     public bool StartWithWindows
     {
@@ -230,6 +259,8 @@ public class SettingsService
             && _settings.DnsMode is null
             && _settings.Language is null
             && _settings.HubcapApiKey is null
+            && _settings.RyuuAuthKey is null
+            && _settings.RyuuMode is null
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
             && _settings.FastFetch is null;

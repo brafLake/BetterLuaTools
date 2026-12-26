@@ -30,14 +30,22 @@ BetterLuaTools is a fork of LuaTools and includes or derives from third-party op
 - madoiscool/steam-monitor — source of the pattern files BetterSteamTools downloads at runtime (not bundled here).
 - LuaTools' hosted service (lua.tools) and Hubcap are third-party services with their own terms and limits; this project does not bypass them.
 
-## Official installers downloaded by the optional bootstrap (`install.ps1 -Bootstrap` / `Instalar.cmd`)
+## Official installers bundled by the Setup.exe (and used by `install.ps1 -Bootstrap`)
 
-To make a fresh machine usable with one double-click, the bootstrap downloads and runs unmodified official artifacts from their GitHub Releases:
+To make a fresh machine usable with one installer, `BetterLuaTools-win-Setup.exe` bundles the following **unmodified** official artifacts (and `install.ps1 -Bootstrap` installs them only when the machine lacks them):
 
-- LuaTools v1.3.4 portable zip: https://github.com/madoiscool/LuaTools/releases/download/v1.3.4/LuaTools-win-Portable.zip (MIT) — only when LuaTools 1.3.4 is not installed.
-- BetterSteamTools v1.1.1 Release zip: https://github.com/madoiscool/BetterSteamTools/releases/download/v1.1.1/OpenSteamTool-v1.1.1-Release.zip (GPL-3.0) — only when the official `OpenSteamTool.dll` / `dwmapi.dll` are missing from the Steam folder.
+- LuaTools v1.3.4 portable zip: https://github.com/madoiscool/LuaTools/releases/download/v1.3.4/LuaTools-win-Portable.zip (MIT) — installed only when LuaTools 1.3.4 is not installed.
+- BetterSteamTools v1.1.1 Release zip: https://github.com/madoiscool/BetterSteamTools/releases/download/v1.1.1/OpenSteamTool-v1.1.1-Release.zip (GPL-3.0) — placed in the Steam folder only when the official `OpenSteamTool.dll` / `dwmapi.dll` are missing (they become the backups).
 
-Those downloads are not part of this repository; they are fetched directly from the upstream projects' releases and remain subject to their licenses and terms.
+When `install.ps1 -Bootstrap` is run standalone without the bundled `prereq\` folder, it downloads the same files directly from the upstream GitHub Releases. They remain subject to their own licenses and terms; their license texts are included in this repository (`LICENSE`, `licenses/GPL-3.0.txt`).
+
+## Ryuu's Manifest (optional third-party provider — not affiliated)
+
+BetterLuaTools can optionally talk to **Ryuu's Manifest** (`https://generator.ryuu.lol`) using the user's own account `auth_key`:
+
+- The user logs in at `generator.ryuu.lol` with Discord (membership of Ryuu's Discord server is required by Ryuu) and copies the `auth_key` shown at `/api`. The key is stored locally in LuaTools' settings and sent only to `generator.ryuu.lol` (`X-Auth-Key` header), never logged.
+- Used as an alternative/fallback for `.lua` downloads (`/api/download/{appid}?file_type=lua`, `/request?appid=`) and to list/download the fixes published at `generator.ryuu.lol/fixes` (`/files/fixes.json`, `/fixes/<file>.zip`).
+- Ryuu's free tier allows 50 downloads/day; its own limits, rules and terms of service apply. BetterLuaTools does not bypass them, does not bundle or redistribute Ryuu's content beyond the user's own downloads, and is not affiliated with Ryuu or allsteamtools.com.
 
 ## Trademarks
 

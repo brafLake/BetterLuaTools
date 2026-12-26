@@ -66,6 +66,15 @@ public static class Strings
     public static string Settings_HubcapKeyOkExpiry => Get(nameof(Settings_HubcapKeyOkExpiry));
     public static string Settings_HubcapKeyBad => Get(nameof(Settings_HubcapKeyBad));
     public static string Settings_HubcapKeyError => Get(nameof(Settings_HubcapKeyError));
+    public static string Settings_Section_Ryuu => Get(nameof(Settings_Section_Ryuu));
+    public static string Settings_RyuuKey => Get(nameof(Settings_RyuuKey));
+    public static string Settings_RyuuKey_Hint => Get(nameof(Settings_RyuuKey_Hint));
+    public static string Settings_RyuuKeyPlaceholder => Get(nameof(Settings_RyuuKeyPlaceholder));
+    public static string Settings_RyuuMode_Label => Get(nameof(Settings_RyuuMode_Label));
+    public static string Settings_RyuuMode_Fallback => Get(nameof(Settings_RyuuMode_Fallback));
+    public static string Settings_RyuuMode_Primary => Get(nameof(Settings_RyuuMode_Primary));
+    public static string Settings_RyuuMode_Off => Get(nameof(Settings_RyuuMode_Off));
+    public static string Settings_RyuuConnect => Get(nameof(Settings_RyuuConnect));
     public static string Settings_HubcapRefresh => Get(nameof(Settings_HubcapRefresh));
     public static string Settings_Language => Get(nameof(Settings_Language));
     public static string Settings_Language_Hint => Get(nameof(Settings_Language_Hint));

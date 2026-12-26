@@ -190,7 +190,12 @@ State per appid (`AddState`): `GameName`, `Checking`, `FastFetch`, `SourcesLoade
 `HandleAddStatus` projects the state; `installed` is true only when `!Busy && !InstallFailed && InstallStatus != null`. With no state, `stateAvailable=false` is returned so the frontend can fail instead of waiting forever.
 
 The manifest job itself (`CreateManifestJob`):
-- Download: Hubcap (`DownloadManifestAsync`) if key-gated; else `api.DownloadManifestAsync` with fallback to `TryGetVaultLua(appId)` (staged as `<appid>.lua`). `OperationCanceledException` is rethrown only when the caller token was cancelled (an HTTP timeout falls back, not silently cancels).
+- Download (non-key-gated sources, `DownloadManifestWithFallbackAsync`):
+  - **Provider mode** (`Settings.RyuuMode`): `fallback` (default: lua.tools first, Ryuu's Manifest only when lua.tools fails and there is no local copy), `primary` (Ryuu's Manifest first, lua.tools + luavault as fallbacks) or `off` (never use Ryuu). Ryuu is only used when `Settings.RyuuAuthKey` is configured.
+  - lua.tools: `api.DownloadManifestAsync(appId, source, gameName)`.
+  - Ryuu's Manifest (optional network provider, `LuaToolsApiClient.DownloadRyuuLuaAsync`): `GET https://generator.ryuu.lol/api/download/{appid}?file_type=lua` with `X-Auth-Key: <auth_key>` (header never logged). On 404 it calls `GET /request?appid=` once, waits 5 s and retries once. The key is obtained by the user at generator.ryuu.lol after logging in with Discord (`/login?next=/api` shows the auth_key; joining Ryuu's Discord server is required by Ryuu). Its free tier allows 50 downloads/day and Ryuu's own limits/terms apply; it does not touch the lua.tools quota. The returned `.lua` goes through the normal `InstallManifest` → `InstallLua` path and is captured into the luavault (Default variant) by `LuaInstaller.CaptureInstalled`.
+  - Local luavault: `TryGetVaultLua(appId)` (staged as `<appid>.lua`) — tried before the Ryuu fallback in `fallback` mode.
+  - `OperationCanceledException` is rethrown only when the caller token was cancelled (an HTTP timeout falls back, not silently cancels).
 - Install: `InstallManifest` — `IsZip(file)` sniffs `PK\x03\x04`; `installer.InstallZip` or `InstallLua`; deletes the staged file in `finally`; returns a message and `installer.ReadInstalledLua(appId)` as the installed path.
 
 ---
@@ -200,6 +205,7 @@ The manifest job itself (`CreateManifestJob`):
 ### List — `GET /fixes/{appid}`
 
 - `GetDenuvoFixesCachedAsync(api, appId)`: returns `(Ok, Data, Error)`; cached per appid with TTL 120 s (ok + data), 15 s (empty list or failure) and pruned when the dictionary exceeds 200 entries (entries older than 10 min). API call uses a 12 s token. 404 → `Ok=true, Data=null` ("no fixes"); timeout/network → `Ok=false` → route returns `{success:false,error}`.
+- **Ryuu's Manifest fixes (`GetRyuuFixesForAppAsync`)**: when `Settings.RyuuAuthKey` is set and `RyuuMode != "off"`, `api.GetRyuuFixesAsync(appId)` reads the public `https://generator.ryuu.lol/files/fixes.json` (cached ~10 min in memory; listing needs no auth) and maps each entry `{filename, href, size, badges}` to a `DenuvoFix` with `Id = "ryuu:" + filename`, `HasFix = true`, `HasManifest = false`, `FixFilename = filename`, `Title = filename without extension`, tags = badges, description "Ryuu's Manifest: …". These entries are appended **after** the lua.tools fixes in the response (the lua.tools list stays authoritative; any Ryuu listing failure returns none). Only Ryuu's https host is accepted for the download URL (`ResolveRyuuFixUrlAsync` validates scheme + host `generator.ryuu.lol`).
 - For each fix: `applied = ManifestJobFactory.IsFixApplied(appId, installDir, fix)`:
   - record file `<installDir>\.luatools-fix\<SafeFixKey(fixId)>.json` exists (fix slot), or
   - for **manifest-only** fixes (`!HasFix && HasManifest`): marker `%APPDATA%\LuaToolsGui\fixstate\<appid>\<SafeFixKey(fixId)>.json` exists.
@@ -209,7 +215,13 @@ The manifest job itself (`CreateManifestJob`):
 
 ### Apply — `POST /fixes/{appid}/apply`
 
-Validation: fix exists (fresh API lookup with cache), has at least one slot; **if `HasFix`, the game must be installed** (even when a manifest slot also exists); not already applied (`IsFixApplied`); if a tracker for `(appid, fixId)` is active → reuse its status. The check-and-insert of the tracker is atomic under `_bpmFixJobsGate`.
+Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved from `GetRyuuFixesForAppAsync`), has at least one slot; **if `HasFix`, the game must be installed** (even when a manifest slot also exists); not already applied (`IsFixApplied`); if a tracker for `(appid, fixId)` is active → reuse its status. The check-and-insert of the tracker is atomic under `_bpmFixJobsGate`.
+
+### Ryuu's Manifest fix download — `DownloadRyuuFixWithFallbackAsync`
+
+- `ResolveRyuuFixUrlAsync(appId, filename)` → href from the cached fixes list (or canonical `https://generator.ryuu.lol/fixes/<filename>`), host validated.
+- `DownloadRyuuFixAsync(appId, filename, url, authKey)`: `GET <url>` with `X-Auth-Key`; non-2xx → `ApiException` with status + short body; staged file keeps a sanitized `.zip` name.
+- On success the file is copied to `FixCachePath(appId, fixId, "fix", filename)` (`fixcache\<appid>\ryuu_<safe filename>\fix.zip`; `SafeFixKey` maps `:` to `_`). On failure (not configured / 401 / 50-per-day limit / network) the cached file is replayed if present; otherwise the exception surfaces in the fix status. Installation is the ordinary `ApplyDenuvoFix` (Phase 1-4: plan, provisional record, backup + extract with `.luatools-fix/` and size guards, settle, index), and revert uses the same `RevertDenuvoFix` record/backup logic.
 
 - Fix with manifest only: enqueue `jobs.CreateDenuvoJob(fixId, "manifest", …, appId, gameName, title)`.
 - Fix with fix only: enqueue the `"fix"` job.
@@ -260,8 +272,9 @@ Validation: fix exists (fresh API lookup with cache), has at least one slot; **i
 | luavault (fix manifest) | same | `DownloadDenuvoWithFallbackAsync` slot `manifest` | Picks a `Build` variant whose `BuildId` equals the 6+ digit number found in the manifest filename or fix title. Installed with `forceLocked`. |
 | fixcache | `%APPDATA%\LuaToolsGui\fixcache\<appid>\<SafeFixKey(fixId)>\<slot><ext>` | `DownloadDenuvoWithFallbackAsync` | Every successful `DownloadDenuvoAsync` is copied there. Replayed offline when the API refuses (quota, network, timeout). |
 | fixstate | `%APPDATA%\LuaToolsGui\fixstate\<appid>\<SafeFixKey(fixId)>.json` | `InstallDenuvoManifest`, `IsFixApplied`, revert | Marks manifest slot applied. Thin record `{AppId, FixId, AppliedAt}`. |
+| Ryuu's Manifest (optional provider) | `https://generator.ryuu.lol` (API `X-Auth-Key`; fixes list `/files/fixes.json` public, downloads `/api/download/{appid}` and `/fixes/<file>.zip` behind the key) | add/manifest download fallback (`fallback`/`primary` mode) and Ryuu fixes in `/fixes/{appid}` | Free tier: 50 downloads/day; requires Discord login at generator.ryuu.lol and membership of Ryuu's Discord server; stored locally as `Settings.RyuuAuthKey` (never logged). Ryuu fix zips are cached in the same `fixcache` (`ryuu:` ids). |
 
-Limits of fallbacks: the lua.tools 25/day quota is enforced server-side (`Daily limit reached (25/day). Become a Supporter for unlimited downloads.`). Fallbacks never bypass it; a fix zip that was never downloaded on this machine cannot be applied offline until a download succeeds (which fills the fixcache).
+Limits of fallbacks: the lua.tools 25/day quota is enforced server-side (`Daily limit reached (25/day). Become a Supporter for unlimited downloads.`). Local fallbacks never bypass it; a fix zip that was never downloaded on this machine cannot be applied offline until a download succeeds (which fills the fixcache). The optional Ryuu's Manifest provider is a separate third-party service with its own account/quota rules (50/day free), selected by the user in Settings; it is not affiliated with this project and does not alter the lua.tools quota.
 
 ---
 

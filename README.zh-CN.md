@@ -61,6 +61,7 @@
 ### 离线回退
 - **luavault**（`%APPDATA%\LuaToolsGui\luavault\<appid>`）：添加时使用已下载的 `default` 变体；修复的 `manifest` 槽位使用 `BuildId` 与文件名 **或** 修复标题匹配的 `build` 变体。
 - **fixcache**（`%APPDATA%\LuaToolsGui\fixcache\<appid>\<修复键>\<slot>.<ext>`）：每次成功的修复下载都会复制到这里；若之后服务器失败（额度、网络或超时），直接使用缓存而不再请求。
+- **Ryuu's Manifest（可选回退/备用服务）**：在 *设置 > Ryuu's Manifest* 中点击用 Discord 连接（`generator.ryuu.lol/login?next=/api` — 需要加入 Ryuu 的 Discord 服务器），把 `/api` 页面显示的 `auth_key` 粘贴到输入框，并选择提供方（**lua.tools 优先、Ryuu 作为回退**［默认］、**Ryuu 优先** 或 **从不使用**）。当 lua.tools 失败（例如每天 25 次额度）且 luavault 没有副本时，会从 Ryuu 下载 `.lua`（`GET /api/download/{appid}?file_type=lua`，`X-Auth-Key`；若未生成则通过 `/request?appid=` 请求生成一次后重试）。配置 `auth_key` 后，Ryuu 针对已安装游戏的 **修复（fixes）** 也会出现在 BPM 的修复列表中（`generator.ryuu.lol/files/fixes.json`；使用密钥从 `/fixes/<文件>.zip` 下载，缓存在 `fixcache`，并使用同一回退机制）。Ryuu 免费方案为每天 50 次下载，受其自身限制与条款约束——这是用户自行选择的另一提供方，并不绕过 lua.tools 的额度。
 - 如果两者都没有，该下载仍依赖 lua.tools（见“限制”）。
 
 ---
@@ -95,39 +96,26 @@ Steam CEF (Big Picture / GamepadUI and store)
 
 ## 安装
 
-### 最终用户（Release 压缩包）
+### 最终用户（.exe 安装包 — 与 LuaTools 官方安装器相同风格）
 
-1. 下载最新 Release 的 zip（例如 `BetterLuaTools-v1.0.0.zip`）并解压到任意目录。
-2. 要求：
-   - 已安装 **LuaTools 1.3.4** 并至少启动过一次 —— **或让 bootstrap 自动安装**。
-   - **Steam** 已安装 **官方 BetterSteamTools**（Steam 根目录有 `OpenSteamTool.dll`、`dwmapi.dll` 和 `steam.exe`）—— **或让 bootstrap 自动安装**。安装器会替换这些 DLL，需要保留原件作备份。
-   - 使用 **管理员 PowerShell**（写入 Steam 目录）。
-   - Steam 中没有正在运行的游戏。
-3. **最简便：双击 `Instalar.cmd`。** 它会请求管理员权限（UAC），在可见窗口中运行 `install.ps1 -Bootstrap`，结束后暂停。`-Bootstrap` 仅在缺少时下载并安装未修改的官方前置组件：LuaTools 1.3.4（官方便携 zip，MIT）与 BetterSteamTools v1.1.1（官方 Release zip，GPL-3.0）。
-4. 或在解压目录中以管理员身份运行 PowerShell：
+1. 下载最新 Release 中的 **`BetterLuaTools-win-Setup.exe`**，双击运行（接受 UAC 提示）。
+2. 安装器是单文件自包含安装程序：将 BetterLuaTools 解压到 `Program Files\BetterLuaTools`，**内置未修改的官方前置组件**（LuaTools 1.3.4 便携 zip 与 BetterSteamTools v1.1.1 Release zip），并以管理员身份运行 `install.ps1 -Bootstrap` — 无需另行下载：
+   - 如果缺少 **LuaTools 1.3.4**，先安装内置的官方版本；
+   - 如果 Steam 目录缺少官方 **BetterSteamTools** DLL，先放入内置的官方版本（它们随后成为备份原件）；
+   - 备份原件，安装打过补丁的 `LuaTools.dll` 与 `bpm-mod` 前端，向 Steam 写入打过补丁的 `OpenSteamTool.dll`/`dwmapi.dll` 和 `[update] enabled = false`，并以普通桌面用户身份重启 LuaTools 与 Steam（Big Picture）。
+3. 要求：Windows 10/11 x64、Steam、管理员权限（UAC），Steam 中没有正在运行的游戏。如果 Steam 原已打开，会被关闭并以 Big Picture（`-gamepadui`）重启；关闭后若失败会自动重启。
+4. **卸载**：Windows *设置 > 应用*（或开始菜单中的 *卸载 BetterLuaTools* 快捷方式）。卸载程序先运行 `uninstall.ps1`（恢复原始 `LuaTools.dll`、Steam DLL 与 `opensteamtool.toml`，删除从零生成的 TOML，按原启动模式重启 LuaTools/Steam），再删除 `Program Files\BetterLuaTools`。
+
+仓库根目录也保留了同样的脚本供高级用户使用（管理员 PowerShell）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-# 或带前置组件引导：
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
-```
-
-常用参数：
-
-```powershell
-# 只安装 LuaTools 部分（不改动 Steam）
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipSteamTools
-
-# 指向另一个 Steam 安装目录
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -SteamDir "D:\Steam"
-
-# 卸载（或双击 Desinstalar.cmd）
+# 参数：-SkipSteamTools（仅 LuaTools）| -SteamDir "D:\Steam" | -Force
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-安装器会在关闭 LuaTools 或 Steam **之前**校验所有内容（版本、备份、`steam.exe`、官方 DLL、TOML、是否在游戏中）。如果 Steam 原本打开，会被关闭并以 Big Picture（`-gamepadui`）重启；关闭后若有步骤失败会自动重启。原始备份保存在 `backup\`。
-
 完整指南（英文）：[doc/INSTALL.md](doc/INSTALL.md)。
+
 
 ### 从源码构建
 
@@ -193,8 +181,8 @@ src/                      LuaTools 1.3.4 C# 代码 + BetterLuaTools 修改（bet
 tests/                    LuaTools .NET 测试（含 BigPictureNavigationTests）
 install.ps1               安装器（LuaTools + BetterSteamTools，完整预检，备份，-Bootstrap）
 uninstall.ps1             卸载器（恢复备份、删除生成的 TOML、保留 BPM 启动模式）
-Instalar.cmd              一键安装器（UAC 提权，运行 install.ps1 -Bootstrap，结束时暂停）
-Desinstalar.cmd           一键卸载器（UAC 提权，运行 uninstall.ps1，结束时暂停）
+installer/
+  BetterLuaTools.iss      script do Inno Setup 6 que gera o BetterLuaTools-win-Setup.exe
 frontend/
   luatools-bpm.js         注入 GamepadUI（按钮行、弹窗、修复、添加流程）
   luatools.js             注入商店（按钮/弹窗 + 覆盖层控制器）
@@ -203,7 +191,7 @@ bst/
   build-bst-release.ps1   编译打补丁的 BetterSteamTools（克隆上游、应用补丁、CMake+Ninja）
 scripts/
   Test-InstallScripts.ps1 install.ps1/uninstall.ps1 的隔离（模拟）测试
-  New-ReleaseZip.ps1      生成发布 zip（dist/BetterLuaTools-<版本>.zip）
+  New-Installer.ps1      gera o instalador .exe (ISCC + prerequisitos oficiais embutidos)
 doc/                      文档（架构、安装、构建、审计；英文）
 THIRD-PARTY-NOTICES.md    第三方许可与致谢（再分发前请阅读）
 CHANGELOG.md              版本历史

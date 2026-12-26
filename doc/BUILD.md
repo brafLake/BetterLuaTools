@@ -7,7 +7,7 @@ How to build the two binaries of BetterLuaTools from this repository and run the
 - [3. Build BetterSteamTools (C++ / CMake)](#3-build-bettersteamtools-c--cmake)
 - [4. Install the build](#4-install-the-build)
 - [5. Tests](#5-tests)
-- [6. Release zip](#6-release-zip)
+- [6. Setup installer (.exe)](#6-setup-installer-exe)
 - [7. What is in each patch](#7-what-is-in-each-patch)
 
 ---
@@ -118,48 +118,35 @@ dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 
 ---
 
-## 6. Release zip
+## 6. Setup installer (.exe)
 
-After building, `scripts\New-ReleaseZip.ps1` assembles the end-user package:
+After building the DLLs, `scripts\New-Installer.ps1` builds the end-user single-file installer with Inno Setup 6:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\New-ReleaseZip.ps1 -Version 1.0.0
+# one-time: winget install --id JRSoftware.InnoSetup -e --silent
+powershell -ExecutionPolicy Bypass -File .\scripts\New-Installer.ps1 -Version 1.0.0
 ```
 
-It creates `dist\BetterLuaTools-v1.0.0.zip` with this layout (no `backup\`, no source, no PDBs):
+It produces `dist\BetterLuaTools-win-Setup.exe` from `installer\BetterLuaTools.iss`. The script first ensures the unmodified official prerequisites are cached under `build\prereq\` (downloading them from GitHub Releases if missing):
+- `LuaTools-win-Portable.zip` (official LuaTools 1.3.4 portable zip, MIT)
+- `OpenSteamTool-v1.1.1-Release.zip` (official BetterSteamTools v1.1.1 release zip, GPL-3.0)
+
+Inside the installer, `{app}` (`Program Files\BetterLuaTools`) receives:
 
 ```
-Instalar.cmd
-Desinstalar.cmd
 install.ps1
 uninstall.ps1
-README.md
-README.pt-BR.md
-README.es.md
-README.zh-CN.md
-README.ru.md
-THIRD-PARTY-NOTICES.md
-CHANGELOG.md
-LICENSE
-licenses\GPL-3.0.txt
-doc\ARCHITECTURE.md
-doc\INSTALL.md
-doc\BUILD.md
-doc\AUDIT.md
-doc\LuaTools-README.original.md
+README*.md, THIRD-PARTY-NOTICES.md, CHANGELOG.md, LICENSE, licenses\GPL-3.0.txt
+doc\* (ARCHITECTURE, INSTALL, BUILD, AUDIT, LuaTools-README.original)
 build\LuaTools.dll
-build\bst\OpenSteamTool.dll
-build\bst\dwmapi.dll
-frontend\luatools.js
-frontend\luatools-bpm.js
-bst\btl-hotadd.patch
-bst\build-bst-release.ps1
+build\bst\OpenSteamTool.dll, build\bst\dwmapi.dll
+frontend\luatools.js, frontend\luatools-bpm.js
+bst\btl-hotadd.patch, bst\build-bst-release.ps1
 scripts\Test-InstallScripts.ps1
+prereq\LuaTools-win-Portable.zip, prereq\OpenSteamTool-v1.1.1-Release.zip
 ```
 
-Users extract the zip and double-click `Instalar.cmd` (or run `install.ps1` from inside the folder). The zip is suitable for a GitHub Release asset.
-
----
+The installer runs `install.ps1 -Bootstrap` elevated after copying the files (output in `{app}\install.log`; a non-zero exit code shows an error dialog with the log path) and registers an uninstaller that first runs `uninstall.ps1` (restores the originals) and then removes `{app}`. The Setup.exe is the GitHub Release asset (there is no zip/cmd in the release).
 
 ## 7. What is in each patch
 
@@ -168,4 +155,4 @@ Users extract the zip and double-click `Instalar.cmd` (or run `install.ps1` from
 | Fork commits (`git log v1.3.4..betterluatools`) | LuaTools `v1.3.4` (commit `5572a01`) | C# modifications: `App.xaml.cs`, `BigPictureNavigation.cs`, `CacheService.cs`, `CefInjectorService.cs`, `DownloadItem/DownloadQueue.cs`, `ManifestJobFactory.cs`, `HttpServerService.cs`, `LuaInstaller.cs`, `LuaToolsApiClient.cs`, `PluginAddService.cs`, `SteamAppInfoShardCache.cs`, `SteamService.cs`, `FixesViewModel.cs`, `BigPictureNavigationTests.cs` (~1.7k insertions), plus the BetterLuaTools assets at the repository root. |
 | `bst\btl-hotadd.patch` | `madoiscool/BetterSteamTools` main `67e90424` (v1.1.1) | C++ modifications: `LuaConfig.{h,cpp}`, `Hooks_Package.cpp`, `Hooks_CallBack.{h,cpp}`, `Hooks_SteamUI.cpp`, `Hooks_Manifest.cpp`, `Hooks_NetPacket.cpp` (see [ARCHITECTURE.md](ARCHITECTURE.md) §8). |
 
-`scripts\New-ReleaseZip.ps1` and the installer scripts require the built DLLs (`build\LuaTools.dll`, `build\bst\*.dll`), which are ignored by git.
+`scripts\New-Installer.ps1` and the installer scripts require the built DLLs (`build\LuaTools.dll`, `build\bst\*.dll`) and Inno Setup 6 (ISCC.exe); `build\`, `build\prereq\`, `dist\` and `backup\` are ignored by git.

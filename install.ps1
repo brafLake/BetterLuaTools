@@ -45,6 +45,43 @@ function Test-ReparsePoint([string]$Path) {
         (((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 }
 
+# Launch LuaTools/Steam as the normal desktop user even when this script is running elevated (the
+# BetterLuaTools Setup.exe runs it as administrator). Without this, Start-Process would make the
+# restarted LuaTools/Steam inherit administrator rights — and an elevated Steam ignores switches such
+# as -gamepadui. explorer.exe is running as the normal (medium-integrity) desktop shell, so asking it
+# to open the program/URL makes the child start non-elevated as the logged-in user. Best-effort:
+# falls back to Start-Process.
+function Start-ProcessLikeUser {
+    param([string]$FilePath, [string]$Arguments = '', [string]$WorkingDirectory = '')
+    if (-not $WorkingDirectory) { $WorkingDirectory = Split-Path -Parent $FilePath }
+    if (-not $env:BETTERLUATOOLS_TEST) {
+        $elevated = $false
+        try {
+            $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+            $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        } catch { }
+        if ($elevated) {
+            try {
+                $explorer = Join-Path $env:SystemRoot 'explorer.exe'
+                if ([IO.Path]::GetFileName($FilePath) -ieq 'steam.exe') {
+                    if ($Arguments -match '-gamepadui') {
+                        # Opens Steam (starting it if needed) straight into Big Picture as the user.
+                        Start-Process -FilePath $explorer -ArgumentList 'steam://open/bigpicture'
+                    } else {
+                        Start-Process -FilePath $explorer -ArgumentList ('"' + $FilePath + '"')
+                    }
+                } else {
+                    Start-Process -FilePath $explorer -ArgumentList ('"' + $FilePath + '"')
+                }
+                return
+            } catch { }
+        }
+    }
+    $o = @{ FilePath = $FilePath; WorkingDirectory = $WorkingDirectory }
+    if ($Arguments) { $o.ArgumentList = $Arguments }
+    Start-Process @o
+}
+
 function Resolve-SteamInstallDir {
     param([string]$Explicit)
     if ($Explicit) {
@@ -177,6 +214,12 @@ $LuaToolsOfficialUrl = 'https://github.com/madoiscool/LuaTools/releases/download
 $BstOfficialUrl = 'https://github.com/madoiscool/BetterSteamTools/releases/download/v1.1.1/OpenSteamTool-v1.1.1-Release.zip'
 
 function Get-OfficialFile([string]$Url, [string]$Name) {
+    # Bundled prerequisite: the Setup.exe (and a packed payload) ships the official zips under
+    # prereq\ next to this script, so the bootstrap works offline. Downloaded only when absent.
+    $bundled = Join-Path $PSScriptRoot ('prereq\' + $Name)
+    if ((Test-Path -LiteralPath $bundled -PathType Leaf) -and (Get-Item -LiteralPath $bundled).Length -gt 1024) {
+        return $bundled
+    }
     $dst = Join-Path ([IO.Path]::GetTempPath()) ('BetterLuaTools-bootstrap-' + $Name)
     if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or (Get-Item -LiteralPath $dst).Length -lt 1024) {
         Write-Host "[..] Baixando $Name (release oficial do GitHub)..."
@@ -375,7 +418,7 @@ Copy-Item -LiteralPath $bpmSrc -Destination (Join-Path $modDir 'luatools-bpm.js'
 Write-Host "[ok] LuaTools.dll modificado instalado ($((Get-Item -LiteralPath $dllDst).Length) bytes)"
 Write-Host "[ok] Frontends do mod em $modDir"
 
-Start-Process -FilePath $exe -ArgumentList '--minimized' -WorkingDirectory $current
+Start-ProcessLikeUser -FilePath $exe -Arguments '--minimized' -WorkingDirectory $current
 Start-Sleep -Seconds 4
 
 $proc = Get-Process -Name 'LuaTools' -ErrorAction SilentlyContinue | Where-Object {
@@ -454,7 +497,7 @@ if ($doBst) {
         # Reopen Steam even if a step above failed (the DLLs can then at least load normally).
         if ($stopped) {
             Start-Sleep -Seconds 4
-            Start-Process -FilePath (Join-Path $steamRoot 'steam.exe') -ArgumentList '-gamepadui' -WorkingDirectory $steamRoot
+            Start-ProcessLikeUser -FilePath (Join-Path $steamRoot 'steam.exe') -Arguments '-gamepadui' -WorkingDirectory $steamRoot
             Write-Host '[ok] Steam reiniciada no Big Picture.'
         }
     }

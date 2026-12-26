@@ -33,6 +33,39 @@ function Test-ReparsePoint([string]$Path) {
         (((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 }
 
+# Relaunch LuaTools/Steam as the normal desktop user when this script runs elevated (uninstall from
+# BetterLuaTools Setup.exe). explorer.exe runs as the normal desktop shell, so asking it to open the
+# program/URL starts the child at medium integrity (see install.ps1). Falls back to Start-Process.
+function Start-ProcessLikeUser {
+    param([string]$FilePath, [string]$Arguments = '', [string]$WorkingDirectory = '')
+    if (-not $WorkingDirectory) { $WorkingDirectory = Split-Path -Parent $FilePath }
+    if (-not $env:BETTERLUATOOLS_TEST) {
+        $elevated = $false
+        try {
+            $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+            $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        } catch { }
+        if ($elevated) {
+            try {
+                $explorer = Join-Path $env:SystemRoot 'explorer.exe'
+                if ([IO.Path]::GetFileName($FilePath) -ieq 'steam.exe') {
+                    if ($Arguments -match '-gamepadui') {
+                        Start-Process -FilePath $explorer -ArgumentList 'steam://open/bigpicture'
+                    } else {
+                        Start-Process -FilePath $explorer -ArgumentList ('"' + $FilePath + '"')
+                    }
+                } else {
+                    Start-Process -FilePath $explorer -ArgumentList ('"' + $FilePath + '"')
+                }
+                return
+            } catch { }
+        }
+    }
+    $o = @{ FilePath = $FilePath; WorkingDirectory = $WorkingDirectory }
+    if ($Arguments) { $o.ArgumentList = $Arguments }
+    Start-Process @o
+}
+
 function Resolve-SteamInstallDir {
     param([string]$Explicit)
     if ($Explicit) {
@@ -211,7 +244,7 @@ if ((Test-Path -LiteralPath $modDir -PathType Container) -and
 Write-Host "[ok] Frontends do mod removidos de $modDir"
 
 if ($haveExe) {
-    Start-Process -FilePath $exe -ArgumentList '--minimized' -WorkingDirectory $current
+    Start-ProcessLikeUser -FilePath $exe -Arguments '--minimized' -WorkingDirectory $current
     Start-Sleep -Seconds 3
 }
 
@@ -267,7 +300,7 @@ if ($steamRoot) {
     } finally {
         if ($stopped) {
             Start-Sleep -Seconds 4
-            Start-Process -FilePath (Join-Path $steamRoot 'steam.exe') -ArgumentList $relaunchArgs -WorkingDirectory $steamRoot
+            Start-ProcessLikeUser -FilePath (Join-Path $steamRoot 'steam.exe') -Arguments $relaunchArgs -WorkingDirectory $steamRoot
             if ($relaunchArgs) { Write-Host '[ok] Steam reiniciada no Big Picture.' } else { Write-Host '[ok] Steam reiniciada.' }
         }
     }

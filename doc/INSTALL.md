@@ -1,7 +1,7 @@
 # Installation, uninstall and troubleshooting
 
 - [1. Requirements](#1-requirements)
-- [2. Quick install (release zip)](#2-quick-install-release-zip)
+- [2. Quick install (setup .exe)](#2-quick-install-setup-exe)
 - [3. Install from source](#3-install-from-source)
 - [4. What install.ps1 does](#4-what-installps1-does)
 - [5. Flags](#5-flags)
@@ -26,34 +26,35 @@
 
 The Steam folder is resolved from `HKCU\Software\Valve\Steam\SteamPath` / `HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath` / the default `C:\Program Files (x86)\Steam`, or from `-SteamDir`. An explicit `-SteamDir` must contain `steam.exe` (validated before anything is changed).
 
-**Bootstrap (`-Bootstrap` / `Instalar.cmd`)**: if LuaTools 1.3.4 or the official BetterSteamTools DLLs are missing, the installer can download and install the unmodified official builds for you (LuaTools v1.3.4 `LuaTools-win-Portable.zip` and BetterSteamTools v1.1.1 `OpenSteamTool-v1.1.1-Release.zip`, both from GitHub Releases). Only missing pieces are fetched; the originals are then backed up as usual.
+**Bootstrap (`-Bootstrap`)**: if LuaTools 1.3.4 or the official BetterSteamTools DLLs are missing, the installer installs the unmodified official builds for you: LuaTools v1.3.4 `LuaTools-win-Portable.zip` and BetterSteamTools v1.1.1 `OpenSteamTool-v1.1.1-Release.zip`. The `BetterLuaTools-win-Setup.exe` bundles both zips under `{app}\prereq`, so its installation works offline; when `install.ps1 -Bootstrap` is run standalone (source checkout), it uses `prereq\` next to the script if present or downloads the same GitHub Releases. Only missing pieces are installed; the originals are backed up as usual.
 
 ---
 
-## 2. Quick install (release zip)
+## 2. Quick install (setup .exe)
 
-1. Download the latest release zip and extract it anywhere (the extracted folder contains `Instalar.cmd`, `Desinstalar.cmd`, `install.ps1`, `uninstall.ps1`, `build\LuaTools.dll`, `build\bst\OpenSteamTool.dll`, `build\bst\dwmapi.dll`, `frontend\`, `bst\`, `scripts\`, `doc\`, licenses).
-2. **Quickest: double-click `Instalar.cmd`.** It self-elevates through UAC and runs `install.ps1 -Bootstrap` in a visible window, pausing at the end so errors can be read. `-Bootstrap` installs the official LuaTools 1.3.4 and official BetterSteamTools v1.1.1 builds only if they are missing (internet required for that first run).
-3. Or open **PowerShell as Administrator** in that folder and run (both work):
+1. Download **`BetterLuaTools-win-Setup.exe`** from the latest Release and double-click it (accept the UAC prompt).
+2. The Setup.exe is a single self-contained installer (Inno Setup 6, same idea as the official `LuaTools-win-Setup.exe`):
+   - extracts the payload (installer scripts, patched `LuaTools.dll`, patched BetterSteamTools DLLs, frontends, docs) into `Program Files\BetterLuaTools`;
+   - bundles the unmodified official prerequisites in `{app}\prereq` (LuaTools 1.3.4 portable zip + BetterSteamTools v1.1.1 Release zip) for an offline bootstrap;
+   - runs `install.ps1 -Bootstrap` elevated: installs official LuaTools 1.3.4 / official BetterSteamTools DLLs only if missing, backs up the originals, installs the patched `LuaTools.dll` + `bpm-mod`, replaces `OpenSteamTool.dll`/`dwmapi.dll` in Steam, writes `[update] enabled = false`, and relaunches LuaTools + Steam (Big Picture) **as the normal desktop user** (launched through `explorer.exe`, so they start at the desktop user's integrity level and do not inherit administrator rights; Steam is brought into Big Picture with `steam://open/bigpicture`);
+   - registers **BetterLuaTools** in Windows *Apps & Features* (with an *Uninstall BetterLuaTools* Start Menu shortcut).
+3. Requirements: Windows 10/11 x64, Steam, administrator rights (UAC), no game running on Steam.
+4. **Uninstall**: Windows *Settings > Apps* → *BetterLuaTools* → Uninstall (or the Start Menu shortcut). The uninstaller first runs `uninstall.ps1` (restores the original LuaTools DLL, the Steam DLLs and `opensteamtool.toml`, removes a TOML created from scratch, relaunches LuaTools/Steam in the original launch mode) and then removes `Program Files\BetterLuaTools` (including `backup\` and `install.log`).
+5. Advanced/manual use from a source checkout (PowerShell as Administrator):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-# with the official-prerequisite bootstrap:
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipSteamTools
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SteamDir "D:\Steam" -Force
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
 
-3. If Steam is open, it is shut down, the DLLs are replaced and Steam is relaunched straight into Big Picture (`steam.exe -gamepadui`). If Steam is closed, it will load the patched DLLs on its next start.
-4. The LuaTools app is restarted with the patched DLL; `bpm-mod\` receives the frontends.
-5. Open Big Picture and go to any game's library page: the LuaTools button row appears below Play/Install/Buy.
-
-Expected output ends with:
+If Steam is open, the installer shuts it down, replaces the DLLs and relaunches it straight into Big Picture (`steam.exe -gamepadui`). If Steam is closed, it loads the patched DLLs on its next start. Expected final output:
 
 ```
 Mod instalado. No Big Picture, abra a pagina de um jogo: os botoes do LuaTools aparecem na propria UI da Steam.
 Hot-add ativo: jogos adicionados pelo LuaTools entram na biblioteca e instalam sem reiniciar a Steam.
 ```
-
----
 
 ## 3. Install from source
 
@@ -98,7 +99,7 @@ Full build details: [BUILD.md](BUILD.md).
 | `-SkipSteamTools` | Only install the LuaTools part; do not touch Steam. |
 | `-SteamDir <path>` | Steam folder to use (must contain `steam.exe`); otherwise auto-detected. |
 | `-Force` | Accept a LuaTools version other than 1.3.4 and restart Steam even with a game open. Does not bypass backup/identity safety checks (it never backs up the mod DLL as "original"). |
-| `-Bootstrap` | Before the pre-flight, download and install the unmodified official prerequisites when missing: LuaTools 1.3.4 portable zip and BetterSteamTools v1.1.1 release DLLs (from their GitHub Releases). |
+| `-Bootstrap` | Before the pre-flight, install the unmodified official prerequisites when missing: LuaTools 1.3.4 portable zip and BetterSteamTools v1.1.1 release DLLs (bundled under `prereq\` in the Setup.exe; downloaded from their GitHub Releases only when running the script standalone without them). |
 
 ### uninstall.ps1
 
@@ -114,7 +115,7 @@ Full build details: [BUILD.md](BUILD.md).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
-# or double-click Desinstalar.cmd
+# (Setup.exe users: use Settings > Apps or the Start Menu uninstall shortcut)
 ```
 
 1. **Pre-flight before touching anything**: the Steam folder is resolved/validated (invalid `-SteamDir` aborts before restoring LuaTools or closing Steam), the BetterSteamTools DLLs are hash-checked against backup and the mod build (unless `-Force`), a running game is detected via `RunningAppID` (unless `-Force`), and LuaTools DLL identity is checked (unless `-Force`).
@@ -131,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 - `*.preinstall-<sha256>` — independent/unknown file found at install time while a backup already existed (kept before overwriting).
 - `*.preuninstall-<sha256>` — independent file preserved by `uninstall.ps1 -Force` before restoring the backup.
 - `opensteamtool.toml.created` — marker that `opensteamtool.toml` was generated from scratch by the installer (so uninstall deletes it instead of restoring a generated file).
-- Backups live in `<project>\backup` (in the release zip, the extracted folder). They are never included in the release zip itself, so another machine creates its own backups from its own originals.
+- Backups live in `<project>\backup` (in a source checkout) or in `Program Files\BetterLuaTools\backup` (installed by Setup.exe; removed together with the folder on uninstall). They are never included in the installer itself, so another machine creates its own backups from its own originals.
 
 ---
 
@@ -144,13 +145,27 @@ powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 
 ---
 
+## 8.1 Optional: Ryuu's Manifest (fallback / alternative provider, 50 downloads/day free)
+
+LuaTools can use **Ryuu's Manifest** ([generator.ryuu.lol](https://generator.ryuu.lol/)) as an alternative/fallback to lua.tools for downloading `.lua` files and for its game **fixes**. It is a separate third-party service: its free tier allows 50 downloads/day and requires a Discord account that has joined Ryuu's Discord server. This project does not bypass lua.tools' quota; it just offers another provider chosen by you, under Ryuu's limits and terms.
+
+Setting it up (desktop LuaTools app):
+1. **Settings > Ryuu's Manifest**: click **Connect with Discord and copy the auth_key** — the browser opens `https://generator.ryuu.lol/login?next=/api`; log in with Discord (join Ryuu's Discord server if you have not yet), then the `/api` page shows your permanent `auth_key` (there is also a reset button there).
+2. Paste the `auth_key` into the field (stored locally in `%APPDATA%\LuaToolsGui\settings.json`; it is never written to logs).
+3. Choose the **Provider**:
+   - **lua.tools first, Ryuu's Manifest as fallback** (default): a lua download tries lua.tools, then the local luavault, then Ryuu (when a key is configured);
+   - **Ryuu's Manifest first, lua.tools as fallback**: uses your Ryuu quota first, lua.tools and luavault as fallbacks;
+   - **Never use Ryuu's Manifest**: disables Ryuu completely (including its fixes list).
+4. **Ryuu's Manifest fixes**: with the key configured (and mode not "Never"), the Big Picture fixes list also shows Ryuu's fixes for that game (`generator.ryuu.lol/files/fixes.json`, entries titled with the zip name and badge tags such as *Tested* / *Online* / *Bypass*). Applying downloads the zip from `/fixes/<file>.zip` with your `auth_key` (counts toward your Ryuu 50/day), extracts it with the standard backup/revert record and caches the zip in `fixcache` so a later re-apply still works offline. Only installed games can apply file fixes.
+5. Notes: the Ryuu download endpoints need a valid key (HTTP 401 without it); if Ryuu refuses (quota/offline), the local `fixcache` or `luavault` is tried before failing. The lua.tools 25/day quota remains untouched and server-side.
 ## 9. Troubleshooting
 
 | Symptom | Cause / fix |
 | --- | --- |
 | Buttons on the Big Picture game page do nothing or never appear | The backend is down. Check `LuaTools.exe` is running (it must stay open with Steam) and `http://127.0.0.1:6767/has/0` responds. Restart LuaTools (`LuaTools.exe --minimized`). `%APPDATA%\LuaToolsGui\plugin-backend.log` logs every HTTP request. |
 | Popup stuck on "Checking availability…" | Backend restarted/lost the add state. The popup fails after ~5 s (`stateAvailable:false`). Retry the add; check the log for `PluginAdd.*`. |
-| "Daily limit reached (25/day)" | lua.tools quota (server-side, 25 downloads/day per account). If a local copy exists it is used automatically (luavault for luas/manifest, fixcache for fix zips); otherwise wait for the daily reset or a lua.tools Supporter subscription. |
+| "Daily limit reached (25/day)" | lua.tools quota (server-side, 25 downloads/day per account). Local copies are used automatically (luavault for luas/manifest, fixcache for fix zips). Optionally configure Ryuu's Manifest in Settings (50 downloads/day free with your own auth_key) as fallback/alternative for lua downloads and fixes; otherwise wait for the daily reset or a lua.tools Supporter subscription. |
+| "Ryuu's Manifest: HTTP 401 / not configured" | Ryuu needs your own auth_key: Settings > Ryuu's Manifest > Connect with Discord (join Ryuu's Discord server), copy the auth_key shown at generator.ryuu.lol/api and paste it. Check that the Provider mode is not "Never use". |
 | `Failed building depot dependency (Invalid content configuration)` in `content_log.txt` / first Install fails after hot-add | PICS appinfo not in the live cache yet. The BST guard fails the call and re-evaluates every 2 s up to ~90 s; when appinfo arrives the config rebuilds and the download can proceed (click Install/Resume again if needed). If it persists, use **Restart Steam** inside Big Picture. |
 | Game added but page shows Buy / not in library | Click **Restart Steam** in the row; the injector invalidates the appinfo shard and reopens the game page after relaunch. Check the BetterSteamTools DLLs are the patched ones (hashes in `build\bst`). |
 | Fix applied files not listed / "fix not found" in BPM status | The tracker in memory is gone after a LuaTools restart; the fix list still shows `applied` from the revert record. Re-open the fix details or revert from the desktop Fixes page. |

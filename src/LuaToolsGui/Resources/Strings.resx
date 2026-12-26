@@ -700,4 +700,13 @@ Cancel - keep downloading</value></data>
   <data name="Depot_Err_NoKeyFor" xml:space="preserve"><value>No decryption key in Lua for depot {0}.</value></data>
   <data name="Builds_Select_SharedHint" xml:space="preserve"><value>Shared runtime — usually already installed. Tick to download anyway.</value></data>
   <data name="Downloads_ClearHistory_Confirm" xml:space="preserve"><value>Remove all {0} entries from the download history? Downloaded files are not affected.</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu&apos;s Manifest auth_key</value></data>
+    <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Optional: paste your auth_key from generator.ryuu.lol. Log in with Discord (you must be in Ryuu&apos;s Discord server) and copy the key shown at generator.ryuu.lol/api. Used as the alternative/fallback provider for lua downloads (when lua.tools fails, e.g. daily limit, and there is no local copy) and to list Ryuu&apos;s Manifest fixes for installed games. Ryuu&apos;s own limits (50 downloads/day on the free tier) and terms apply.</value></data>
+    <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Paste your auth_key</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu&apos;s Manifest (optional fallback)</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Provider (lua.tools / Ryuu&apos;s Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools first, Ryuu&apos;s Manifest as fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu&apos;s Manifest first, lua.tools as fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Never use Ryuu&apos;s Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Connect with Discord and copy the auth_key</value></data>
 </root>
