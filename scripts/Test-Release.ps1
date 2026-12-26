@@ -189,7 +189,7 @@ try {
         else { Write-Step '[!!] ainda nao ha suporte publicado para esta versao da Steam (depende do steam-monitor, nao de nos)' }
     }
 
-    Write-Step '== 5. Adicionar e remover um jogo com a Steam aberta'
+    Write-Step '== 5. Reconhecer e remover um jogo com a Steam aberta (o arquivo e escrito por este teste)'
     $lua = "$steam\config\stplug-in\480.lua"
     Assert-That (-not (Invoke-App 'GET' '/has/480').exists) 'o jogo de teste ainda nao esta adicionado'
     New-Item -ItemType Directory -Force -Path (Split-Path $lua) | Out-Null
@@ -199,7 +199,8 @@ try {
     $removed = Invoke-App 'POST' '/remove/480'
     Assert-That ($removed.success -and $removed.count -eq 1 -and -not (Test-Path -LiteralPath $lua)) 'remover apagou o jogo'
     Assert-That (-not (Invoke-App 'GET' '/has/480').exists) 'o programa confirma que o jogo saiu'
-    foreach ($path in @('/loaded-apps', '/api-list', '/icon')) { [void](Invoke-App 'GET' $path) }
+    foreach ($path in @('/loaded-apps', '/api-list')) { [void](Invoke-App 'GET' $path) }
+    Assert-That (Invoke-App 'GET' '/icon').success 'o icone para as paginas da Steam carrega'
     if ($steamWorks) {
         Assert-That (Wait-SteamStable 180 $true) 'a Steam continua aberta depois de adicionar e remover'
         Assert-That ((Get-Dumps) -le $dumps) 'a Steam nao registrou nenhuma falha'

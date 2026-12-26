@@ -719,19 +719,11 @@ public class HttpServerService : IHostedService
     {
         try
         {
-            var iconPath = Path.Combine(AppContext.BaseDirectory, "luatools-icon.png");
-            if (!File.Exists(iconPath))
-            {
-                var alt = Path.Combine(AppContext.BaseDirectory, "icon.ico");
-                if (File.Exists(alt))
-                    iconPath = alt;
-                else
-                    return (200, Json(new { success = false, dataUrl = "" }));
-            }
-            var bytes = File.ReadAllBytes(iconPath);
-            var b64 = Convert.ToBase64String(bytes);
-            var mime = iconPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/x-icon";
-            return (200, Json(new { success = true, dataUrl = $"data:{mime};base64,{b64}" }));
+            // The icon is inside the exe, not beside it.
+            using var icon = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/icon.ico")).Stream;
+            using var bytes = new MemoryStream();
+            icon.CopyTo(bytes);
+            return (200, Json(new { success = true, dataUrl = "data:image/x-icon;base64," + Convert.ToBase64String(bytes.ToArray()) }));
         }
         catch
         {

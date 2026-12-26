@@ -16,6 +16,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         _settings = settings;
         InitializeComponent();
+        // Centered on a smaller screen (1024x768, or 1080p at 200%), the default size would start outside it.
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         DataContext = viewModel;
 
         // NavigationView resolves page instances (DownloadView/SettingsView) from DI.
