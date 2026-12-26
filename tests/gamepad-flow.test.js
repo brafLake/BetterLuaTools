@@ -86,7 +86,8 @@ function fixture() {
   const instrumented = source.replace(marker, `
     findPlayTarget = function () { return window.testTarget; };
     window.testApi = { state: state, bindActivation: bindActivation, onRestartClick: onRestartClick,
-      ensureModalFocus: ensureModalFocus, tick: tick, window: window };
+      ensureModalFocus: ensureModalFocus, tick: tick, startFixApply: startFixApply,
+      cancelFixFlow: cancelFixFlow, window: window };
     ${marker}`);
   vm.runInNewContext(instrumented, { window, document, navigator, console,
     Date: { now: () => now }, setTimeout: fn => { timers.push(fn); return timers.length; },
@@ -217,4 +218,22 @@ test('a replaced native play block retains focus on the matching rebuilt row but
   f.api.window.testTarget.node = new Nav(tree, wrapperNode);
   f.api.tick();
   assert.ok(f.document.activeElement === play, 'rebuilding does not steal native focus');
+});
+
+test('cancelling a fix still cancels it after another game starts one', async () => {
+  const f = fixture();
+  const replies = [];
+  f.api.window.Millennium.callServerMethod = (plugin, method, args) => {
+    f.calls.push({ method, args });
+    return new Promise(resolve => replies.push({ method, args, resolve }));
+  };
+  f.api.startFixApply({ id: 'first' });
+  f.api.cancelFixFlow(f.api.state.fixFlow);
+  f.api.state.appid = 20;
+  f.api.startFixApply({ id: 'second' });
+  replies.find(r => r.method === 'ApplyGameFix' && r.args.appid === 10).resolve({ success: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const cancels = f.calls.filter(c => c.method === 'CancelGameFix');
+  assert.deepEqual(cancels.map(c => [c.args.appid, c.args.fix]), [[10, 'first']]);
+  assert.equal(f.api.state.fixFlow.fixId, 'second');
 });

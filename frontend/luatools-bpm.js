@@ -1394,6 +1394,12 @@
       if (flow.modal && !flow.modal.closed && state.modal === flow.modal) flow.modal.close(false);
       if (state.appid === appid) openAlert(T("fixFail") + (errMsg ? "\n" + errMsg : ""));
     }
+    // Cancel pressed before the backend answered must survive another game's flow replacing this one.
+    function cancelRetired() {
+      if (!flow.cancelRequested) return;
+      flow.cancelRequested = false;
+      rpc("CancelGameFix", { appid: appid, fix: f.id }, 8000).catch(function () {});
+    }
     rpc(
       "ApplyGameFix",
       {
@@ -1405,7 +1411,7 @@
       15000,
     ).then(
       function (res) {
-        if (flow.done) return;
+        if (flow.done) return cancelRetired();
         flow.starting = false;
         var p = null;
         try {
@@ -1429,7 +1435,7 @@
       function () {
         // No answer does not mean no job: it may be starting right now. Ask for its status instead of
         // reporting a failure while the fix is being applied.
-        if (flow.done) return;
+        if (flow.done) return cancelRetired();
         flow.starting = false;
         flow.unsure = true;
         if (flow.cancelRequested) {

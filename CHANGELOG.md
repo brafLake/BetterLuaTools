@@ -24,6 +24,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
 - If BetterLuaTools is closed in the middle of applying a fix, Revert now restores the files it had already changed.
 - Retrying a half-applied fix from Downloads no longer loses the backups of the original game files, and Revert still removes every file the fix added.
+- In Big Picture, cancelling a fix that is still starting now works even if you start a fix for another game right after.
 
 ## v1.0.4 - 2026-12-26
 
