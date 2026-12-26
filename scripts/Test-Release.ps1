@@ -5,10 +5,13 @@
     Steam with our DLL inside, uninstalls. Logs and screenshots go to -Evidence, where Confirm-Release.ps1 has the
     AI look at them.
 
+    With -Migrate it is somebody who already used the original LuaTools: installs that one first, gives it a
+    library, and checks that nothing of it is lost when ours is installed, used and uninstalled.
+
     Not covered: signing in, and seeing an added game in the library. There is no Steam account here.
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$Dist, [Parameter(Mandatory = $true)][string]$Evidence)
+param([Parameter(Mandatory = $true)][string]$Dist, [Parameter(Mandatory = $true)][string]$Evidence, [switch]$Migrate)
 
 $ErrorActionPreference = 'Stop'
 # It installs programs, kills Steam and changes its files: never on somebody's own computer.
@@ -76,6 +79,41 @@ function Invoke-App([string]$Method, [string]$Path) {
     return $answer
 }
 
+function Test-Api([string]$Id) {
+    try { return (Invoke-WebRequest "http://127.0.0.1:6767/has/$Id" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { return $false }
+}
+$script:library = @{}
+$toml = "$steam\opensteamtool.toml"
+$settings = Join-Path $appData 'settings.json'
+function New-OldLibrary {
+    $files = [ordered]@{
+        "$steam\config\stplug-in\570.lua" = "addappid(570)`naddappid(571,1,`"$('ab' * 32)`")`nsetManifestid(571,`"1234567890123456789`")`n"
+        "$steam\config\stplug-in\730.lua" = "-- feito pela pessoa`naddappid(730)`n"
+        "$steam\config\stplug-in\620.lua.disabled" = "addappid(620)`n"
+        "$steam\depotcache\571_1234567890123456789.manifest" = 'manifesto de teste'
+        'C:\minhas-luas\440.lua' = "addappid(440)`n"
+    }
+    foreach ($path in $files.Keys) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+        [IO.File]::WriteAllText($path, $files[$path])
+        $script:library[$path] = (Get-FileHash -LiteralPath $path).Hash
+    }
+    # A folder of their own, and a comment, in the DLL's configuration.
+    [IO.File]::WriteAllText($toml, "# minha configuracao`n[lua]`npaths = [`"C:/minhas-luas`"]`n")
+    $data = if (Test-Path -LiteralPath $settings) { [IO.File]::ReadAllText($settings) | ConvertFrom-Json } else { [pscustomobject]@{} }
+    $data | Add-Member -NotePropertyName 'CampoDeOutraVersao' -NotePropertyValue 'fica' -Force
+    New-Item -ItemType Directory -Force -Path $appData | Out-Null
+    [IO.File]::WriteAllText($settings, ($data | ConvertTo-Json -Depth 20))
+}
+function Assert-Library([string]$When) {
+    foreach ($path in $script:library.Keys) {
+        Assert-That ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -eq $script:library[$path]) "$When, intacto: $path"
+    }
+    Assert-That ([IO.File]::ReadAllText($settings) -match 'CampoDeOutraVersao') "$When, as configuracoes continuam la"
+    $text = if (Test-Path -LiteralPath $toml) { [IO.File]::ReadAllText($toml) } else { '' }
+    Assert-That ($text -match 'C:/minhas-luas' -and $text -match 'minha configuracao') "$When, a pasta propria de luas continua na configuracao da DLL"
+}
+
 try {
     Write-Step '== 1. Steam sem nada nosso'
     $setup = Join-Path $env:RUNNER_TEMP 'SteamSetup.exe'
@@ -93,6 +131,22 @@ try {
     Stop-Steam
     $dumps = Get-Dumps
 
+    if ($Migrate) {
+        Write-Step '== 1b. LuaTools original, com uma biblioteca'
+        $old = Join-Path $env:RUNNER_TEMP 'LuaToolsOriginal.exe'
+        Invoke-WebRequest -Uri 'https://github.com/madoiscool/LuaTools/releases/latest/download/LuaTools-win-Setup.exe' -OutFile $old -UseBasicParsing
+        $p = Start-Process -FilePath $old -ArgumentList '--silent' -PassThru
+        [void]$p.WaitForExit(300000)
+        $oldExe = Join-Path $env:LOCALAPPDATA 'LuaTools\current\LuaTools.exe'
+        Assert-That (Test-Path -LiteralPath $oldExe) 'o LuaTools original foi instalado'
+        if (-not (Get-Process LuaTools -ErrorAction SilentlyContinue)) { Start-Process -FilePath $oldExe -ArgumentList '--minimized' }
+        Assert-That (Wait-Until { Test-Api 570 } 180) 'o LuaTools original abriu'
+        Get-Process LuaTools | Stop-Process -Force; Start-Sleep -Seconds 3
+        New-OldLibrary
+        Start-Process -FilePath $oldExe -ArgumentList '--minimized'   # still open when ours is installed
+        Assert-That (Wait-Until { Test-Api 570 } 90) 'o LuaTools original esta aberto com a biblioteca'
+    }
+
     Write-Step '== 2. Instalar o BetterLuaTools'
     $p = Start-Process -FilePath (Join-Path $Dist 'BetterLuaTools-win-Setup.exe') -ArgumentList '--silent' -PassThru
     Assert-That ($p.WaitForExit(300000)) 'o instalador terminou'
@@ -104,6 +158,15 @@ try {
     Assert-That (Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:6767/has/480' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } } 240) 'o programa abriu e responde'
     foreach ($js in @('luatools.js', 'luatools-bpm.js')) {
         Assert-That (Test-Hash (Join-Path $app "btl\frontend\$js") (Join-Path $appData "bpm-mod\$js")) "$js no lugar"
+    }
+
+    if ($Migrate) {
+        Assert-That (Wait-Until { $all = @(Get-Process LuaTools -ErrorAction SilentlyContinue); $all.Count -gt 0 -and @($all | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
+        Assert-That (Wait-Until { Test-Api 570 } 60) 'e responde'
+        foreach ($id in 570, 730) { Assert-That (Invoke-App 'GET' "/has/$id").exists "o jogo $id da biblioteca antiga aparece no nosso" }
+        Assert-Library 'depois de instalar'
+        if ([IO.File]::ReadAllText($toml) -match 'stplug-in') { Write-Step '[ok] a DLL le tambem a pasta do LuaTools' }
+        else { throw 'FALHOU: a DLL nao foi avisada da pasta do LuaTools; a biblioteca antiga sumiria da Steam' }
     }
 
     Write-Step '== 3. Telas do programa'
@@ -149,6 +212,8 @@ try {
     if ($steamWorks) { Assert-That (Get-Process steam -ErrorAction SilentlyContinue) 'e a Steam nao foi fechada' }
     foreach ($log in @(Get-ChildItem -Path "$appData\*.log" -ErrorAction SilentlyContinue)) { Copy-Item -LiteralPath $log.FullName -Destination $Evidence }
 
+    if ($Migrate) { Assert-Library 'depois de usar' }
+
     Write-Step '== 7. Desinstalar'
     # Only a warning: a problem here should be fixed, but it does not hurt people who are updating.
     $update = Join-Path $install 'Update.exe'
@@ -160,6 +225,12 @@ try {
             if (Wait-Until { -not (Test-Path "$steam\OpenSteamTool.dll") } 120) { Write-Step '[ok] a nossa DLL saiu da Steam' }
             else { Write-Step '[!!] aviso: a nossa DLL ficou na Steam' }
         }
+    }
+    if ($Migrate) {
+        Assert-Library 'depois de desinstalar'
+        Start-Process -FilePath $oldExe -ArgumentList '--minimized'
+        Assert-That (Wait-Until { Test-Api 570 } 90) 'o LuaTools original volta a abrir'
+        Assert-That (Invoke-App 'GET' '/has/570').exists 'e ainda tem a biblioteca'
     }
     Write-Step '== Todos os passos obrigatorios passaram.'
 }
