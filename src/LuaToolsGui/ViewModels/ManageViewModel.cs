@@ -570,20 +570,14 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         try
         {
             string? steamPath = _steam.EffectivePath;
-            if (steamPath is null)
+            string? dir = steamPath is null ? null : Path.Combine(steamPath, "config", "stplug-in");
+            if (dir is null || !Directory.Exists(dir))
             {
                 _all = [];
+                RecountSelection();
+                CloseDetail();
                 ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoSteam);
-                return;
-            }
-
-            string dir = Path.Combine(steamPath, "config", "stplug-in");
-            if (!Directory.Exists(dir))
-            {
-                _all = [];
-                ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
+                SetEmpty(steamPath is null ? Resources.Strings.Manage_Empty_NoSteam : Resources.Strings.Manage_Empty_NoLuas);
                 return;
             }
 
