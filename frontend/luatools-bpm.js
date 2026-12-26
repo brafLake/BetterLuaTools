@@ -2189,7 +2189,7 @@
         state.rowEl &&
         state.rowEl.isConnected;
       if (!sameDom) {
-        cleanupRow();
+        // mountRow remembers the focused action before removing the old row.
         mountRow();
       }
     } else if (
@@ -2197,7 +2197,6 @@
       !state.rowEl.isConnected ||
       (newParentEl && !newParentEl.contains(state.rowEl))
     ) {
-      cleanupRow();
       mountRow();
     }
 
