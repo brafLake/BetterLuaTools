@@ -20,7 +20,7 @@ internal sealed class BigPictureNavigation
     private long _retryIntervalMs = RetryIntervalMs;
     private long? _lastCheckMs;
     private long? _lastSendMs;
-    private bool _reachedRoute;
+    private long? _reachedRouteMs;
 
     internal void Request(long appId, long nowMs, long checkIntervalMs = CheckIntervalMs,
         long retryIntervalMs = RetryIntervalMs, long timeoutMs = TimeoutMs)
@@ -35,7 +35,7 @@ internal sealed class BigPictureNavigation
             _retryIntervalMs = Math.Max(1, retryIntervalMs);
             _lastCheckMs = null;
             _lastSendMs = null;
-            _reachedRoute = false;
+            _reachedRouteMs = null;
         }
     }
 
@@ -94,11 +94,11 @@ internal sealed class BigPictureNavigation
             if (onAppRoute)
             {
                 // The page is opening. Give it time to render before asking again.
-                _reachedRoute = true;
-                if (_lastSendMs is not { } sent) { _lastSendMs = nowMs; return NavigationStep.Wait; }
-                if (nowMs - sent < Math.Max(RouteRenderMs, _retryIntervalMs)) return NavigationStep.Wait;
+                _reachedRouteMs ??= nowMs;
+                long since = Math.Max(_reachedRouteMs.Value, _lastSendMs ?? long.MinValue);
+                if (nowMs - since < RouteRenderMs) return NavigationStep.Wait;
             }
-            else if (_reachedRoute)
+            else if (_reachedRouteMs is not null)
             {
                 return Finish(); // it did open, and the user has already gone somewhere else
             }
@@ -118,12 +118,10 @@ internal sealed class BigPictureNavigation
     /// <summary>True when a SharedJSContext URL is the library page of this app.</summary>
     internal static bool IsAppRoute(string? url, long appId)
     {
-        if (string.IsNullOrEmpty(url)) return false;
-        string marker = "/library/app/" + appId.ToString(CultureInfo.InvariantCulture);
-        int at = url.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (at < 0) return false;
-        int end = at + marker.Length;
-        return end == url.Length || !char.IsAsciiDigit(url[end]);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        string id = appId.ToString(CultureInfo.InvariantCulture);
+        return uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            is ["routes", "library", "app", var routeId, ..] && routeId == id;
     }
 
     internal void Complete(long version)

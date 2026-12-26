@@ -42,14 +42,21 @@ public static partial class SteamLinkParser
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 
+        // Dragged text can carry more than one URL (a selection, a multi-line paste). The first valid one
+        // in reading order wins, whatever kind of link it is.
+        long? first = null;
+        int firstAt = int.MaxValue;
         foreach (var regex in new[] { SteamDbRegex(), StoreRegex(), CommunityRegex(), SteamProtocolRegex() })
         {
-            // Dragged text can carry more than one URL (a selection, a multi-line paste). First wins.
-            var match = regex.Match(text);
-            if (match.Success && long.TryParse(match.Groups[1].Value, out long appId)
-                              && appId > 0 && appId < MaxAppId)
-                return appId;
+            foreach (Match match in regex.Matches(text))
+            {
+                if (match.Index >= firstAt) break;
+                if (!long.TryParse(match.Groups[1].Value, out long appId) || appId <= 0 || appId >= MaxAppId) continue;
+                first = appId;
+                firstAt = match.Index;
+                break;
+            }
         }
-        return null;
+        return first;
     }
 }

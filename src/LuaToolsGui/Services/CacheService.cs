@@ -258,16 +258,46 @@ public class CacheService
 
     private void Load()
     {
-        try
+        for (int attempt = 0; ; attempt++)
         {
-            if (File.Exists(FilePath))
-                _cache = JsonSerializer.Deserialize<CacheData>(File.ReadAllText(FilePath)) ?? new CacheData();
-        }
-        catch
-        {
-            _cache = new CacheData();
+            try
+            {
+                _cache = File.Exists(FilePath) ? Parse(File.ReadAllText(FilePath)) : new CacheData();
+                return;
+            }
+            catch (JsonException)
+            {
+                // Unreadable for good. Keep it aside instead of letting the next save erase it.
+                try { File.Copy(FilePath, FilePath + ".bad", overwrite: true); } catch { /* best effort */ }
+                _cache = new CacheData();
+                return;
+            }
+            catch (Exception) when (attempt < 5)
+            {
+                Thread.Sleep(60); // locked for a moment (antivirus, backup)
+            }
+            catch
+            {
+                // Still there, just not readable now. Saving over it would erase the user's history.
+                _cache = new CacheData();
+                _readOnly = true;
+                return;
+            }
         }
     }
+
+    /// <summary>Deserialize cache.json; a list written as null comes back empty, not as a crash later.</summary>
+    internal static CacheData Parse(string json)
+    {
+        var data = JsonSerializer.Deserialize<CacheData>(json) ?? new CacheData();
+        foreach (var p in typeof(CacheData).GetProperties())
+            if (p.PropertyType.IsGenericType && p.GetValue(data) is null
+                && p.PropertyType.GetConstructor(Type.EmptyTypes) is not null)
+                p.SetValue(data, Activator.CreateInstance(p.PropertyType));
+        return data;
+    }
+
+    private bool _readOnly;
 
     private void Save()
     {
@@ -276,6 +306,7 @@ public class CacheService
 
     private void SaveLocked()
     {
+        if (_readOnly) return;
         bool empty = _cache.OpenSteamToolsInstalledVersion is null
             && _cache.OpenSteamToolsInstalledZipDigest is null
             && _cache.SteamApiRequestTimes.Count == 0

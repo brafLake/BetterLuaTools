@@ -85,7 +85,11 @@ public class CoverCache
         if (string.IsNullOrWhiteSpace(remoteUrl)) return Task.FromResult<string?>(null);
 
         // One download per appid even if asked concurrently (prefetch + page view).
-        return _inFlight.GetOrAdd(appid, _ => DownloadAsync(appid, path, remoteUrl, ct));
+        var task = _inFlight.GetOrAdd(appid, _ => DownloadAsync(appid, path, remoteUrl, ct));
+        // A download that ends synchronously (already cancelled) removes its entry before GetOrAdd stores
+        // it, which would hand the same dead task to every later call.
+        if (task.IsCompleted) _inFlight.TryRemove(new KeyValuePair<long, Task<string?>>(appid, task));
+        return task;
     }
 
     private async Task<string?> DownloadAsync(long appid, string path, string remoteUrl, CancellationToken ct)

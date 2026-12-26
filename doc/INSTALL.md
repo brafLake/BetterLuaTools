@@ -90,12 +90,14 @@ stops the other on launch).
    Start Menu shortcuts, no Velopack update feed. Settings and caches still live in
    `%APPDATA%\LuaToolsGui`, and the **same first-launch bootstrap** runs: `bpm-mod` frontends are
    deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
-4. To remove a portable copy: delete the extracted folder. To restore Steam's original files
-   afterwards, run the restore helper as administrator:
+   The app also registers itself for `luatools://` links when it starts, portable or not.
+4. To remove a portable copy, **first** restore Steam's original files. The helper lives inside the
+   extracted folder, so run it (as administrator) before deleting anything:
    ```powershell
    powershell -ExecutionPolicy Bypass -File "<extracted>\current\btl\restore-steam.ps1"
    ```
-   (or run the installed uninstaller if you also installed via Setup).
+   Then delete the extracted folder. (If you also installed via Setup, its uninstaller restores the
+   files too.)
 
 ---
 
@@ -120,7 +122,7 @@ stops the other on launch).
 4. If the uninstall UAC prompt was declined (or a game was running), the Steam files stay patched.
    Run the helper manually as administrator later:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\BetterLuaTools-uninstall\restore-steam.ps1" -BackupDir "%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original"
+   powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\BetterLuaTools-uninstall\restore-steam.ps1" -BackupDir "$env:APPDATA\LuaToolsGui\betterluatools-backup\steam-bst-original"
    ```
 
 ---

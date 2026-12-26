@@ -242,10 +242,11 @@
       }
       var now = Date.now();
       if (now - last < 300) return;
-      last = now;
       try {
-        handler(ev);
+        // false = ignored on purpose, so it must not swallow the next real press.
+        if (handler(ev) !== false) last = now;
       } catch (err) {
+        last = now;
         log("action error: " + err);
       }
     }
@@ -469,6 +470,7 @@
   }
 
   function mountRow() {
+    if (state.destroyed) return; // a late answer after destroy must not bring the row back
     // The row is remounted whenever presence or the fixes list changes; remember which of our
     // buttons held controller focus so the focus can be put back on the same button kind.
     var focusedKind = null;
@@ -481,7 +483,9 @@
     cleanupRow();
     if (!state.appid || !state.playNode) return;
     // Presence not known yet: wait for HasLuaToolsForApp instead of guessing "Add" on a managed game.
-    if (state.added === null || state.added === undefined) return;
+    // If it keeps failing, show the actions that do not depend on it rather than nothing at all.
+    var unknown = state.added === null || state.added === undefined;
+    if (unknown && !(state.presenceFails >= 3)) return;
     ensureStyle();
     var target = getPlayParent(state.playNode);
     if (!target || !target.parent.m_element || !state.playBtn || !state.playBtn.isConnected) return;
@@ -489,7 +493,9 @@
     state.nativeWrap = target.wrapEl;
 
     var specs = [];
-    if (state.added) {
+    if (unknown) {
+      // neither Add nor Remove: either could be the wrong one
+    } else if (state.added) {
       specs.push({
         kind: "remove",
         label: T("remove"),
@@ -603,7 +609,20 @@
     return btn;
   }
 
+  // Focus goes back to the button that opened the dialog; the native button is the fallback.
   function restorePlayFocus() {
+    var kind = state.openerKind;
+    var openerApp = state.openerAppId;
+    state.openerKind = null;
+    if (kind && openerApp === state.appid && state.rowEl && state.rowEl.isConnected) {
+      var own = state.rowEl.querySelector('[data-ltbpm-kind="' + kind + '"]');
+      if (own) {
+        try {
+          own.focus();
+          return;
+        } catch (_) {}
+      }
+    }
     var b =
       state.playBtn && state.playBtn.isConnected
         ? state.playBtn
@@ -634,7 +653,15 @@
   }
 
   function openModal(opts) {
-    if (!document.body) return null;
+    if (!document.body || state.destroyed) return null;
+    try {
+      // Dialogs that follow one another keep the button that started the chain.
+      var opener = document.activeElement;
+      if (opener && state.rowEl && state.rowEl.contains(opener)) {
+        state.openerKind = opener.getAttribute("data-ltbpm-kind");
+        state.openerAppId = state.appid;
+      }
+    } catch (_) {}
     closeModal(false);
     ensureStyle();
     opts = opts || {};
@@ -739,7 +766,7 @@
       bindActivation(b, function () {
         // Guard against the Enter/A key-up (or a follow-up synthetic click) that opened this
         // modal landing on the freshly focused default button and instantly dismissing it.
-        if (modalState.closed || Date.now() < modalState.guardUntil) return;
+        if (modalState.closed || Date.now() < modalState.guardUntil) return false;
         modalState.closed = true;
         var hasAction = typeof spec.action === "function";
         closeModal(!hasAction);
@@ -1969,6 +1996,7 @@
     function retry() {
       if (state.presenceRequest !== request) return;
       cancelPresenceCheck();
+      if (state.appid === appid) state.presenceFails = (state.presenceFails || 0) + 1;
       // Retry failures shortly without polling the backend on every tick.
       state.lastPresenceAt = Date.now() - PRESENCE_REFRESH_MS + 3000;
     }
@@ -1998,6 +2026,7 @@
   }
 
   function setAdded(exists) {
+    state.presenceFails = 0;
     var changed = state.added !== exists;
     state.added = exists;
     if (!state.appid || !state.playNode) return;
@@ -2054,6 +2083,7 @@
       // null = presence unknown: the row waits for HasLuaToolsForApp instead of mounting a guess
       // (Add -> Remove -> Remove+Fix remounted 2-3 times in under a second and lost focus).
       state.added = null;
+      state.presenceFails = 0;
       state.gameName = "";
       state.checkingAppId = null;
       state.lastPresenceAt = 0;
@@ -2181,6 +2211,7 @@
       closeModal(true);
     },
     destroy: function () {
+      state.destroyed = true;
       try {
         if (state.scheduled) clearTimeout(state.scheduled);
         state.scheduled = null;

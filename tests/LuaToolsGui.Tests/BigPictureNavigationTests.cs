@@ -86,8 +86,10 @@ public class BigPictureNavigationTests
         Assert.Equal(NavigationStep.Send, navigation.Next(version, 0, true, false, false));
         Assert.Equal(NavigationStep.Wait, navigation.Next(version, 1100, true, false, false));
         Assert.Equal(NavigationStep.Send, navigation.Next(version, 1200, true, false, false));
+        // Eight seconds from the arrival, not from the command, however late the arrival was seen.
         Assert.Equal(NavigationStep.Wait, navigation.Next(version, 9100, true, true, false));
-        Assert.Equal(NavigationStep.Send, navigation.Next(version, 9200, true, true, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 17_000, true, true, false));
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 17_100, true, true, false));
     }
 
     [Fact]
@@ -112,6 +114,8 @@ public class BigPictureNavigationTests
     [InlineData("https://steamloopback.host/routes/library/app/42", true)]
     [InlineData("https://steamloopback.host/routes/library/app/42/achievements", true)]
     [InlineData("https://steamloopback.host/routes/library/app/420", false)]
+    [InlineData("https://steamloopback.host/routes/library/app/42abc", false)]
+    [InlineData("https://steamloopback.host/routes/library/home?next=/library/app/42", false)]
     [InlineData("https://steamloopback.host/routes/library/home", false)]
     [InlineData(null, false)]
     public void RecognisesTheAppRoute(string? url, bool expected) =>

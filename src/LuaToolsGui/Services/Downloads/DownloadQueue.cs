@@ -304,14 +304,17 @@ public class DownloadQueue : IHostedService
         {
             item.Status = DownloadStatus.Downloading;
             StateChanged?.Invoke();
-            _ = RunItemAsync(item);
+            item.Run = RunItemAsync(item, item.Run);
         }
     }
 
-    private async Task RunItemAsync(DownloadItem item)
+    private async Task RunItemAsync(DownloadItem item, Task? previous)
     {
         DownloadedFile? file = null;
         var ct = item.Cts.Token;
+        // Resumed right after a pause: the paused attempt may still be letting go of its files.
+        if (previous is { IsCompleted: false })
+            await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
 
         try
         {
@@ -387,7 +390,9 @@ public class DownloadQueue : IHostedService
         {
             // A pause cancels the same token a real cancel does. Leave the item parked in Paused and
             // keep its bytes: Resume re-enters this method and skips the depots already finished.
-            if (item.PauseRequested) return;
+            // A token that is no longer the item's means Resume already started a newer attempt, which
+            // this one must not settle.
+            if (item.PauseRequested || item.Cts.Token != ct) return;
             if (file is not null) DeleteStaged(file.FilePath);
             await Dispatcher.InvokeAsync(() =>
                 Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null));
@@ -395,6 +400,7 @@ public class DownloadQueue : IHostedService
         catch (Exception ex)
         {
             if (file is not null) DeleteStaged(file.FilePath);
+            if (ct.IsCancellationRequested && (item.PauseRequested || item.Cts.Token != ct)) return; // same as above
             _log.LogDebug(ex, "Download job failed: {Key}", item.Job.DedupeKey);
             // Both of these carry a message meant for the user; anything else is unexpected, so it gets
             // the generic text and the detail goes to the log above. AuthException (guest/expired

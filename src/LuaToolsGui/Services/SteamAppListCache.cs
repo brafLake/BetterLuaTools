@@ -22,11 +22,27 @@ public class SteamAppListCache
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(60));
     private readonly ConcurrentDictionary<long, string> _names = new();
     private Task? _loadTask;
+    private readonly object _loadGate = new();
+    private long _loadStartedAtMs;
+    private const long RetryAfterMs = 60_000;
 
     public string? GetName(long appid) => _names.TryGetValue(appid, out var n) ? n : null;
 
     /// <summary>Ensure the name list is loaded (from disk, or downloaded once). Safe to call repeatedly.</summary>
-    public Task EnsureLoadedAsync() => _loadTask ??= LoadAsync();
+    public Task EnsureLoadedAsync()
+    {
+        lock (_loadGate)
+        {
+            // Without names (offline, both sources down) a finished attempt is not final: try again later.
+            if (_loadTask is null || (_loadTask.IsCompleted && _names.IsEmpty
+                                      && Environment.TickCount64 - _loadStartedAtMs > RetryAfterMs))
+            {
+                _loadStartedAtMs = Environment.TickCount64;
+                _loadTask = LoadAsync();
+            }
+            return _loadTask;
+        }
+    }
 
     private async Task LoadAsync()
     {
@@ -76,13 +92,17 @@ public class SteamAppListCache
                 ? doc.RootElement
                 : doc.RootElement.GetProperty("applist").GetProperty("apps");
 
+            // Parsed apart: a source that breaks halfway must not leave its scraps behind to be saved as
+            // the whole catalogue.
+            var parsed = new Dictionary<long, string>();
             foreach (var app in apps.EnumerateArray())
             {
                 long id = app.GetProperty("appid").GetInt64();
                 string? name = app.GetProperty("name").GetString();
-                if (!string.IsNullOrWhiteSpace(name)) _names[id] = name;
+                if (!string.IsNullOrWhiteSpace(name)) parsed[id] = name;
             }
-            return !_names.IsEmpty;
+            foreach (var (k, v) in parsed) _names[k] = v;
+            return parsed.Count > 0;
         }
         catch
         {

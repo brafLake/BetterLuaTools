@@ -19,6 +19,8 @@ RES_DIR = os.path.join("src", "LuaToolsGui", "Resources")
 ENGLISH = os.path.join(RES_DIR, "Strings.resx")
 
 DATA_RE = re.compile(r'<data name="([^"]+)" xml:space="preserve"><value>(.*?)</value></data>', re.S)
+EXPECTED_LANGUAGES = 29
+
 PLACEHOLDER_RE = re.compile(r'\{(\d+)\}')
 
 # Keys that are DELIBERATELY English-only for now: the feature's UI is still settling, so translating
@@ -65,6 +67,11 @@ def main():
     en = parse(ENGLISH)
     base_keys = set(en)
     problems = check_frontends()
+
+    # A deleted translation has no file to fail on, so count them.
+    found = len(glob.glob(os.path.join(RES_DIR, "Strings.*.resx")))
+    if found < EXPECTED_LANGUAGES:
+        problems.append(f"only {found} of {EXPECTED_LANGUAGES} translation files found")
 
     for path in sorted(glob.glob(os.path.join(RES_DIR, "Strings.*.resx"))):
         name = os.path.basename(path)

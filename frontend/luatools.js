@@ -503,6 +503,10 @@
         " ",
         "Tab",
       ];
+      const target = event.target;
+      const typing =
+        target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""));
+      if (typing && event.key !== "Escape") return;
       if (navKeys.includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
@@ -2089,12 +2093,20 @@
                 try {
                   const payload =
                     typeof res === "string" ? JSON.parse(res) : res;
+                  // The app only confirms that the check started; it does not know the outcome yet.
                   const msg =
                     payload && payload.message
                       ? String(payload.message)
-                      : lt("No updates available.");
+                      : payload && payload.success === true
+                        ? lt("Checking\u2026")
+                        : lt("Failed: {error}").replace("{error}", (payload && payload.error) || lt("Unknown error"));
                   ShowLuaToolsAlert("BetterLuaTools", msg);
                 } catch (_) {}
+              }).catch(function (err) {
+                ShowLuaToolsAlert(
+                  "BetterLuaTools",
+                  lt("Failed: {error}").replace("{error}", (err && err.message) || lt("Unknown error")),
+                );
               });
             } catch (_) {}
           });
@@ -2201,7 +2213,17 @@
                   payload.exists === true
                 );
                 if (exists) {
+                  // The store can move to another game while this menu is open. Never act on a game
+                  // other than the one on screen.
+                  const pageMoved = function () {
+                    const now = getStoreAppId();
+                    return !isNaN(now) && now !== appid;
+                  };
                   const doDelete = function () {
+                    if (pageMoved()) {
+                      backendLog("LuaTools: remove cancelled, the page is no longer app " + appid);
+                      return;
+                    }
                     try {
                       Millennium.callServerMethod(
                         "luatools",
@@ -2211,7 +2233,10 @@
                           contentScriptQuery: "",
                         },
                       )
-                        .then(function () {
+                        .then(function (raw) {
+                          const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+                          if (!result || result.success !== true)
+                            throw new Error((result && result.error) || "");
                           try {
                             window.__LuaToolsButtonInserted = false;
                             window.__LuaToolsGameAdded = false;
@@ -2235,7 +2260,7 @@
                             "Failed to remove LuaTools.",
                           );
                           const errMsg =
-                            err && err.message ? err.message : failureText;
+                            err && err.message ? failureText + "\n" + err.message : failureText;
                           ShowLuaToolsAlert("BetterLuaTools", errMsg);
                         });
                     } catch (err) {
@@ -2249,10 +2274,12 @@
                     try {
                       overlay.remove();
                     } catch (_) {}
-                    const confirmMessage = t(
-                      "menu.remove.confirm",
-                      "Remove via LuaTools for this game?",
-                    );
+                    if (pageMoved()) return showSettingsPopup();
+                    const confirmMessage =
+                      t(
+                        "menu.remove.confirm",
+                        "Remove via LuaTools for this game?",
+                      ) + "\nAppID " + appid;
                     showLuaToolsConfirm(
                       "LuaTools",
                       confirmMessage,
@@ -3175,9 +3202,10 @@
       // Add button, only while the game is not managed yet.
       if (
         !stack.querySelector(".luatools-button") &&
-        window.__LuaToolsGameAdded !== true &&
-        !window.__LuaToolsButtonInserted
+        window.__LuaToolsGameAdded !== true
       ) {
+        // The stack itself is the truth: React can recreate the container and drop our button, and a
+        // remembered "already inserted" flag would keep it from ever coming back.
         const appid = getStoreAppId();
         if (
           !isNaN(appid) &&
@@ -3209,6 +3237,7 @@
                   : payload;
               })
               .then(function (payload) {
+                if (getStoreAppId() !== appid) return; // late answer about the previous game
                 window.__LuaToolsPresenceCheckInFlight = false;
                 if (payload && payload.success && payload.exists === true) {
                   window.__LuaToolsGameAdded = true;
@@ -3220,6 +3249,7 @@
                 insertAddButton(findButtonStack());
               })
               .catch(function () {
+                if (getStoreAppId() !== appid) return;
                 window.__LuaToolsPresenceCheckInFlight = false;
                 insertAddButton(findButtonStack());
               });
