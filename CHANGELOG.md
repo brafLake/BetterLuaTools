@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- In the store, a failed source selection can be retried. Late removal replies no longer change the controls for a different game.
 - Cancelling an add before it reaches the queue or the local cache now prevents that pending operation from installing files later.
 - Ryuu stays selectable during temporary source lookup failures in Steam and on desktop when configured. Desktop also respects its primary priority.
 - After a cancelled fix, reverting now uses only confirmed changes even if the final record was locked. Files created later are left alone.

@@ -936,6 +936,8 @@
 
     let finished = false;
     let picking = false;
+    let pickAcknowledged = false;
+    let pickError = "";
     let started = false;
     let busy = false;
     let renderKey = "";
@@ -1057,10 +1059,29 @@
           item.onclick = function () {
             if (picking) return;
             picking = true;
+            pickAcknowledged = false;
+            pickError = "";
             renderKey = "";
             const st = q(".luatools-status");
             if (st) st.textContent = lt("Starting download…");
-            ltRpc("PickLuaToolsAddSource", { appid, source: s.name }, 10000).catch(function () {});
+            ltRpc("PickLuaToolsAddSource", { appid, source: s.name }, 10000)
+              .then(function (raw) {
+                const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+                if (!result || result.success !== true)
+                  throw new Error((result && result.error) || lt("Unknown error"));
+                if (!finished && runState.operation === operation) pickAcknowledged = true;
+              })
+              .catch(function (err) {
+                if (finished || runState.operation !== operation) return;
+                picking = false;
+                pickAcknowledged = false;
+                renderKey = "";
+                pickError = lt("Failed: {error}").replace(
+                  "{error}", (err && err.message) || lt("Unknown error"),
+                );
+                const status = q(".luatools-status");
+                if (status) status.textContent = pickError;
+              });
           };
         }
         list.appendChild(item);
@@ -1079,6 +1100,8 @@
       }
       if (!started || busy) return;
       busy = true;
+      // A status request started before the pick acknowledgment may contain old state.
+      const checkAcknowledgedPick = pickAcknowledged;
       ltRpc("GetLuaToolsAddStatus", { appid }, 5000)
         .then(function (raw) {
           busy = false;
@@ -1260,6 +1283,18 @@
             renderSources(st.sources, false);
             return;
           }
+          if (st.busy) {
+            if (statusEl) statusEl.textContent = lt("Starting download…");
+            renderSources(st.sources || [], false);
+            return;
+          }
+          if (checkAcknowledgedPick && picking && pickAcknowledged) {
+            // Pick can be acknowledged without starting a download if the backend ignored it.
+            picking = false;
+            pickAcknowledged = false;
+            renderKey = "";
+            pickError = lt("Failed: {error}").replace("{error}", lt("Failed to start download."));
+          }
           if (st.sourcesLoaded && st.sources && st.sources.length) {
             if (st.fastFetch) {
               if (titleEl && !st.installed && !st.installStatus)
@@ -1268,7 +1303,7 @@
               renderSources(st.sources, false);
             } else {
               // Title already says "Select Download Source" — no redundant bottom line.
-              if (statusEl) statusEl.textContent = "";
+              if (statusEl) statusEl.textContent = pickError;
               renderSources(st.sources, true);
             }
           }
@@ -2254,6 +2289,7 @@
               appid,
               contentScriptQuery: "",
             }).then(function (res) {
+              if (getStoreAppId() !== appid) return;
               try {
                 const payload = typeof res === "string" ? JSON.parse(res) : res;
                 const exists = !!(
@@ -2282,6 +2318,7 @@
                         },
                       )
                         .then(function (raw) {
+                          if (pageMoved()) return;
                           const result = typeof raw === "string" ? JSON.parse(raw) : raw;
                           if (!result || result.success !== true)
                             throw new Error((result && result.error) || "");
@@ -2303,6 +2340,7 @@
                           }
                         })
                         .catch(function (err) {
+                          if (pageMoved()) return;
                           const failureText = t(
                             "menu.remove.failure",
                             "Failed to remove LuaTools.",
