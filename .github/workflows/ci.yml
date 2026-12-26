@@ -1,0 +1,32 @@
+name: CI
+
+# Tests only, on purpose. Releases are packed locally with scripts/New-VelopackRelease.ps1, because the
+# package must carry the btl payload (patched BetterSteamTools DLLs, which are not in the repo). The
+# upstream release.yml was removed: it packed "LuaTools" without that payload, and installed copies
+# auto-update from this repo's releases.
+on:
+  pull_request:
+  push:
+    branches: [betterluatools]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: C# tests
+        run: dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj -c Release
+
+      - name: JS syntax
+        shell: bash
+        run: |
+          node --check frontend/luatools.js
+          node --check frontend/luatools-bpm.js

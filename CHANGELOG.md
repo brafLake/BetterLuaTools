@@ -20,6 +20,7 @@ Bug-fix audit of the fork.
 ### Changed
 
 - `scripts/New-VelopackRelease.ps1` requires `-Version` (the old default would have repacked 1.0.1).
+- CI: the inherited `release.yml` was removed, because it would have published a package without the `btl` payload to the feed installed copies update from. `ci.yml` runs the tests, and the translation check now runs on pushes to `betterluatools`.
 
 ## v1.0.1 - 2026-12-26
 
