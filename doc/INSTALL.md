@@ -136,7 +136,7 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 - **auth_key**: click *Connect with Discord and copy the auth_key* (opens
   `https://generator.ryuu.lol/login?next=/api`; Ryuu requires you to be in its Discord server), log
   in, copy the `auth_key` shown at `/api` and paste it into the field. The key is stored locally in
-  `%APPDATA%\LuaToolsGui\settings.json` and sent only to `generator.ryuu.lol` in the `X-Auth-Key`
+  `%APPDATA%\LuaToolsGui\settings.json`, encrypted for your Windows account, and sent only to `generator.ryuu.lol` in the `X-Auth-Key`
   header; it is never written to logs.
 - **Provider mode**:
   - `lua.tools first with Ryuu fallback` (default): lua.tools, then local luavault, then Ryuu;
