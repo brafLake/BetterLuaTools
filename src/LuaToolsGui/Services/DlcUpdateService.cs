@@ -222,7 +222,8 @@ public class DlcUpdateService
     public async Task<string?> StartAsync(long appId, bool autoPick = false)
     {
         if (Refusal(appId) is { } refused) return refused;
-        var missing = await CheckAsync(appId);
+        // What the page or the app just showed; Steam is only asked when there is nothing on record.
+        var missing = Known(appId) is { Count: > 0 } known ? known : await CheckAsync(appId);
         if (Refusal(appId) is { } late) return late;
 
         string name = _appInfo.GetCached(appId)?.Name ?? appId.ToString();
