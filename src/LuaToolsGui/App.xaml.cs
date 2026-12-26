@@ -124,6 +124,17 @@ public partial class App : Application
         if (Updates.PrepareRestart(args)) Quit();
     }
 
+    /// <summary>Automatic restarts recheck state on the dispatcher immediately before closing.</summary>
+    private bool RestartIntoUpdateIfIdle(bool includeUpdateFlow, params string[] args) =>
+        AppUpdateWatcher.TryRestartIfIdle(
+            () =>
+            {
+                var now = LookAround();
+                return now with { Busy = now.Busy || (includeUpdateFlow && _updateFlowGate.CurrentCount == 0) };
+            },
+            work => Dispatcher.Invoke(work),
+            () => RestartIntoUpdate(args));
+
     private void Quit()
     {
         _host.Services.GetRequiredService<MainWindow>().PrepareToExit();
@@ -251,9 +262,7 @@ public partial class App : Application
                     // Nobody asked for this restart. Come back hidden in the tray instead of popping the
                     // window over the Steam that is just opening, and never cut off a download, an install
                     // or somebody using the window: the watcher takes over and waits or asks.
-                    if (Dispatcher.Invoke(LookAround).CanRestart)
-                        Dispatcher.Invoke(() => RestartIntoUpdate("--minimized", "--tray-locked"));
-                    else
+                    if (!RestartIntoUpdateIfIdle(false, "--minimized", "--tray-locked"))
                         _host.Services.GetRequiredService<AppUpdateWatcher>().Hurry();
                     return; // the plugin waits for the new version, see above
                 }
@@ -642,9 +651,9 @@ public partial class App : Application
                 return now with { Busy = now.Busy || _updateFlowGate.CurrentCount == 0 };
             },
             offer: () => settingsVm.RequestUpdateRestartPrompt?.Invoke(),
-            restart: () => Dispatcher.Invoke(() => RestartIntoUpdate(Program.SessionTrayLock
+            restart: () => RestartIntoUpdateIfIdle(true, Program.SessionTrayLock
                 ? ["--minimized", "--tray-locked", AppUpdateWatcher.BackgroundArg]
-                : ["--minimized", AppUpdateWatcher.BackgroundArg]))));
+                : ["--minimized", AppUpdateWatcher.BackgroundArg])));
     }
 
     protected override void OnExit(ExitEventArgs e)

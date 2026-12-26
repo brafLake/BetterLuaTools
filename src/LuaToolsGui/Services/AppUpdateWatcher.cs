@@ -25,6 +25,18 @@ public sealed class AppUpdateWatcher(UpdateService updates)
         public bool CanRestart => !WindowOpen && !Busy && !GameRunning;
     }
 
+    /// <summary>Dispatches the restart decision and action to the UI thread.</summary>
+    internal static bool TryRestartIfIdle(Func<Situation> look, Func<Func<bool>, bool> onUi, Action restart)
+    {
+        return onUi(() =>
+        {
+            // The user can open the window or start work while dispatch is pending.
+            if (!look().CanRestart) return false;
+            restart();
+            return true;
+        });
+    }
+
     private readonly SemaphoreSlim _hurry = new(0, 1);
 
     /// <summary>Look again now instead of at the next turn: an update is ready but had to wait.</summary>
