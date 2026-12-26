@@ -404,6 +404,7 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Tự động tải xuống từ nguồn có sẵn đầu tiên</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Không tìm thấy nguồn khả dụng cho trò chơi này</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· qua {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>bản sao cục bộ</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin BetterLuaTools cho Steam! — Giờ đây dùng LuaLoader thay cho Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Trạng thái</value></data>

@@ -475,6 +475,6 @@ public class DownloadQueue : IHostedService
     /// <summary>Best-effort delete of a staged file the install never consumed.</summary>
     private static void DeleteStaged(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
+        HttpFileDownloader.DeleteStaged(path);
     }
 }

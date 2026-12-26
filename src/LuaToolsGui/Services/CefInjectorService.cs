@@ -31,22 +31,26 @@ public class CefInjectorService : IHostedService
         if (!PendingNavigation.TryBeginCheck(Environment.TickCount64, out var appId, out var version)) return;
 
         // SharedJSContext executes Steam URLs. The displayed library page belongs to GamepadUI.
+        bool bigPicture = false, pageReady = false;
         foreach (var target in tabs.Where(IsBpmMainTarget))
         {
+            bigPicture = true;
             if (string.IsNullOrEmpty(target.Id) || string.IsNullOrEmpty(target.WebSocketDebuggerUrl)) continue;
             var activeAppId = await EvaluateReturnAsync(target.Id, target.WebSocketDebuggerUrl,
                 "String(window.__LuaToolsBpmReady === true && window.__LuaToolsBpm && window.__LuaToolsBpm.state && window.__LuaToolsBpm.state.appid || '')", ct);
             if (activeAppId == appId.ToString(CultureInfo.InvariantCulture))
             {
-                PendingNavigation.Complete(version);
-                _log.LogInformation("Reopened library page for app {AppId} after Big Picture restart", appId);
-                return;
+                pageReady = true;
+                break;
             }
         }
 
         var shared = tabs.FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
         if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl)) return;
-        if (!PendingNavigation.TryMarkSent(version, Environment.TickCount64)) return;
+        var step = PendingNavigation.Next(version, Environment.TickCount64, bigPicture,
+            BigPictureNavigation.IsAppRoute(shared.Url, appId), pageReady);
+        if (step == NavigationStep.Done) _log.LogInformation("Library page for app {AppId} opened", appId);
+        if (step != NavigationStep.Send) return;
 
         var expr = "(function(id){try{var r=SteamClient.URL.ExecuteSteamURL('steam://open/games/details/'+id);" +
             "if(r&&typeof r.catch==='function')r.catch(function(){});return 'sent';}catch(e){return 'err:'+String(e);}})(" +

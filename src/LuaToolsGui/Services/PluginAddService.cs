@@ -48,6 +48,7 @@ public class PluginAddService(
         public bool SourcesLoaded;
         public List<SourceRow> Sources = [];
         public string? InstallStatus;
+        public string? InstallProvider; // who actually served the add; null for a local copy
         public bool InstallFailed;
         public string? Error;
         public bool Busy; // a download+install is running
@@ -438,6 +439,7 @@ public class PluginAddService(
         }
         state.Error = null;
         state.InstallStatus = null;
+        state.InstallProvider = null;
         state.InstallFailed = false;
         row.Downloading = true;
         row.Indeterminate = true;
@@ -501,6 +503,7 @@ public class PluginAddService(
                     string provider = string.IsNullOrWhiteSpace(result.Provider)
                         ? row.Name
                         : result.Provider!;
+                    state.InstallProvider = provider == Resources.Strings.Provider_LocalCache ? null : provider;
                     state.InstallStatus = result.Message
                         + " " + string.Format(Resources.Strings.Add_FastFetch_Via, provider);
                     PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' OK: {state.InstallStatus}");

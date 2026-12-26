@@ -404,6 +404,7 @@ Steam\config\stplug-in에서 .lua 파일을 삭제합니다.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>사용 가능한 첫 번째 소스에서 자동 다운로드</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>이 게임에 사용 가능한 소스를 찾을 수 없습니다</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· 출처: {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>로컬 사본</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools 플러그인</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam 플러그인! — 이제 Shittenium 대신 LuaLoader 사용</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>상태</value></data>

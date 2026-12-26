@@ -14,6 +14,15 @@ Bug-fix audit of the fork.
 - **Big Picture dialogs with a long fix description pushed their buttons off the screen**. The text now scrolls and the buttons stay visible.
 - **App window popped up after an automatic update on Steam start**: the silent restart passes `--minimized` again, like upstream.
 - **Portuguese text shown to every language**: backend errors for fixes, Ryuu, timeouts and cached adds, plus the "Remove"/"Restart Steam" labels and the controller hint in the Big Picture store, now follow the selected language.
+- **"Open game page" navigated Steam again and again**: one click sent up to 4 navigations in Big Picture, and one every ~2 s for 45 s when Big Picture was not open, dragging the user back to the game. It now sends one command, retries only if the page did not open, and stops when the user leaves.
+- **Fixes menu depended on both providers**: a slow Ryuu list could keep the whole menu from loading, and lua.tools being down also hid Ryuu's fixes. They load in parallel, Ryuu's part has a 6 s limit, and each one works without the other.
+- **Slow reverts and applies were reported as failures** while they were still running. The page now waits for the real result.
+- **"Fix" button gave no feedback** while the list was loading. It now shows "Checking availability" with Cancel.
+- **Ryuu fix description was always in English**. It now follows Steam's language (30 languages).
+- **Only the lua.tools error was shown when Ryuu also failed**, hiding an expired key or Ryuu's own limit. Both are shown.
+- **The provider that served an add was only shown in 7 of the 30 languages** in the store popup, and never on the Big Picture game page.
+- **LuaTools icon covered the wishlist link** in the Big Picture store. It now takes the first free spot in the header.
+- **Two downloads with the same file name could overwrite each other** in the staging folder. Each one has its own folder now.
 - **`bst/build-bst-release.ps1` failed on a default Git for Windows checkout** (patch checked out as CRLF), and always built the latest upstream `main`. It normalizes the patch and builds a pinned commit (`-Commit` overrides it).
 - **`scripts/Sync-Upstream.ps1` rejected every tag** (invalid `git rev-parse -e`).
 

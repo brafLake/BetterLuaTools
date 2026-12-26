@@ -1131,11 +1131,10 @@
             runState.appid = null;
             if (titleEl) titleEl.textContent = lt("Game Added!");
             // Show the localized success text (Steam language) and keep only the provider suffix
-            // from the backend status (e.g. "via Ryuu's Manifest"), never the raw app-language sentence.
+            // from the backend (e.g. "Ryuu's Manifest"), never the raw app-language sentence.
             if (statusEl) {
               const successText = lt("The game has been added successfully.");
-              const viaMatch = / via ([^\n]+)$/.exec(String(st.installStatus || ""));
-              statusEl.textContent = viaMatch ? successText + " (" + viaMatch[1] + ")" : successText;
+              statusEl.textContent = st.provider ? successText + " (" + st.provider + ")" : successText;
             }
             if (wrap) wrap.style.display = "none";
             const hide = q(".luatools-hide-btn");
@@ -2975,6 +2974,44 @@
     return { float: true };
   }
 
+  // Floating over the store header: use the first gap from the right edge, so the icon never covers a
+  // header link (in Big Picture it sat on top of "Wishlist"). No gap: go right below the header.
+  let headerSpot = { key: "", since: 0 };
+  function keepClearOfHeader(btn) {
+    const width = document.documentElement.clientWidth || window.innerWidth;
+    // Only while the page settles: later on, scrolled content passes under the icon and must not move it.
+    const key = window.location.pathname + "|" + width;
+    if (headerSpot.key !== key) headerSpot = { key: key, since: Date.now() };
+    else if (Date.now() - headerSpot.since > 8000 || window.scrollY > 0) return;
+    const size = btn.offsetWidth || 36;
+    const gap = 6;
+    const top = 10;
+    const taken = [];
+    let bottom = 0;
+    document.querySelectorAll('a, button, input, [role="button"], .Focusable').forEach(function (el) {
+      if (el === btn || btn.contains(el)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.height > 90 || r.width > width / 3 || r.top >= top + size || r.bottom <= 0) return;
+      taken.push(r);
+      bottom = Math.max(bottom, r.bottom);
+    });
+    let right = -1;
+    for (let x = 12; x + size <= width / 2; x += 4) {
+      const from = width - x - size - gap;
+      const to = width - x + gap;
+      const hit = taken.some(function (r) {
+        return r.right > from && r.left < to;
+      });
+      if (!hit) {
+        right = x;
+        break;
+      }
+    }
+    const place = right < 0 ? [12, Math.round(bottom + 12)] : [right, top];
+    if (btn.style.right !== place[0] + "px") btn.style.right = place[0] + "px";
+    if (btn.style.top !== place[1] + "px") btn.style.top = place[1] + "px";
+  }
+
   // The header is laid out after this file runs, so place the button again on every poll.
   function placeHeaderButton(btn) {
     const slot = findHeaderSlot();
@@ -2983,9 +3020,11 @@
       btn.classList.add("luatools-header-button--fixed");
       const host = document.body || document.documentElement;
       if (btn.parentElement !== host) host.appendChild(btn);
+      keepClearOfHeader(btn);
       return;
     }
     btn.classList.remove("luatools-header-button--fixed");
+    btn.style.right = btn.style.top = "";
     if (btn.parentElement !== slot.container) slot.container.appendChild(btn);
   }
 
@@ -4258,8 +4297,9 @@
       headerBtn.type = "button";
       headerBtn.className = "luatools-header-button Focusable";
       headerBtn.tabIndex = "0";
-      headerBtn.title = "LuaTools Settings";
-      headerBtn.setAttribute("data-tooltip-text", "LuaTools Settings");
+      const headerLabel = "BetterLuaTools · " + lt("Settings");
+      headerBtn.title = headerLabel;
+      headerBtn.setAttribute("data-tooltip-text", headerLabel);
 
       const img = document.createElement("img");
       img.style.height = "18px";

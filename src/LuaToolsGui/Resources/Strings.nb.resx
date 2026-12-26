@@ -404,6 +404,7 @@ Dette sletter .lua-filene fra Steam\config\stplug-in.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatisk nedlasting fra første tilgjengelige kilde</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Ingen tilgjengelige kilder funnet for dette spillet</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· via {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>lokal kopi</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools-programtillegg</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam-programtillegget! — Bruker nå LuaLoader i stedet for Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Status</value></data>

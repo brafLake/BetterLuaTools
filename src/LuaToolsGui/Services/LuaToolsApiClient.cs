@@ -44,6 +44,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     private readonly object _ryuuFixesGate = new();
     private Dictionary<long, List<RyuuFixEntry>>? _ryuuFixes;
     private long _ryuuFixesAtMs;
+    private long? _ryuuFixesFailedAtMs;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -272,7 +273,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
             catch { }
             if (!isZip)
             {
-                try { File.Delete(file.FilePath); } catch { }
+                HttpFileDownloader.DeleteStaged(file.FilePath);
                 throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
             }
             return file with { Provider = "Ryuu's Manifest" };
@@ -287,7 +288,24 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         lock (_ryuuFixesGate)
         {
             if (_ryuuFixes is not null && Environment.TickCount64 - _ryuuFixesAtMs < 600_000) return _ryuuFixes;
+            // Ryuu just failed: do not make every page visit wait for it again. Keep serving the last list.
+            if (_ryuuFixesFailedAtMs is { } failed && Environment.TickCount64 - failed < 60_000)
+                return _ryuuFixes ?? [];
         }
+        try { return await FetchRyuuFixesDatabaseAsync(ct); }
+        catch
+        {
+            lock (_ryuuFixesGate)
+            {
+                _ryuuFixesFailedAtMs = Environment.TickCount64;
+                if (_ryuuFixes is not null) return _ryuuFixes;
+            }
+            throw;
+        }
+    }
+
+    private async Task<Dictionary<long, List<RyuuFixEntry>>> FetchRyuuFixesDatabaseAsync(CancellationToken ct)
+    {
         using var res = await _ryuuHttp.GetAsync("files/fixes.json", HttpCompletionOption.ResponseHeadersRead, ct);
         if (!res.IsSuccessStatusCode)
             throw new ApiException($"Ryuu's Manifest: fixes list HTTP {(int)res.StatusCode}", res.StatusCode);
@@ -325,7 +343,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                 if (list.Count > 0) map[appId] = list;
             }
         }
-        lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; }
+        lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; _ryuuFixesFailedAtMs = null; }
         return map;
     }
 
