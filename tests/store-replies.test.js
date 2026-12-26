@@ -50,6 +50,7 @@ function addFixture() {
     getPageGameName: () => 'Example',
     getThemeColors: () => ({ rgbString: '1,2,3', borderRgba: '', textSecondary: '' }),
     lt: s => s,
+    ltErrorText: s => s,
     addCancellationBarrier: () => null,
     runState: { inProgress: false, operation: null, pollTimer: null },
   };
@@ -267,3 +268,32 @@ test('a failed Big Picture removal is described with translated text', async () 
   await settle();
   assert.deepEqual(shown, ['translated menu.remove.failure']);
 });
+
+function restartFixture() {
+  const { calls, Millennium } = bridge();
+  const shown = [];
+  let confirm;
+  const context = {
+    window: { Millennium }, Millennium, lt: s => s, t: s => s,
+    showLuaToolsConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    showBpmConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    ShowLuaToolsAlert: (title, message) => shown.push(message),
+  };
+  vm.runInNewContext(
+    section('  function ltErrorText(', '  // Translations are loaded by') +
+    section('  function askRestartConfirmation()', '  let settingsMenuPending') +
+    section('  function askRestartBigPictureConfirmation(', '  function confirmRemoveViaLuaToolsBpm(') +
+    'globalThis.api = { askRestartConfirmation, askRestartBigPictureConfirmation };', context);
+  return { calls, shown, api: context.api, confirm: () => confirm() };
+}
+for (const ask of ['askRestartConfirmation', 'askRestartBigPictureConfirmation']) {
+  test(ask + ' says when Steam could not be restarted', async () => {
+    const f = restartFixture();
+    f.api[ask](10);
+    f.confirm();
+    f.calls[0].reject(new Error('LuaTools did not respond'));
+    await settle();
+    await settle();
+    assert.deepEqual(f.shown, ["Could not restart Steam.\nBetterLuaTools didn't answer. Check that the app is open and try again."]);
+  });
+}

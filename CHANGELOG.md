@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- When the app does not answer, our windows in Steam say so and what to do, in your language, instead of showing an internal error.
+- Store: a failed Steam restart is now reported instead of doing nothing.
 - Big Picture: long button names are no longer cut off (Russian, Ukrainian, Bulgarian, Greek, Polish, Finnish).
 - Arabic and Hebrew: punctuation in our windows is on the correct side.
 - Big Picture: cancelling right after pressing Add no longer lets the game be added anyway.

@@ -295,3 +295,14 @@ test('dialog labels wrap instead of being cut and follow their own text directio
   assert.doesNotMatch(button, /ellipsis|nowrap|[^-]height: 46px/);
   assert.match(css, /ltbpm-modal-msg, \.ltbpm-modal-btn[^\n]*unicode-bidi: plaintext/);
 });
+
+test('alerts replace internal reasons with what to do', () => {
+  const f = fixture();
+  f.api.openAlert('Could not add the game.\n(timeout: StartLuaToolsAdd)');
+  const text = f.api.state.modal.dialog.children[1].textContent;
+  assert.equal(text, "Could not add the game.\nBetterLuaTools didn't answer. Check that the app is open and try again.");
+  f.api.openAlert('Could not add the game.\nrequest failed');
+  assert.equal(f.api.state.modal.dialog.children[1].textContent, 'Could not add the game.');
+  f.api.openAlert('Could not add the game.\nDaily limit reached');
+  assert.equal(f.api.state.modal.dialog.children[1].textContent, 'Could not add the game.\nDaily limit reached');
+});
