@@ -31,22 +31,26 @@ public class CefInjectorService : IHostedService
         if (!PendingNavigation.TryBeginCheck(Environment.TickCount64, out var appId, out var version)) return;
 
         // SharedJSContext executes Steam URLs. The displayed library page belongs to GamepadUI.
+        bool bigPicture = false, pageReady = false;
         foreach (var target in tabs.Where(IsBpmMainTarget))
         {
+            bigPicture = true;
             if (string.IsNullOrEmpty(target.Id) || string.IsNullOrEmpty(target.WebSocketDebuggerUrl)) continue;
             var activeAppId = await EvaluateReturnAsync(target.Id, target.WebSocketDebuggerUrl,
                 "String(window.__LuaToolsBpmReady === true && window.__LuaToolsBpm && window.__LuaToolsBpm.state && window.__LuaToolsBpm.state.appid || '')", ct);
             if (activeAppId == appId.ToString(CultureInfo.InvariantCulture))
             {
-                PendingNavigation.Complete(version);
-                _log.LogInformation("Reopened library page for app {AppId} after Big Picture restart", appId);
-                return;
+                pageReady = true;
+                break;
             }
         }
 
         var shared = tabs.FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
         if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl)) return;
-        if (!PendingNavigation.TryMarkSent(version, Environment.TickCount64)) return;
+        var step = PendingNavigation.Next(version, Environment.TickCount64, bigPicture,
+            BigPictureNavigation.IsAppRoute(shared.Url, appId), pageReady);
+        if (step == NavigationStep.Done) _log.LogInformation("Library page for app {AppId} opened", appId);
+        if (step != NavigationStep.Send) return;
 
         var expr = "(function(id){try{var r=SteamClient.URL.ExecuteSteamURL('steam://open/games/details/'+id);" +
             "if(r&&typeof r.catch==='function')r.catch(function(){});return 'sent';}catch(e){return 'err:'+String(e);}})(" +
@@ -216,6 +220,18 @@ public class CefInjectorService : IHostedService
                                 var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
                                 if (aliveBpm != "true")
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmScript, ct);
+                                live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
+                                continue;
+                            }
+
+                            // Same script in the desktop window: it adds the Fix button to the library's
+                            // game page. The flag must be set before the script reads it.
+                            if (bpmScript.Length > 0 && IsDesktopLibraryTarget(tab.Url))
+                            {
+                                seen.Add(tab.Id!);
+                                var aliveDesk = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
+                                if (aliveDesk != "true")
+                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }
@@ -594,6 +610,15 @@ public class CefInjectorService : IHostedService
             && url.Contains("useragent=Valve%20Steam%20Gamepad", StringComparison.OrdinalIgnoreCase)
             && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True for the desktop client's main window (library included). Its menus and popups are also
+    /// about:blank but carry no user agent, and Big Picture carries the Gamepad one.</summary>
+    internal static bool IsDesktopLibraryTarget(string? url) =>
+        url is not null
+        && url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)
+        && url.Contains("useragent=Valve%20Steam%20Client", StringComparison.OrdinalIgnoreCase)
+        && url.Contains("browserType=4", StringComparison.OrdinalIgnoreCase)
+        && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
 
     private string? FindPolyfillJs()
     {

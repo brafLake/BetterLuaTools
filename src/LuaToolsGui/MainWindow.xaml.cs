@@ -9,6 +9,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly SettingsService _settings;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
+    private Action? _balloonClick;
     private bool _reallyExiting; // true once the user picks tray "Exit". Lets the close go through
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
@@ -43,6 +44,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         catch { /* fall back to no icon. Tray menu still works */ }
 
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon.BalloonTipClicked += (_, _) => { var click = _balloonClick; _balloonClick = null; click?.Invoke(); };
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(LuaToolsGui.Resources.Strings.Tray_Open, null, (_, _) => RestoreFromTray());
@@ -104,9 +106,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     }
 
     /// <summary>Pop a Windows balloon from the tray icon. Reports a silent install's outcome.</summary>
-    public void ShowInstallNotification(string message, bool error)
+    public void ShowInstallNotification(string message, bool error, Action? onClick = null)
     {
         if (_trayIcon is null) return;
+        _balloonClick = onClick; // a click always belongs to the balloon shown last
         _trayIcon.Visible = true;
         _trayIcon.ShowBalloonTip(
             5000,

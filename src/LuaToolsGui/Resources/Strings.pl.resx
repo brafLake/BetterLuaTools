@@ -404,6 +404,10 @@ Spowoduje to usunięcie plików .lua z Steam\config\stplug-in.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatyczne pobieranie z pierwszego dostępnego źródła</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Nie znaleziono dostępnych źródeł dla tej gry</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· przez {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>kopia lokalna</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam został zaktualizowany, a ta wersja nie jest jeszcze obsługiwana, więc dodane gry mogą na razie zniknąć. BetterLuaTools sprawdza to dalej i da znać, gdy będzie gotowe.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Nowa wersja Steam jest już obsługiwana. Uruchom ponownie Steam, aby odzyskać dodane gry.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools został zaktualizowany. Kliknij tutaj, aby ponownie uruchomić Steam i dokończyć. W przeciwnym razie nastąpi to przy następnym uruchomieniu Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Wtyczka BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Wtyczka BetterLuaTools do Steam! — Teraz używa LuaLoader zamiast Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Stan</value></data>

@@ -404,6 +404,10 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>İlk kullanılabilir kaynaktan otomatik indir</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Bu oyun için kullanılabilir kaynak bulunamadı</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· {0} aracılığıyla</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>yerel kopya</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam güncellendi ve bu sürüm henüz desteklenmiyor, bu yüzden eklenen oyunlar şimdilik kaybolabilir. BetterLuaTools denetlemeye devam ediyor ve hazır olunca haber verecek.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Yeni Steam sürümü artık destekleniyor. Eklediğin oyunların geri gelmesi için Steam'i yeniden başlat.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools güncellendi. Steam'i yeniden başlatıp tamamlamak için buraya tıklayın. Aksi halde Steam'i bir sonraki açışınızda tamamlanır.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools Eklentisi</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam eklentisi! — Artık Shittenium yerine LuaLoader kullanıyor</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Durum</value></data>

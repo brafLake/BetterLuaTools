@@ -60,6 +60,67 @@ public class BigPictureNavigationTests
         Assert.False(navigation.TryBeginCheck(5000, out _, out _));
     }
 
+    private static BigPictureNavigation OpenNow(out long version)
+    {
+        var navigation = new BigPictureNavigation();
+        navigation.Request(42, 0, checkIntervalMs: 600, retryIntervalMs: 1200, timeoutMs: 45_000);
+        Assert.True(navigation.TryBeginCheck(0, out _, out version));
+        return navigation;
+    }
+
+    [Fact]
+    public void SendsOnceWhileThePageIsOpening()
+    {
+        var navigation = OpenNow(out var version);
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 0, true, false, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 2000, true, true, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 6000, true, true, false));
+        Assert.Equal(NavigationStep.Done, navigation.Next(version, 7000, true, true, true));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 9000, true, false, false));
+    }
+
+    [Fact]
+    public void RetriesWhenSteamIgnoredTheCommandOrThePageNeverRendered()
+    {
+        var navigation = OpenNow(out var version);
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 0, true, false, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 1100, true, false, false));
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 1200, true, false, false));
+        // Eight seconds from the arrival, not from the command, however late the arrival was seen.
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 9100, true, true, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 17_000, true, true, false));
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 17_100, true, true, false));
+    }
+
+    [Fact]
+    public void NeverDragsTheUserBackAfterTheyLeaveThePage()
+    {
+        var navigation = OpenNow(out var version);
+        Assert.Equal(NavigationStep.Send, navigation.Next(version, 0, true, false, false));
+        Assert.Equal(NavigationStep.Wait, navigation.Next(version, 1500, true, true, false));
+        Assert.Equal(NavigationStep.Done, navigation.Next(version, 3000, true, false, false));
+        Assert.False(navigation.TryBeginCheck(4000, out _, out _));
+    }
+
+    [Fact]
+    public void SendsNothingWhileBigPictureIsNotOpen()
+    {
+        var navigation = OpenNow(out var version);
+        for (long t = 0; t < 45_000; t += 2000)
+            Assert.Equal(NavigationStep.Wait, navigation.Next(version, t, false, false, false));
+    }
+
+    [Theory]
+    [InlineData("https://steamloopback.host/routes/library/app/42", true)]
+    [InlineData("https://steamloopback.host/routes/library/app/42/achievements", true)]
+    [InlineData("https://steamloopback.host/routes/library/app/420", false)]
+    [InlineData("https://steamloopback.host/routes/library/app/42abc", false)]
+    [InlineData("https://steamloopback.host/routes/library/home?next=/library/app/42", false)]
+    [InlineData("https://steamloopback.host/routes/library/home", false)]
+    [InlineData(null, false)]
+    public void RecognisesTheAppRoute(string? url, bool expected) =>
+        Assert.Equal(expected, BigPictureNavigation.IsAppRoute(url, 42));
+
     [Fact]
     public void ClearingCancelsPendingNavigation()
     {

@@ -97,11 +97,12 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 | POST | `/remove/{appid}` | Cancels in-flight add/check for the appid, removes it from LoadedAppIds, deletes `<appid>.lua` (and `.disabled`). |
 | GET | `/fixes/{appid}` | Fixes list: `{success, appid, name, headerImage, installed, fixes:[{id,title,description,tags,hasManifest,hasFix,manifestFilename,fixFilename,applied,canApply,canRevert,active}]}`; `success:false,error` when the API lookup fails (distinct from "no fixes"). |
 | POST | `/fixes/{appid}/apply` | Body `{fix,title?,gameName?}`. Validates (files require install dir; not already applied), creates tracker atomically, enqueues manifest (and chains the fix slot) or the fix slot directly. |
+| | (apply, continued) | If the `fix` slot fails or is cancelled after the pinned lua was installed, `FixPinGuard` puts the previous lua back. |
 | GET | `/fixes/{appid}/status?fix=` | `{success, found, status:{status, ok, step, stepStatus, percent, message, appid, fix, title}}`. |
 | POST | `/fixes/{appid}/cancel` | Body `{fix}`. Marks tracker cancelled, cancels active items, returns aggregated status. |
-| POST | `/fixes/{appid}/revert` | Body `{fix,gameName?}`. Refused while tracker active; runs `RevertDenuvoFix` through `DownloadQueue.RunInstallExclusiveAsync`. |
+| POST | `/fixes/{appid}/revert` | Body `{fix,gameName?,join?}`. Refused while tracker active; runs `RevertDenuvoFix` through `DownloadQueue.RunInstallExclusiveAsync`. Answers `code:"reverting"` after 8 s if it is still running; asking again with `join:true` waits for that same revert. |
 | POST | `/open/fix/{appid}` | Brings up the desktop LuaTools window on the Fixes page for the app. |
-| POST | `/open-app/{appid}` | Registers a pending BPM navigation: `CefInjectorService.RequestOpenAppNow(appId)` (injector drives `steam://open/games/details/<appid>`; check 0.6 s, resend 1.2 s, timeout 45 s). |
+| POST | `/open-app/{appid}` | Registers a pending BPM navigation: `CefInjectorService.RequestOpenAppNow(appId)` (injector sends `steam://open/games/details/<appid>` once, and again only if the page did not open; nothing is sent while Big Picture is closed; timeout 45 s). |
 | POST | `/open/settings` | Brings up the desktop LuaTools Settings page. |
 | POST | `/open-url` | Opens an `http(s)` URL in the default browser. |
 | POST | `/restart-steam` | `SteamService.RestartSteam()` (plain restart). |
@@ -403,15 +404,16 @@ File derived from `madoiscool/ltsteamplugin` with BetterLuaTools additions.
 - The package includes a `btl\` folder (frontends, patched BST DLLs, `patch-steam.ps1`, `restore-steam.ps1`, license texts). `BetterLuaToolsBootstrap.RunOnStartup()` (called from `Program.Main` after `VelopackApp.Run()`, before the single-instance mutex) deploys `bpm-mod`, stops other LuaTools installs from a different path, and runs `patch-steam.ps1` elevated via UAC when the Steam hash check (both DLLs + `[update] enabled = false` in the TOML) fails. `patch-steam.ps1` backs up originals/records absent files, preserves the Steam launch mode, relaunches via `explorer.exe` so Steam stays non-elevated, defers while a game runs (exit 3), and refuses a missing/unsafe backup. `EnsureSteamPatch` remembers a declined UAC for 12 h and skips re-prompting while the hashes match.
 - Uninstall uses Velopack's `OnBeforeUninstallFastCallback` (`--veloapp-uninstall`): removes `bpm-mod` files, copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and starts it elevated/detached (`Verb=runas`, or directly when already elevated). The helper restores/removes Steam files from the backup/markers, stops/relaunches Steam in the same mode (exit 3 if a game is running, leaving the backup), and removes the backup directory.
 - `UpdateService` uses `AppConfig.GithubReleasesRepos = ["https://github.com/brafLake/BetterLuaTools"]` (Velopack feed assets). Because the app is now its own Velopack package (`packId BetterLuaTools`), `RunUpdateFlowAsync` runs the app update from the fork feed first (automatic on `--tray-locked` Steam-open launches and manual via `/check-updates`; Velopack applies and restarts into the new version, then the plugin check runs). Official LuaTools updates only touch `%LOCALAPPDATA%\LuaTools`, never the BetterLuaTools package. `SettingsService.AppSettings` keeps unknown future fields via `[JsonExtensionData]`.
+- `AppUpdateWatcher` covers the app that is left open: first check 10-30 min after start, then every 2 h. It restarts (`--minimized --background-update`) only with the window hidden, `DownloadQueue.HasWork` false and Steam's `RunningAppID` 0. A `--background-update` start never closes Steam nor shows UAC: `BetterLuaToolsBootstrap.SteamPatchPending` stays true until the balloon is clicked or Steam opens (`RunUpdateFlowAsync`).
 - `UnlockerService` recognizes the patched BetterSteamTools (`v1.1.1-btl`, hash against the bundled `btl\bst` payload or version marker): `GetStateAsync(Bst)` reports `UpToDate` (the upstream manifest is never offered as an update), `InstallAsync(Bst)` is a safe no-op that only persists the mode, and `DetectActiveModeAsync` accepts our patched DLLs as BST.
 - Maintainer sync: `scripts/Sync-Upstream.ps1` (fetch upstream tags, backup branch, `git rebase <tag>`, run C# tests + JS syntax; never pushes); release steps and the runtime guarantees that keep modifications prevailing are documented in [BUILD.md](BUILD.md) §7.
-- Tests: 346 C# tests (no coverage for the PowerShell helpers beyond parser checks and the 346 suite), JS `node --check`, PowerShell parser checks; live verification notes in [AUDIT.md](AUDIT.md) / [CHANGELOG.md](../CHANGELOG.md).
+- Tests: 384 C# tests (no coverage for the PowerShell helpers beyond parser checks), JS `node --check`, PowerShell parser checks; live verification notes in [AUDIT.md](AUDIT.md) / [CHANGELOG.md](../CHANGELOG.md).
 
 ---
 
 ## 13. Tests
 
-- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 346 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, etc. (including the new navigation tests).
+- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 384 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, etc. (including the new navigation tests).
 - `node --check frontend/luatools.js frontend/luatools-bpm.js` for syntax.
 - PowerShell parser checks for `packaging/patch-steam.ps1`, `packaging/restore-steam.ps1`, `scripts/New-VelopackRelease.ps1`.
 - Live verification notes are summarized in [AUDIT.md](AUDIT.md) and [CHANGELOG.md](../CHANGELOG.md).

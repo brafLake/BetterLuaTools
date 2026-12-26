@@ -157,6 +157,31 @@ public class ManifestJobFactory(
         return false;
     }
 
+    /// <summary>See <see cref="FixPinGuard"/>. Null when Steam is not located.</summary>
+    internal FixPinGuard? GuardPin(long appId)
+    {
+        try { return installer.LuaPath(appId) is { } path ? new FixPinGuard(path) : null; }
+        catch (Exception ex) { PluginLog.Log($"fix pin guard appid={appId}: {ex.Message}"); return null; }
+    }
+
+    internal void UndoPin(FixPinGuard? pin, long appId, string fixId)
+    {
+        try
+        {
+            if (pin?.Rollback() != true) return;
+            try { File.Delete(ManifestMarkerPath(appId, fixId)); } catch { /* only a convenience marker */ }
+            installer.NotifyLuaRestored(appId);
+            PluginLog.Log($"fix {fixId} appid={appId}: files not applied, previous lua restored");
+        }
+        catch (Exception ex) { PluginLog.Log($"fix {fixId} appid={appId}: could not restore the previous lua ({ex.Message})"); }
+    }
+
+    internal void RedoPin(FixPinGuard? pin, long appId)
+    {
+        try { if (pin?.Reapply() == true) installer.NotifyLuaRestored(appId); }
+        catch (Exception ex) { PluginLog.Log($"fix appid={appId}: could not pin the build again ({ex.Message})"); }
+    }
+
     private static void SaveFixCache(string cachePath, string sourcePath)
     {
         try
@@ -243,7 +268,7 @@ public class ManifestJobFactory(
             {
                 PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
                 string staged = StageTextFile($"{appId}.lua", vaultText);
-                return new DownloadedFile(staged, $"{appId}.lua") { Provider = "local cache" };
+                return new DownloadedFile(staged, $"{appId}.lua") { Provider = Resources.Strings.Provider_LocalCache };
             }
             // 2) Optional Ryuu's Manifest fallback (only when configured and not used first already).
             if (ryuuEnabled && !ryuuFirst)
@@ -258,11 +283,13 @@ public class ManifestJobFactory(
                 catch (Exception ryyuEx)
                 {
                     PluginLog.Log($"ManifestDownload appid={appId}: Ryuu's Manifest fallback failed ({ryyuEx.Message})");
+                    throw BothProvidersFailed(ex, ryyuEx.Message);
                 }
             }
             else if (ryuuFirst && !string.IsNullOrEmpty(ryuuFirstError))
             {
                 PluginLog.Log($"ManifestDownload appid={appId}: lua.tools also failed ({ex.Message}); Ryuu error was: {ryuuFirstError}");
+                throw BothProvidersFailed(ex, ryuuFirstError);
             }
             else if (!ryuuEnabled)
             {
@@ -270,6 +297,18 @@ public class ManifestJobFactory(
             }
             throw;
         }
+    }
+
+    /// <summary>
+    /// Name both failures. Showing only the lua.tools one ("Daily limit reached") hides what the user can
+    /// fix: an expired Ryuu key or Ryuu's own limit.
+    /// </summary>
+    internal static ApiException BothProvidersFailed(Exception primary, string ryuuMessage)
+    {
+        const string prefix = "Ryuu's Manifest";
+        string first = primary is ApiException or AuthException ? primary.Message : Resources.Strings.Add_Err_Download;
+        string second = ryuuMessage.StartsWith(prefix, StringComparison.Ordinal) ? ryuuMessage : $"{prefix}: {ryuuMessage}";
+        return new ApiException($"{first}\n{second}", (primary as ApiException)?.Status);
     }
 
     /// <summary>Download for a Ryuu's Manifest fix (id "ryuu:&lt;filename&gt;"): generator.ryuu.lol/fixes
@@ -1285,6 +1324,6 @@ public class ManifestJobFactory(
     /// <summary>Best-effort delete of a staged download once it has been consumed.</summary>
     public static void DeleteStaged(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
+        HttpFileDownloader.DeleteStaged(path);
     }
 }

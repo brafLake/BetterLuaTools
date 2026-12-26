@@ -23,6 +23,7 @@ public record DownloadedFile(string FilePath, string FileName)
 /// <summary>One fix listed in Ryuu's Manifest public database (generator.ryuu.lol/files/fixes.json).</summary>
 public sealed class RyuuFixEntry
 {
+    public string GameName { get; set; } = "";
     public string Filename { get; set; } = "";
     public string Url { get; set; } = "";
     public string Size { get; set; } = "";
@@ -44,6 +45,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     private readonly object _ryuuFixesGate = new();
     private Dictionary<long, List<RyuuFixEntry>>? _ryuuFixes;
     private long _ryuuFixesAtMs;
+    private long? _ryuuFixesFailedAtMs;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -272,7 +274,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
             catch { }
             if (!isZip)
             {
-                try { File.Delete(file.FilePath); } catch { }
+                HttpFileDownloader.DeleteStaged(file.FilePath);
                 throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
             }
             return file with { Provider = "Ryuu's Manifest" };
@@ -287,7 +289,24 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         lock (_ryuuFixesGate)
         {
             if (_ryuuFixes is not null && Environment.TickCount64 - _ryuuFixesAtMs < 600_000) return _ryuuFixes;
+            // Ryuu just failed: do not make every page visit wait for it again. Keep serving the last list.
+            if (_ryuuFixesFailedAtMs is { } failed && Environment.TickCount64 - failed < 60_000)
+                return _ryuuFixes ?? [];
         }
+        try { return await FetchRyuuFixesDatabaseAsync(ct); }
+        catch
+        {
+            lock (_ryuuFixesGate)
+            {
+                _ryuuFixesFailedAtMs = Environment.TickCount64;
+                if (_ryuuFixes is not null) return _ryuuFixes;
+            }
+            throw;
+        }
+    }
+
+    private async Task<Dictionary<long, List<RyuuFixEntry>>> FetchRyuuFixesDatabaseAsync(CancellationToken ct)
+    {
         using var res = await _ryuuHttp.GetAsync("files/fixes.json", HttpCompletionOption.ResponseHeadersRead, ct);
         if (!res.IsSuccessStatusCode)
             throw new ApiException($"Ryuu's Manifest: fixes list HTTP {(int)res.StatusCode}", res.StatusCode);
@@ -303,6 +322,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                 string aidText = aidEl.ValueKind == JsonValueKind.String ? (aidEl.GetString() ?? "") : aidEl.GetRawText();
                 if (!long.TryParse(aidText, out long appId)) continue;
                 if (!el.TryGetProperty("fixes", out var fixesEl) || fixesEl.ValueKind != JsonValueKind.Array) continue;
+                string gameName = el.TryGetProperty("name", out var gn) && gn.ValueKind == JsonValueKind.String ? (gn.GetString() ?? "") : "";
                 var list = new List<RyuuFixEntry>();
                 foreach (var fx in fixesEl.EnumerateArray())
                 {
@@ -313,6 +333,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                     if (string.IsNullOrWhiteSpace(href)) href = "https://generator.ryuu.lol/fixes/" + Uri.EscapeDataString(filename);
                     var entry = new RyuuFixEntry
                     {
+                        GameName = gameName,
                         Filename = filename,
                         Url = href,
                         Size = fx.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.String ? (sz.GetString() ?? "") : "",
@@ -325,8 +346,19 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
                 if (list.Count > 0) map[appId] = list;
             }
         }
-        lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; }
+        lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; _ryuuFixesFailedAtMs = null; }
         return map;
+    }
+
+    /// <summary>The whole public Ryuu list by appid, for the Fixes page. Empty on any failure.</summary>
+    public async Task<IReadOnlyDictionary<long, List<RyuuFixEntry>>> GetAllRyuuFixesAsync(CancellationToken ct = default)
+    {
+        try { return await GetRyuuFixesDatabaseAsync(ct); }
+        catch (Exception ex)
+        {
+            PluginLog.Log($"Ryuu fixes list failed: {ex.Message}");
+            return new Dictionary<long, List<RyuuFixEntry>>();
+        }
     }
 
     /// <summary>Ryuu's Manifest fixes for an appid (public list from generator.ryuu.lol/files/fixes.json;

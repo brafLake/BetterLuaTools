@@ -430,6 +430,10 @@
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>التنزيل التلقائي من أول مصدر متاح</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>لم يتم العثور على مصادر متاحة لهذه اللعبة</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· عبر {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>نسخة محلية</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>تم تحديث Steam وهذا الإصدار غير مدعوم بعد، لذا قد تختفي الألعاب المضافة مؤقتًا. يواصل BetterLuaTools التحقق وسيخبرك عندما يصبح جاهزًا.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>وصل دعم الإصدار الجديد من Steam. أعد تشغيل Steam لاستعادة ألعابك المضافة.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>تم تحديث BetterLuaTools. انقر هنا لإعادة تشغيل Steam وإكمال التحديث، وإلا فسيكتمل في المرة القادمة التي تفتح فيها Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>إضافة BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>إضافة BetterLuaTools لمتجر Steam! — تستخدم الآن LuaLoader بدلًا من Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>الحالة</value></data>

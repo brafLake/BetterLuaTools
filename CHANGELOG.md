@@ -14,8 +14,37 @@ Bug-fix audit of the fork.
 - **Big Picture dialogs with a long fix description pushed their buttons off the screen**. The text now scrolls and the buttons stay visible.
 - **App window popped up after an automatic update on Steam start**: the silent restart passes `--minimized` again, like upstream.
 - **Portuguese text shown to every language**: backend errors for fixes, Ryuu, timeouts and cached adds, plus the "Remove"/"Restart Steam" labels and the controller hint in the Big Picture store, now follow the selected language.
+- **"Open game page" navigated Steam again and again**: one click sent up to 4 navigations in Big Picture, and one every ~2 s for 45 s when Big Picture was not open, dragging the user back to the game. It now sends one command, retries only if the page did not open, and stops when the user leaves.
+- **Fixes menu depended on both providers**: a slow Ryuu list could keep the whole menu from loading, and lua.tools being down also hid Ryuu's fixes. They load in parallel, Ryuu's part has a 6 s limit, and each one works without the other.
+- **Slow reverts and applies were reported as failures** while they were still running. The page now waits for the real result.
+- **"Fix" button gave no feedback** while the list was loading. It now shows "Checking availability" with Cancel.
+- **Ryuu fix description was always in English**. It now follows Steam's language (30 languages).
+- **Only the lua.tools error was shown when Ryuu also failed**, hiding an expired key or Ryuu's own limit. Both are shown.
+- **The provider that served an add was only shown in 7 of the 30 languages** in the store popup, and never on the Big Picture game page.
+- **LuaTools icon covered the wishlist link** in the Big Picture store. It now takes the first free spot in the header.
+- **Two downloads with the same file name could overwrite each other** in the staging folder. Each one has its own folder now.
 - **`bst/build-bst-release.ps1` failed on a default Git for Windows checkout** (patch checked out as CRLF), and always built the latest upstream `main`. It normalizes the patch and builds a pinned commit (`-Commit` overrides it).
 - **`scripts/Sync-Upstream.ps1` rejected every tag** (invalid `git rev-parse -e`).
+
+- **Removing a game from the store menu could remove another one**: the menu acted on the game it was opened for even after the page had changed. It now checks the page and shows the AppID. A failed removal is no longer reported as done.
+- **Store "Add" button could disappear** when Steam redrew the page, or be hidden by a late answer about the previous game.
+- **"Check for updates" said "No updates available" when the check had failed.**
+- **Typing and Tab were blocked in text fields** of our store dialogs while a controller was connected.
+- **Big Picture buttons vanished if the app could not tell whether a game was added**. Fix and Restart now stay available.
+- **Closing a Big Picture dialog moved the focus to Play** instead of the button that opened it, and a press made too early swallowed the next one.
+- **A fix that failed halfway left the game pinned to the fix's build** without the fix (for example at the daily limit). The previous lua is put back.
+- **App state could be lost**: `cache.json` was overwritten after a failed read, and a half-downloaded app list replaced the good one.
+- **Resuming a download right after pausing it** could mark it as failed.
+- **Dropping several links** picked by link type instead of the first valid one.
+
+### Added
+
+- **Fix button in the desktop library**, beside the gear on the game page. Same menu as in Big Picture.
+- **Ryuu's fixes in the app's Fixes page**. Ryuu's "Online" fixes appear under the Online Fix filter.
+- The fix picker shows the kind of each fix (Online Fix, Bypass...), one per line, so long names are not cut off.
+- **Steam update watch**: the app says when the installed Steam version is not supported yet, and when a restart will bring the added games back.
+- **Updates reach an app that is left open**: it looks for a new version every two hours and restarts by itself when the window is hidden, nothing is downloading and no game is running. If the update brings a new Steam DLL, Steam is not closed: a message offers it, or it is done the next time Steam opens.
+- **Upstream bot** (`.github/workflows/upstream-bot.yml`): when LuaTools or BetterSteamTools release a version, it is merged, tested on a clean Windows with Steam and released here automatically.
 
 ### Changed
 

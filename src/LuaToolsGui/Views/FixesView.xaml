@@ -465,7 +465,7 @@
                                             CornerRadius="8">
                                             <StackPanel>
                                                 <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="#e5e7eb"
-                                                           Text="{Binding Title, StringFormat={x:Static res:Strings.Fixes_Build}}" TextWrapping="Wrap" />
+                                                           Text="{Binding Heading}" TextWrapping="Wrap" />
                                                 <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#6b7280" Text="{Binding DateLabel}" />
 
                                                 <!-- Tag chips -->

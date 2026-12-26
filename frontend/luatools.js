@@ -503,6 +503,10 @@
         " ",
         "Tab",
       ];
+      const target = event.target;
+      const typing =
+        target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""));
+      if (typing && event.key !== "Escape") return;
       if (navKeys.includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
@@ -1131,11 +1135,10 @@
             runState.appid = null;
             if (titleEl) titleEl.textContent = lt("Game Added!");
             // Show the localized success text (Steam language) and keep only the provider suffix
-            // from the backend status (e.g. "via Ryuu's Manifest"), never the raw app-language sentence.
+            // from the backend (e.g. "Ryuu's Manifest"), never the raw app-language sentence.
             if (statusEl) {
               const successText = lt("The game has been added successfully.");
-              const viaMatch = / via ([^\n]+)$/.exec(String(st.installStatus || ""));
-              statusEl.textContent = viaMatch ? successText + " (" + viaMatch[1] + ")" : successText;
+              statusEl.textContent = st.provider ? successText + " (" + st.provider + ")" : successText;
             }
             if (wrap) wrap.style.display = "none";
             const hide = q(".luatools-hide-btn");
@@ -2090,12 +2093,20 @@
                 try {
                   const payload =
                     typeof res === "string" ? JSON.parse(res) : res;
+                  // The app only confirms that the check started; it does not know the outcome yet.
                   const msg =
                     payload && payload.message
                       ? String(payload.message)
-                      : lt("No updates available.");
+                      : payload && payload.success === true
+                        ? lt("Checking\u2026")
+                        : lt("Failed: {error}").replace("{error}", (payload && payload.error) || lt("Unknown error"));
                   ShowLuaToolsAlert("BetterLuaTools", msg);
                 } catch (_) {}
+              }).catch(function (err) {
+                ShowLuaToolsAlert(
+                  "BetterLuaTools",
+                  lt("Failed: {error}").replace("{error}", (err && err.message) || lt("Unknown error")),
+                );
               });
             } catch (_) {}
           });
@@ -2202,7 +2213,17 @@
                   payload.exists === true
                 );
                 if (exists) {
+                  // The store can move to another game while this menu is open. Never act on a game
+                  // other than the one on screen.
+                  const pageMoved = function () {
+                    const now = getStoreAppId();
+                    return !isNaN(now) && now !== appid;
+                  };
                   const doDelete = function () {
+                    if (pageMoved()) {
+                      backendLog("LuaTools: remove cancelled, the page is no longer app " + appid);
+                      return;
+                    }
                     try {
                       Millennium.callServerMethod(
                         "luatools",
@@ -2212,7 +2233,10 @@
                           contentScriptQuery: "",
                         },
                       )
-                        .then(function () {
+                        .then(function (raw) {
+                          const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+                          if (!result || result.success !== true)
+                            throw new Error((result && result.error) || "");
                           try {
                             window.__LuaToolsButtonInserted = false;
                             window.__LuaToolsGameAdded = false;
@@ -2236,7 +2260,7 @@
                             "Failed to remove LuaTools.",
                           );
                           const errMsg =
-                            err && err.message ? err.message : failureText;
+                            err && err.message ? failureText + "\n" + err.message : failureText;
                           ShowLuaToolsAlert("BetterLuaTools", errMsg);
                         });
                     } catch (err) {
@@ -2250,10 +2274,12 @@
                     try {
                       overlay.remove();
                     } catch (_) {}
-                    const confirmMessage = t(
-                      "menu.remove.confirm",
-                      "Remove via LuaTools for this game?",
-                    );
+                    if (pageMoved()) return showSettingsPopup();
+                    const confirmMessage =
+                      t(
+                        "menu.remove.confirm",
+                        "Remove via LuaTools for this game?",
+                      ) + "\nAppID " + appid;
                     showLuaToolsConfirm(
                       "LuaTools",
                       confirmMessage,
@@ -2975,6 +3001,44 @@
     return { float: true };
   }
 
+  // Floating over the store header: use the first gap from the right edge, so the icon never covers a
+  // header link (in Big Picture it sat on top of "Wishlist"). No gap: go right below the header.
+  let headerSpot = { key: "", since: 0 };
+  function keepClearOfHeader(btn) {
+    const width = document.documentElement.clientWidth || window.innerWidth;
+    // Only while the page settles: later on, scrolled content passes under the icon and must not move it.
+    const key = window.location.pathname + "|" + width;
+    if (headerSpot.key !== key) headerSpot = { key: key, since: Date.now() };
+    else if (Date.now() - headerSpot.since > 8000 || window.scrollY > 0) return;
+    const size = btn.offsetWidth || 36;
+    const gap = 6;
+    const top = 10;
+    const taken = [];
+    let bottom = 0;
+    document.querySelectorAll('a, button, input, [role="button"], .Focusable').forEach(function (el) {
+      if (el === btn || btn.contains(el)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.height > 90 || r.width > width / 3 || r.top >= top + size || r.bottom <= 0) return;
+      taken.push(r);
+      bottom = Math.max(bottom, r.bottom);
+    });
+    let right = -1;
+    for (let x = 12; x + size <= width / 2; x += 4) {
+      const from = width - x - size - gap;
+      const to = width - x + gap;
+      const hit = taken.some(function (r) {
+        return r.right > from && r.left < to;
+      });
+      if (!hit) {
+        right = x;
+        break;
+      }
+    }
+    const place = right < 0 ? [12, Math.round(bottom + 12)] : [right, top];
+    if (btn.style.right !== place[0] + "px") btn.style.right = place[0] + "px";
+    if (btn.style.top !== place[1] + "px") btn.style.top = place[1] + "px";
+  }
+
   // The header is laid out after this file runs, so place the button again on every poll.
   function placeHeaderButton(btn) {
     const slot = findHeaderSlot();
@@ -2983,9 +3047,11 @@
       btn.classList.add("luatools-header-button--fixed");
       const host = document.body || document.documentElement;
       if (btn.parentElement !== host) host.appendChild(btn);
+      keepClearOfHeader(btn);
       return;
     }
     btn.classList.remove("luatools-header-button--fixed");
+    btn.style.right = btn.style.top = "";
     if (btn.parentElement !== slot.container) slot.container.appendChild(btn);
   }
 
@@ -3136,9 +3202,10 @@
       // Add button, only while the game is not managed yet.
       if (
         !stack.querySelector(".luatools-button") &&
-        window.__LuaToolsGameAdded !== true &&
-        !window.__LuaToolsButtonInserted
+        window.__LuaToolsGameAdded !== true
       ) {
+        // The stack itself is the truth: React can recreate the container and drop our button, and a
+        // remembered "already inserted" flag would keep it from ever coming back.
         const appid = getStoreAppId();
         if (
           !isNaN(appid) &&
@@ -3170,6 +3237,7 @@
                   : payload;
               })
               .then(function (payload) {
+                if (getStoreAppId() !== appid) return; // late answer about the previous game
                 window.__LuaToolsPresenceCheckInFlight = false;
                 if (payload && payload.success && payload.exists === true) {
                   window.__LuaToolsGameAdded = true;
@@ -3181,6 +3249,7 @@
                 insertAddButton(findButtonStack());
               })
               .catch(function () {
+                if (getStoreAppId() !== appid) return;
                 window.__LuaToolsPresenceCheckInFlight = false;
                 insertAddButton(findButtonStack());
               });
@@ -4258,8 +4327,9 @@
       headerBtn.type = "button";
       headerBtn.className = "luatools-header-button Focusable";
       headerBtn.tabIndex = "0";
-      headerBtn.title = "LuaTools Settings";
-      headerBtn.setAttribute("data-tooltip-text", "LuaTools Settings");
+      const headerLabel = "BetterLuaTools · " + lt("Settings");
+      headerBtn.title = headerLabel;
+      headerBtn.setAttribute("data-tooltip-text", headerLabel);
 
       const img = document.createElement("img");
       img.style.height = "18px";

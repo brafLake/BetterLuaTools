@@ -55,6 +55,8 @@ public class HttpServerService : IHostedService
     }
     private readonly ConcurrentDictionary<string, BpmFixTracker> _bpmFixJobs = new();
     private readonly object _bpmFixJobsGate = new();
+    private readonly ConcurrentDictionary<string, Task<JobResult>> _bpmReverts = new();
+    private static readonly TimeSpan RevertAnswerTimeout = TimeSpan.FromSeconds(8);
     private readonly ConcurrentDictionary<long, (long AtMs, bool Ok, DenuvoFixesResponse? Data, string Error)> _fixApiCache = new();
 
     private static readonly string TempDir = Path.Combine(Path.GetTempPath(), "LuaTools", "downloads");
@@ -367,6 +369,8 @@ public class HttpServerService : IHostedService
             sourcesLoaded = st.SourcesLoaded,
             sources,
             installStatus = st.InstallStatus,
+            // On its own because installStatus is a sentence in the app's language; the pages use Steam's.
+            provider = st.InstallProvider,
             installFailed = st.InstallFailed,
             error = st.Error,
             installed = completed,
@@ -774,6 +778,9 @@ public class HttpServerService : IHostedService
         return (ok, data, error);
     }
 
+    // The page gives up on the fixes list after 8 s, so Ryuu's part has to answer well before that.
+    private static readonly TimeSpan RyuuFixListTimeout = TimeSpan.FromSeconds(6);
+
     private static string FixJobKey(long appId, string fixId) =>
         appId.ToString(CultureInfo.InvariantCulture) + ":" + fixId;
 
@@ -884,36 +891,26 @@ public class HttpServerService : IHostedService
     private async Task<List<DenuvoFix>> GetRyuuFixesForAppAsync(LuaToolsApiClient api, long appId)
     {
         var settings = _services.GetRequiredService<SettingsService>();
-        if (string.IsNullOrWhiteSpace(settings.RyuuAuthKey) ||
-            string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
-            return new List<DenuvoFix>();
-        var entries = await api.GetRyuuFixesAsync(appId);
-        var list = new List<DenuvoFix>();
-        foreach (var e in entries)
+        if (!RyuuFixes.Enabled(settings)) return new List<DenuvoFix>();
+        List<RyuuFixEntry> entries;
+        try
         {
-            string title = Path.GetFileNameWithoutExtension(e.Filename);
-            string badges = e.Badges.Count > 0 ? string.Join(" / ", e.Badges) : "fix";
-            list.Add(new DenuvoFix
-            {
-                Id = "ryuu:" + e.Filename,
-                Title = title,
-                Description = $"Ryuu's Manifest fix: {badges}" + (string.IsNullOrEmpty(e.Size) ? "" : $" ({e.Size})") +
-                    ". Downloaded with your Ryuu auth_key; counts toward Ryuu's daily downloads (50/day free).",
-                HasFix = true,
-                HasManifest = false,
-                FixFilename = e.Filename,
-                Tags = e.Badges.Select(b => new DenuvoTag { Id = b.ToLowerInvariant(), Name = b, Slug = b.ToLowerInvariant() }).ToList(),
-            });
+            using var cts = new CancellationTokenSource(RyuuFixListTimeout);
+            entries = await api.GetRyuuFixesAsync(appId, cts.Token);
         }
-        return list;
+        catch { return new List<DenuvoFix>(); }
+        return entries.Select(e => RyuuFixes.ToFix(e)).ToList();
     }
 
     private async Task<(int, string)> HandleGetFixes(long appId)
     {
         var api = _services.GetRequiredService<LuaToolsApiClient>();
         var library = _services.GetRequiredService<SteamLibraryService>();
+        // Both providers at once: Ryuu's list must neither delay the lua.tools one nor disappear with it.
+        var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
-        if (!apiOk)
+        var ryuuFixes = await ryuuTask;
+        if (!apiOk && ryuuFixes.Count == 0)
             return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
@@ -924,7 +921,7 @@ public class HttpServerService : IHostedService
         var allFixes = new List<DenuvoFix>();
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
-        try { allFixes.AddRange(await GetRyuuFixesForAppAsync(api, appId)); } catch { }
+        allFixes.AddRange(ryuuFixes);
 
         var fixes = new List<object>();
         if (allFixes.Count > 0)
@@ -991,7 +988,9 @@ public class HttpServerService : IHostedService
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
 
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
-        if (!apiOk) return (200, JsonErr(Resources.Strings.Fixes_Err_Load));
+        // A Ryuu fix does not depend on lua.tools being reachable.
+        if (!apiOk && !fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase))
+            return (200, JsonErr(Resources.Strings.Fixes_Err_Load));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
         if (fix is null && fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase))
         {
@@ -1037,6 +1036,8 @@ public class HttpServerService : IHostedService
             // completes successfully enqueue the "fix" slot (see OnManifestChanged below).
             if (fix.HasManifest)
             {
+                // Taken before the pinned lua lands, so a refused "fix" download can put it back.
+                var pin = fix.HasFix ? jobs.GuardPin(appId) : null;
                 var job = jobs.CreateDenuvoJob(fix.Id, "manifest", fix.ManifestFilename ?? $"{appId}.zip", appId, name, tracker.Title);
                 var manifestItem = queue.Enqueue(job);
                 if (fix.HasFix)
@@ -1049,11 +1050,23 @@ public class HttpServerService : IHostedService
                         if (snap.IsActive) return;
                         mi.PropertyChanged -= OnManifestChanged;
                         if (snap.Status != DownloadStatus.Completed) return; // failed/cancelled: do not chain
-                        lock (tracker.Gate) { if (tracker.Cancelled) return; }
-                        if (!_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker)) return;
+                        pin?.NoteInstalled();
+                        bool cancelled;
+                        lock (tracker.Gate) cancelled = tracker.Cancelled;
+                        if (cancelled || !_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker))
+                        {
+                            jobs.UndoPin(pin, appId, fix.Id);
+                            return;
+                        }
                         try
                         {
-                            var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title);
+                            var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title,
+                                // Also runs for a retry from the Downloads page, which reuses this job.
+                                onFinished: (_, result) =>
+                                {
+                                    if (result?.Ok == true) jobs.RedoPin(pin, appId);
+                                    else jobs.UndoPin(pin, appId, fix.Id);
+                                });
                             var fixItem = queue.Enqueue(fixJob);
                             bool cancelNow;
                             lock (tracker.Gate) { tracker.FixItem = fixItem; cancelNow = tracker.Cancelled; }
@@ -1061,6 +1074,7 @@ public class HttpServerService : IHostedService
                         }
                         catch (Exception ex)
                         {
+                            jobs.UndoPin(pin, appId, fix.Id);
                             lock (tracker.Gate) { tracker.ChainFailed = true; tracker.ChainMessage = ex.Message; }
                         }
                     }
@@ -1122,12 +1136,14 @@ public class HttpServerService : IHostedService
     private async Task<(int, string)> HandleRevertFix(long appId, HttpListenerRequest req)
     {
         string fixId = "", gameName = "";
+        bool join = false;
         try
         {
             using var doc = JsonDocument.Parse(await ReadRequestBodyAsync(req));
             var root = doc.RootElement;
             if (root.TryGetProperty("fix", out var fv) && fv.ValueKind == JsonValueKind.String) fixId = fv.GetString() ?? "";
             if (root.TryGetProperty("gameName", out var gv) && gv.ValueKind == JsonValueKind.String) gameName = gv.GetString() ?? "";
+            join = root.TryGetProperty("join", out var jv) && jv.ValueKind == JsonValueKind.True;
         }
         catch { }
         if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
@@ -1138,13 +1154,26 @@ public class HttpServerService : IHostedService
         if (_bpmFixJobs.TryGetValue(key, out var active) && IsTrackerActive(active))
             return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
         if (string.IsNullOrWhiteSpace(gameName)) gameName = appId.ToString(CultureInfo.InvariantCulture);
-        JobResult result;
-        try
+        // A big revert (or one waiting for another install) outlives the page's request. Answer
+        // "reverting" in that case and let the page ask again: it joins the same revert, so a slow
+        // success is never reported as a failure. The finished result is kept for a page whose answer got
+        // lost; the next revert that does not join replaces it.
+        Task<JobResult> revert;
+        lock (_bpmFixJobsGate)
         {
-            // Same install gate as job installs: a revert can no longer interleave with an apply that
-            // is extracting files (or read its provisional record mid-write).
-            result = await queue.RunInstallExclusiveAsync(() => jobs.RevertDenuvoFix(appId, fixId, gameName));
+            if (!_bpmReverts.TryGetValue(key, out var pending) || (pending.IsCompleted && !join))
+            {
+                // Same install gate as job installs: a revert can no longer interleave with an apply that
+                // is extracting files (or read its provisional record mid-write).
+                pending = queue.RunInstallExclusiveAsync(() => jobs.RevertDenuvoFix(appId, fixId, gameName));
+                _bpmReverts[key] = pending;
+            }
+            revert = pending;
         }
+        if (await Task.WhenAny(revert, Task.Delay(RevertAnswerTimeout)) != revert)
+            return (200, Json(new { success = true, ok = false, code = "reverting", message = "" }));
+        JobResult result;
+        try { result = await revert; }
         catch (Exception ex) { return (200, Json(new { success = true, ok = false, message = ex.Message })); }
         if (active is null || !IsTrackerActive(active))
             _bpmFixJobs.TryRemove(key, out _);
