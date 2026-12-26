@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Big Picture: long button names are no longer cut off (Russian, Ukrainian, Bulgarian, Greek, Polish, Finnish).
+- Arabic and Hebrew: punctuation in our windows is on the correct side.
 - Big Picture: cancelling right after pressing Add no longer lets the game be added anyway.
 - Store: when the source search finds nothing to download, the window says so instead of showing "Checking availability" forever.
 - Store: "Failed to start download" now appears in your Steam language.

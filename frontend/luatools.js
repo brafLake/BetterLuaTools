@@ -1739,6 +1739,10 @@
                 border-color: ${theme.accent} !important;
                 box-shadow: 0 0 0 2px ${theme.shadow} !important;
             }
+            /* Arabic and Hebrew: each line of our popups takes its own direction. */
+            .luatools-overlay div, .luatools-alert-overlay div, .luatools-confirm-overlay div,
+            .luatools-overlay span, .luatools-alert-overlay span, .luatools-confirm-overlay span { unicode-bidi: plaintext; }
+
             .luatools-btn {
                 padding: 12px 24px;
                 background: ${theme.bgSecondary};

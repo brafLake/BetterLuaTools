@@ -288,3 +288,10 @@ test('B during Start sends Cancel only after Start, and a retry waits for that C
   await settle();
   assert.deepEqual(sent(), ['StartLuaToolsAdd', 'CancelAddViaLuaTools', 'StartLuaToolsAdd']);
 });
+
+test('dialog labels wrap instead of being cut and follow their own text direction', () => {
+  const css = source.slice(source.indexOf('function ensureStyle()'), source.indexOf('function fiberOf('));
+  const button = css.split('\n').find(line => line.includes('".ltbpm-modal-btn { flex: 1 1'));
+  assert.doesNotMatch(button, /ellipsis|nowrap|[^-]height: 46px/);
+  assert.match(css, /ltbpm-modal-msg, \.ltbpm-modal-btn[^\n]*unicode-bidi: plaintext/);
+});
