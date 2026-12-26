@@ -153,5 +153,58 @@ public sealed class FixExtractionTests : IDisposable
         Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(game, "test")));
     }
 
+    /// <summary>A first attempt that stops half way: existing.txt and new.txt land, blocked.txt cannot.</summary>
+    private (ManifestJobFactory Factory, string Game, Func<CancellationToken, JobResult> Apply) PartlyApplied()
+    {
+        string apps = Path.Combine(_root, "steamapps");
+        string game = Path.Combine(apps, "common", "TestGame");
+        Directory.CreateDirectory(Path.Combine(game, "blocked.txt"));
+        File.WriteAllText(Path.Combine(apps, "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        File.WriteAllText(Path.Combine(game, "existing.txt"), "original content");
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root };
+        var library = new SteamLibraryService(new SteamService(settings));
+        var index = new AppliedFixIndexService(library, Microsoft.Extensions.Logging.Abstractions.NullLogger<AppliedFixIndexService>.Instance, _root);
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        var method = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        int attempt = 0;
+        Func<CancellationToken, JobResult> apply = ct =>
+        {
+            string archive = Path.Combine(_root, $"fix{++attempt}.zip"); // the apply consumes its download
+            using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+                foreach (var name in new[] { "existing.txt", "new.txt", "blocked.txt" })
+                    using (var writer = new StreamWriter(zip.CreateEntry(name).Open())) writer.Write("patched");
+            return (JobResult)method.Invoke(factory, [new DownloadedFile(archive, "fix.zip"), 42L, "test", "TestGame", ct])!;
+        };
+        Assert.False(apply(CancellationToken.None).Ok);
+        return (factory, game, apply);
+    }
+
+    private static void AssertClean(ManifestJobFactory factory, string game)
+    {
+        var reverted = factory.RevertDenuvoFix(42, "test", "TestGame");
+        Assert.True(reverted.Ok, reverted.Message);
+        Assert.Equal("original content", File.ReadAllText(Path.Combine(game, "existing.txt")));
+        Assert.False(File.Exists(Path.Combine(game, "new.txt")));
+    }
+
+    [Fact]
+    public void RetriedFixStillRemovesTheFilesItAdded()
+    {
+        var (factory, game, apply) = PartlyApplied();
+        Directory.Delete(Path.Combine(game, "blocked.txt"));
+        Assert.True(apply(CancellationToken.None).Ok);
+        AssertClean(factory, game);
+        Assert.False(File.Exists(Path.Combine(game, "blocked.txt")));
+    }
+
+    [Fact]
+    public void CancelledRetryKeepsTheOriginalsOfTheFirstAttempt()
+    {
+        var (factory, game, apply) = PartlyApplied();
+        Assert.False(apply(new CancellationToken(true)).Ok);
+        AssertClean(factory, game);
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

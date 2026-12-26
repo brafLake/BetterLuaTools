@@ -920,6 +920,12 @@ public class ManifestJobFactory(
                 AppliedAt = DateTimeOffset.UtcNow.ToString("o"),
             };
 
+            // A retry from the Downloads page runs on top of what the first attempt left. Its record is
+            // the only proof of which files the fix created and which originals are backed up.
+            bool hadRecord = File.Exists(recordPath);
+            var previous = new Dictionary<string, DenuvoFixRecordEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var old in ReadFixRecord(recordPath)?.Files ?? []) previous[old.RelativePath] = old;
+
             // ── Phase 1: plan. File.Exists only; nothing on disk changes yet. ──────────────────────
             using var archive = ZipFile.OpenRead(file.FilePath);
             var plan = new List<(string RelPath, string Dest, string? BakRel, ZipArchiveEntry Entry)>();
@@ -953,7 +959,13 @@ public class ManifestJobFactory(
                 // then skipped backing the second one up while still recording it as "modified" pointing
                 // at the first one's backup — so a revert restored one file with the other's contents,
                 // or silently restored nothing once the .bak was consumed.
-                plan.Add((relPath, dest, File.Exists(dest) ? $"{fixKey}/{relPath}.bak" : null, entry));
+                // What an earlier attempt added is still ours to delete, and what it backed up is still the
+                // original: neither must be mistaken for a game file that needs a new backup.
+                var old = previous.GetValueOrDefault(relPath);
+                string? bak = old?.Action == "modified" ? old.BackupPath
+                    : old is not null && File.Exists(dest) && FileHash.Matches(dest, old.HashAfter) ? null
+                    : File.Exists(dest) ? $"{fixKey}/{relPath}.bak" : null;
+                plan.Add((relPath, dest, bak, entry));
             }
 
             // ── Phase 2: commit. Nothing has been touched yet, so failing here costs nothing. ──────
@@ -973,6 +985,7 @@ public class ManifestJobFactory(
                 string journal = JournalPath(recordPath, record.PendingId.Value);
                 Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
                 File.WriteAllBytes(journal, []);
+                foreach (var old in previous.Values) AppendJournal(journal, old);
                 AtomicFile.WriteAllText(recordPath, SerializeRecord(record));
             }
             catch (Exception ex)
@@ -1005,7 +1018,7 @@ public class ManifestJobFactory(
                             RelativePath = relPath,
                             Action = "modified",
                             BackupPath = bakRel,
-                            HashBefore = FileHash.Sha256(dest),
+                            HashBefore = previous.GetValueOrDefault(relPath)?.HashBefore ?? FileHash.Sha256(dest),
                         };
                     }
                     else
@@ -1042,7 +1055,7 @@ public class ManifestJobFactory(
                         ct.ThrowIfCancellationRequested();
                         // Written down before the file changes, so a killed process leaves proof.
                         AppendJournal(JournalPath(recordPath, record.PendingId!.Value), recordEntry);
-                        File.Move(staged, dest, overwrite: bakRel is not null);
+                        File.Move(staged, dest, overwrite: bakRel is not null || previous.ContainsKey(relPath));
                         ownsStaged = false;
                     }
                     finally
@@ -1056,7 +1069,11 @@ public class ManifestJobFactory(
             }
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────
-            if (applied.Count == 0)
+            // Files this attempt did not reach keep the entry an earlier one gave them.
+            var written = new HashSet<string>(applied.Select(a => a.RelativePath), StringComparer.OrdinalIgnoreCase);
+            var carried = previous.Values.Where(old => !written.Contains(old.RelativePath)).ToList();
+
+            if (applied.Count == 0 && carried.Count == 0)
             {
                 // Nothing landed: the provisional record is a lie (it lists files with no backup and
                 // would make /fixes and the Fixes page report the fix as applied). Remove it, drop any
@@ -1064,8 +1081,9 @@ public class ManifestJobFactory(
                 try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
                 try
                 {
+                    // An unreadable earlier record may still own these backups.
                     string backupDir = Path.Combine(fixDir, fixKey);
-                    if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true);
+                    if (!hadRecord && Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true);
                 }
                 catch { }
                 string failErr = interrupted
@@ -1079,7 +1097,7 @@ public class ManifestJobFactory(
                 return new JobResult(false, failErr);
             }
 
-            record.Files = applied;
+            record.Files = [.. applied, .. carried];
             BeforeSettle?.Invoke();
             SettleFixRecord(recordPath, record);
 
@@ -1176,7 +1194,7 @@ public class ManifestJobFactory(
         stream.Flush(flushToDisk: true);
     }
 
-    /// <summary>The entries an unsettled attempt got as far as writing, each with its hashes.</summary>
+    /// <summary>What an unsettled attempt inherited plus what it got as far as writing.</summary>
     private static List<DenuvoFixRecordEntry> ReadJournal(string journal)
     {
         var entries = new List<DenuvoFixRecordEntry>();
@@ -1184,8 +1202,12 @@ public class ManifestJobFactory(
         {
             try
             {
-                if (System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecordEntry>(line, JsonOpts) is { HashAfter: not null } entry)
+                if (System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecordEntry>(line, JsonOpts) is { } entry)
+                {
+                    // A retry writes the same file again: the newest line describes it.
+                    entries.RemoveAll(e => string.Equals(e.RelativePath, entry.RelativePath, StringComparison.OrdinalIgnoreCase));
                     entries.Add(entry);
+                }
             }
             catch (System.Text.Json.JsonException) { /* a torn last line: that file was never replaced */ }
         }
