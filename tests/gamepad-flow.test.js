@@ -265,3 +265,26 @@ test('focus stays in the row when the focused action disappears', () => {
   f.api.mountRow();
   assert.ok(f.api.state.rowEl.contains(f.document.activeElement));
 });
+
+test('B during Start sends Cancel only after Start, and a retry waits for that Cancel', async () => {
+  const f = fixture();
+  const pending = [];
+  f.api.window.Millennium.callServerMethod = (plugin, method) => new Promise(resolve => {
+    pending.push({ method, resolve });
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const sent = () => pending.map(p => p.method);
+  f.api.onAddClick(10);
+  f.advance(500); f.press(1);
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd'], 'Cancel must not overtake Start');
+  f.api.onAddClick(10); // try again at once
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd']);
+  pending[0].resolve({ success: true });
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd', 'CancelAddViaLuaTools']);
+  pending[1].resolve({ success: true });
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd', 'CancelAddViaLuaTools', 'StartLuaToolsAdd']);
+});

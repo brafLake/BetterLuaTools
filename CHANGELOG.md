@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Big Picture: cancelling right after pressing Add no longer lets the game be added anyway.
 - Store: when the source search finds nothing to download, the window says so instead of showing "Checking availability" forever.
 - Store: "Failed to start download" now appears in your Steam language.
 - Store (Big Picture): the Remove and Restart buttons of an added game come back if Steam redraws that part of the page.

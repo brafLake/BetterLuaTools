@@ -249,3 +249,21 @@ for (const bigPicture of [true, false]) {
     assert.equal(rebuilt, bigPicture ? 1 : 0);
   });
 }
+
+test('a failed Big Picture removal is described with translated text', async () => {
+  const { calls, Millennium } = bridge();
+  const shown = [];
+  let confirm;
+  const context = {
+    window: { Millennium }, lt: s => s, t: (key) => 'translated ' + key,
+    getStoreAppId: () => 10, showBpmConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    ShowLuaToolsAlert: (title, message) => shown.push(message),
+  };
+  vm.runInNewContext(section('  function confirmRemoveViaLuaToolsBpm(', '  function renderBigPictureStoreButtons') +
+    'globalThis.remove = confirmRemoveViaLuaToolsBpm;', context);
+  context.remove(10);
+  confirm();
+  calls[0].resolve({ success: false });
+  await settle();
+  assert.deepEqual(shown, ['translated menu.remove.failure']);
+});

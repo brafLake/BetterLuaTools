@@ -1674,6 +1674,10 @@
   }
 
   // ── Add flow (works directly from the game's main page in Big Picture) ──
+  // Unanswered cancels by appid. The app serves requests side by side, so a Cancel sent while Start is
+  // still in flight can arrive first and the "cancelled" game gets added anyway.
+  var pendingCancels = {};
+
   function finishAddFlow(flow) {
     if (!flow) return;
     flow.finished = true;
@@ -1696,12 +1700,17 @@
       if (!flow) return;
     }
     var appid = flow.appid;
+    if (flow.finished) return;
     finishAddFlow(flow);
-    if (appid) {
-      try {
-        rpc("CancelAddViaLuaTools", { appid: appid }).catch(function () {});
-      } catch (_) {}
+    if (!appid) return;
+    function send() {
+      return rpc("CancelAddViaLuaTools", { appid: appid }).catch(function () {});
     }
+    var cancel = flow.started ? flow.started.then(send, send) : send();
+    pendingCancels[appid] = cancel;
+    cancel.then(function () {
+      if (pendingCancels[appid] === cancel) delete pendingCancels[appid];
+    });
   }
 
   function addCancelButton(flow) {
@@ -2002,7 +2011,12 @@
       },
       buttons: [addCancelButton(flow)],
     });
-    rpc("StartLuaToolsAdd", { appid: appid, name: name }, 10000).then(
+    function start() {
+      if (flow.finished) return null; // cancelled while waiting for the previous cancel
+      return rpc("StartLuaToolsAdd", { appid: appid, name: name }, 10000);
+    }
+    flow.started = pendingCancels[appid] ? pendingCancels[appid].then(start) : start();
+    flow.started.then(
       function (res) {
         if (!flow || flow.finished || state.addFlow !== flow) return;
         var p = null;
