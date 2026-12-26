@@ -1,0 +1,138 @@
+name: Upstream bot
+
+# Follows LuaTools and BetterSteamTools. When one of them releases a version: merge it, let the AI adapt our
+# code, run every check, install the result on a clean Windows with Steam, and only then publish the release.
+# Installed copies update themselves from there. Needs the secret KEY (OpenRouter).
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release when everything passes
+        type: boolean
+        default: true
+      dll_commit:
+        description: 'Test only: BetterSteamTools commit to use'
+        required: false
+
+permissions: {}
+
+concurrency: upstream-bot
+
+jobs:
+  # Runs code from the two projects, so it can read this repository but not write to it.
+  prepare:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.update.outputs.ready }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DLL_COMMIT: ${{ inputs.dll_commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        shell: powershell
+        run: .\scripts\Invoke-UpstreamBot.ps1 -CheckOnly -DllCommit "$env:DLL_COMMIT"
+      - id: day
+        shell: bash
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # After a failure, wait for the next day instead of spending AI credit every three hours.
+      - id: failed
+        if: steps.check.outputs.new == 'true' && github.event_name == 'schedule'
+        uses: actions/cache/restore@v4
+        with:
+          path: failed.txt
+          key: failed-${{ steps.check.outputs.title }}-${{ steps.day.outputs.day }}
+      - id: go
+        if: steps.check.outputs.new == 'true' && steps.failed.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "go=true" >> "$GITHUB_OUTPUT"
+      - if: steps.go.outputs.go
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - if: steps.go.outputs.go
+        run: |
+          npm install -g opencode-ai@1.19.6
+          dotnet tool install -g vpk --version 1.2.0
+      - id: update
+        if: steps.go.outputs.go
+        shell: powershell
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.KEY }}
+        run: |
+          if (-not $env:OPENROUTER_API_KEY) { throw 'Falta o segredo KEY.' }
+          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -OutDir "$env:GITHUB_WORKSPACE\out"
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
+      - if: always() && steps.go.outputs.go
+        uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: out
+      - if: failure() && steps.go.outputs.go
+        shell: bash
+        run: date > failed.txt
+      - if: failure() && steps.go.outputs.go
+        uses: actions/cache/save@v4
+        with:
+          path: failed.txt
+          key: failed-${{ steps.check.outputs.title }}-${{ steps.day.outputs.day }}
+
+  # A machine that never saw the source: what a new user would get.
+  try-it:
+    needs: prepare
+    if: needs.prepare.outputs.ready
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: out
+      - shell: powershell
+        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist"
+
+  publish:
+    needs: [prepare, try-it]
+    if: github.event_name == 'schedule' || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: out
+      - run: |
+          set -euo pipefail
+          version="$(cat out/version)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch -q out/update.bundle HEAD
+          sha="$(git rev-parse FETCH_HEAD)"
+          git merge-base --is-ancestor HEAD "$sha" || { echo "::error::The branch moved meanwhile; the next run starts over."; exit 1; }
+          if git diff --name-only HEAD "$sha" | grep -E '^(\.github|scripts)/'; then echo "::error::The update touches the automation."; exit 1; fi
+          d=out/dist
+          git push origin "$sha:refs/heads/bot/v$version"
+          gh release create "v$version" "$d/BetterLuaTools-win-Setup.exe" "$d/BetterLuaTools-win-Portable.zip" \
+            "$d/BetterLuaTools-$version-full.nupkg" "$d/RELEASES" "$d/releases.win.json" \
+            --draft --target "$sha" --title "BetterLuaTools v$version" --notes-file out/notes.md
+          # Everything is uploaded: now the branch moves and the release becomes visible.
+          git push origin "$sha:refs/heads/$GITHUB_REF_NAME"
+          gh release edit "v$version" --draft=false --latest
+          git push origin --delete "bot/v$version"
