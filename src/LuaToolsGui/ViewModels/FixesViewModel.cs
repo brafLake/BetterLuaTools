@@ -451,7 +451,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (pending is not (var fix, var game)) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 
-        var result = await Task.Run(() => jobs.RevertDenuvoFix(appId, fix.Id, game.Name));
+        var result = await queue.RunInstallExclusiveAsync(() => jobs.RevertDenuvoFix(appId, fix.Id, game.Name));
 
         // RevertDenuvoFix owns every revert toast (done / partial / conflict / not-found / no-record).
         // Showing another one here meant a failed revert fired two toasts for one action.

@@ -19,7 +19,8 @@ public class PluginAddService(
     AuthService auth,
     DownloadQueue queue,
     ManifestJobFactory jobs,
-    LuaVault vault)
+    LuaVault vault,
+    LuaInstaller installer)
 {
     private const string HubcapSourceName = "Sadie (Morrenus)";
 
@@ -57,6 +58,8 @@ public class PluginAddService(
     }
 
     private readonly ConcurrentDictionary<long, AddState> _states = new();
+    // Serializes Start/Cancel/Pick state transitions (check-then-act on Busy/_states used to race).
+    private readonly object _stateGate = new();
 
     public AddState? GetState(long appId) => _states.TryGetValue(appId, out var s) ? s : null;
 
@@ -67,25 +70,29 @@ public class PluginAddService(
         // A newer add replaces any older one for the same app: mark the old state cancelled so a
         // still-running source check cannot publish or auto-download later. If a download+install is
         // already running for this app, keep it (a stray second Start must not restart it).
-        if (_states.TryGetValue(appId, out var previous))
+        AddState state;
+        lock (_stateGate)
         {
-            if (previous.Busy)
+            if (_states.TryGetValue(appId, out var previous))
             {
-                PluginLog.Log($"PluginAdd.Start appid={appId} ignored: download already running");
-                return;
+                if (previous.Busy)
+                {
+                    PluginLog.Log($"PluginAdd.Start appid={appId} ignored: download already running");
+                    return;
+                }
+                previous.Cancelled = true;
             }
-            previous.Cancelled = true;
+            state = new AddState
+            {
+                AppId = appId,
+                Checking = true,
+                FastFetch = settings.FastFetch,
+                // The store page usually passes the name it already shows, letting CheckAsync skip a
+                // lua.tools /details round-trip. Null/blank → CheckAsync fetches it as a fallback.
+                GameName = string.IsNullOrWhiteSpace(gameName) ? null : gameName.Trim(),
+            };
+            _states[appId] = state;
         }
-        var state = new AddState
-        {
-            AppId = appId,
-            Checking = true,
-            FastFetch = settings.FastFetch,
-            // The store page usually passes the name it already shows, letting CheckAsync skip a
-            // lua.tools /details round-trip. Null/blank → CheckAsync fetches it as a fallback.
-            GameName = string.IsNullOrWhiteSpace(gameName) ? null : gameName.Trim(),
-        };
-        _states[appId] = state;
         PluginLog.Log($"PluginAdd.Start appid={appId} fastFetch={state.FastFetch} guest={auth.IsGuest}");
         _ = Task.Run(() => CheckAsync(appId, state));
     }
@@ -97,11 +104,14 @@ public class PluginAddService(
     /// a download already started) is cancelled separately by the HTTP /cancel handler.</summary>
     public void Cancel(long appId)
     {
-        if (_states.TryRemove(appId, out var state))
+        lock (_stateGate)
         {
-            state.Cancelled = true;
-            state.Checking = false;
-            PluginLog.Log($"PluginAdd.Cancel appid={appId} source check aborted");
+            if (_states.TryRemove(appId, out var state))
+            {
+                state.Cancelled = true;
+                state.Checking = false;
+                PluginLog.Log($"PluginAdd.Cancel appid={appId} source check aborted");
+            }
         }
     }
 
@@ -114,9 +124,15 @@ public class PluginAddService(
         {
             var variants = vault.GetVariants(appId);
             if (variants.Count == 0) return false;
-            // Prefer the plain "default" variant (the game's current lua); else the newest stored one.
-            var pick = variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default) ?? variants[0];
+            // Only the plain "default" variant is safe to apply for an add. A "build" variant is a
+            // version-pinned lua from a Denuvo fix; installing it here would silently pin an old build.
+            var pick = variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default);
+            if (pick is null) return false;
             if (!vault.Apply(appId, pick)) return false;
+            // Go through the same post-install bookkeeping as a normal lua install: "recently added"
+            // list, appinfo shard invalidation (so a restarted Steam refetches fresh appinfo) and the
+            // Installed event the UI listens to.
+            try { installer.NotifyExternalLuaInstalled(appId); } catch { }
             var name = string.IsNullOrWhiteSpace(state.GameName) ? appId.ToString() : state.GameName;
             state.InstallStatus = $"Adicionado {name} (via cache local do LuaTools).";
             state.Error = null;
@@ -134,31 +150,37 @@ public class PluginAddService(
     /// <summary>Plugin picked a source (FastFetch-off path) → download+install it.</summary>
     public void Pick(long appId, string sourceName)
     {
-        if (!_states.TryGetValue(appId, out var state))
+        AddState? state;
+        SourceRow? row;
+        lock (_stateGate)
         {
-            PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> NO STATE (Start not called?)");
-            return;
-        }
-        if (state.Cancelled || !IsActive(appId, state))
-        {
-            PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> CANCELLED, ignored");
-            return;
-        }
-        if (state.Busy)
-        {
-            PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> BUSY, ignored");
-            return;
-        }
-        var row = state.Sources.FirstOrDefault(r =>
-            string.Equals(r.Name, sourceName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r.DisplayName, sourceName, StringComparison.OrdinalIgnoreCase));
-        if (row is null)
-        {
-            PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> ROW NOT FOUND. have=[{string.Join(", ", state.Sources.Select(s => s.Name))}]");
-            return;
+            if (!_states.TryGetValue(appId, out state))
+            {
+                PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> NO STATE (Start not called?)");
+                return;
+            }
+            if (state.Cancelled || !ReferenceEquals(state, _states.GetValueOrDefault(appId)))
+            {
+                PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> CANCELLED, ignored");
+                return;
+            }
+            if (state.Busy)
+            {
+                PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> BUSY, ignored");
+                return;
+            }
+            row = state.Sources.FirstOrDefault(r =>
+                string.Equals(r.Name, sourceName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.DisplayName, sourceName, StringComparison.OrdinalIgnoreCase));
+            if (row is null)
+            {
+                PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> ROW NOT FOUND. have=[{string.Join(", ", state.Sources.Select(s => s.Name))}]");
+                return;
+            }
+            state.Busy = true; // claimed atomically: a second Pick can no longer start a parallel download
         }
         PluginLog.Log($"PluginAdd.Pick appid={appId} source='{row.Name}' canDownload={row.CanDownload} needsKey={row.NeedsKey} -> downloading");
-        _ = Task.Run(() => DownloadAsync(appId, state, row));
+        _ = Task.Run(() => DownloadAsync(appId, state, row, busyClaimed: true));
     }
 
     private async Task CheckAsync(long appId, AddState state)
@@ -177,7 +199,7 @@ public class PluginAddService(
             bool hubcapAvailable = false;
             if (!string.IsNullOrEmpty(key))
             {
-                var hs = await hubcap.CheckStatusAsync(key, appId.ToString());
+                var hs = await WithTimeoutAsync(hubcap.CheckStatusAsync(key, appId.ToString()), 10);
                 hubcapAvailable = hs?.ManifestFileExists == true;
             }
             // The add may have been cancelled (or restarted) while we waited for the network.
@@ -185,7 +207,7 @@ public class PluginAddService(
 
             if (state.FastFetch && hubcapAvailable)
             {
-                var stats = await hubcap.GetStatsAsync(key!);
+                var stats = await WithTimeoutAsync(hubcap.GetStatsAsync(key!), 10);
                 if (stats?.CanMakeRequests == true)
                 {
                     var hubMeta = SourceMeta.Get(HubcapSourceName);
@@ -291,6 +313,18 @@ public class PluginAddService(
     // wizard stayed on "checking availability" for ~25 s and only finished after the user had already
     // cancelled/restarted). Bound each attempt and retry once so a slow reply cannot leave the flow
     // hanging; a timed-out attempt's HTTP task is left to finish on its own and its result is ignored.
+    /// <summary>Await a best-effort Hubcap call with a hard deadline; the underlying HTTP task is left to
+    /// finish on its own (its HttpClient timeout is 5 minutes) and its late result is simply ignored.</summary>
+    private static async Task<T?> WithTimeoutAsync<T>(Task<T?> task, int seconds) where T : class
+    {
+        try
+        {
+            var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(seconds)));
+            return done == task ? await task : null;
+        }
+        catch { return null; }
+    }
+
     private async Task<Dictionary<string, string>> CheckSourcesWithTimeoutAsync(long appId)
     {
         for (var attempt = 0; ; attempt++)
@@ -325,7 +359,7 @@ public class PluginAddService(
     {
         try
         {
-            var stats = await hubcap.GetStatsAsync(key);
+            var stats = await WithTimeoutAsync(hubcap.GetStatsAsync(key), 8);
             foreach (var r in keyRows)
             {
                 r.Locked = stats?.CanMakeRequests != true;
@@ -364,15 +398,22 @@ public class PluginAddService(
     /// Routing through the queue also makes the popup's Cancel button work for the first time: it posts
     /// to /cancel/{appid}, which now resolves the same queue item this method enqueued.
     /// </remarks>
-    private async Task DownloadAsync(long appId, AddState state, SourceRow row)
+    private async Task DownloadAsync(long appId, AddState state, SourceRow row, bool busyClaimed = false)
     {
         if (state.Cancelled || !IsActive(appId, state))
         {
             PluginLog.Log($"PluginAdd.Download appid={appId} skipped: add was cancelled");
+            if (busyClaimed) lock (_stateGate) state.Busy = false;
             return;
         }
-        if (state.Busy) return;
-        state.Busy = true;
+        if (!busyClaimed)
+        {
+            lock (_stateGate)
+            {
+                if (state.Busy) return;
+                state.Busy = true;
+            }
+        }
         state.Error = null;
         state.InstallStatus = null;
         state.InstallFailed = false;
@@ -396,14 +437,30 @@ public class PluginAddService(
             try
             {
                 var result = await item.Completion;
-
-                if (result is null || !result.Ok)
+                // A cancel can come from here (/cancel, /remove) or from the desktop Downloads page
+                // (queue.Cancel sets item.Status=Cancelled with Completion=null). In both cases the
+                // add was cancelled: do NOT treat it as a failure to fall back to the vault, and do
+                // not report success — the lua must not appear after the user cancelled.
+                bool addAborted = state.Cancelled || !IsActive(appId, state);
+                if (addAborted)
+                {
+                    PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' cancelled (status={item.Status})");
+                }
+                else if (item.Status == DownloadStatus.Cancelled)
+                {
+                    // Cancelled from the desktop Downloads page: surface it in the popup (the old code
+                    // saw Completion==null and silently installed the luavault copy instead).
+                    state.Error = string.IsNullOrWhiteSpace(item.Message) ? Resources.Strings.Err_CancelledByUser : item.Message;
+                    state.InstallFailed = true;
+                    PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' cancelled from queue");
+                }
+                else if (result is null || !result.Ok)
                 {
                     var failure = result?.Message ?? item.Message ?? "";
                     // lua.tools daily quota exhausted (25/day) or the source is unreachable: if a
                     // previously downloaded copy of this app's lua is in the local luavault, apply it
                     // instead of failing the add. This makes no server request.
-                    if (!state.Cancelled && !row.NeedsKey && TryApplyVaultLua(appId, state))
+                    if (!row.NeedsKey && TryApplyVaultLua(appId, state))
                     {
                         PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' failed ({failure}) -> used local luavault copy");
                     }
@@ -434,7 +491,7 @@ public class PluginAddService(
         {
             row.Downloading = false;
             row.Indeterminate = false;
-            state.Busy = false;
+            lock (_stateGate) state.Busy = false;
         }
     }
 }

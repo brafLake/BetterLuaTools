@@ -83,7 +83,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Home/Manage library views refresh (this is the single chokepoint every lua install passes through).</summary>
     private void RecordLoaded(long appId)
     {
-        try { cache.SaveLoadedAppIds(cache.GetLoadedAppIds().Append(appId)); }
+        try { cache.AddLoadedAppId(appId); }
         catch { /* the notification is cosmetic */ }
         // Big Picture mod: the appinfo shard the running client cached around this add makes Steam's
         // BuildDepotDependency return 0 depots at the next start ("Invalid content configuration").
@@ -93,6 +93,11 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         try { Installed?.Invoke(appId); }
         catch { /* a subscriber blowing up must never fail an install */ }
     }
+
+    /// <summary>Post-install bookkeeping for a lua written outside <see cref="InstallLua"/> (e.g. a luavault
+    /// fallback copied straight into stplug-in): records the appid for the popup, invalidates the appinfo
+    /// shard and raises <see cref="Installed"/>.</summary>
+    public void NotifyExternalLuaInstalled(long appId) => RecordLoaded(appId);
 
     // setManifestid(depot, "manifestid", ...). Pins a depot to a fixed version. Commenting it out
     // (and skipping the .manifest) lets Steam fetch the latest, so the app auto-updates.

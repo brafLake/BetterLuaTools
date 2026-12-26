@@ -284,6 +284,15 @@ public class DownloadQueue : IHostedService
         }
     }
 
+    /// <summary>Run a disk-mutating install-side operation (e.g. RevertDenuvoFix) behind the same gate as
+    /// job installs, so a revert can never interleave with an in-flight apply extracting files.</summary>
+    public async Task<T> RunInstallExclusiveAsync<T>(Func<T> work)
+    {
+        await _installGate.WaitAsync(CancellationToken.None);
+        try { return await Task.Run(work); }
+        finally { _installGate.Release(); }
+    }
+
     /// <summary>Start every queued item. Dispatcher thread only.</summary>
     private void StartEligible()
     {
@@ -350,23 +359,31 @@ public class DownloadQueue : IHostedService
             }
 
             // ── 3. Install (always serialized) ───────────────────────
+            ct.ThrowIfCancellationRequested(); // cancelled while waiting for the previous install
             await Dispatcher.InvokeAsync(() => item.Status = DownloadStatus.Installing);
 
             await _installGate.WaitAsync(CancellationToken.None);
             JobResult result;
             try
             {
+                ct.ThrowIfCancellationRequested(); // cancelled while queued for the install gate
                 result = await Task.Run(() => item.Job.InstallAsync(file!, item, ct), CancellationToken.None);
             }
             finally { _installGate.Release(); }
 
+            // A cancel that arrived during the install may have stopped it midway (ApplyDenuvoFix
+            // checks the token between entries). Report that as Cancelled, not Completed/Failed.
+            bool cancelledDuringInstall = ct.IsCancellationRequested && !result.Ok;
             await Dispatcher.InvokeAsync(() => Finish(
                 item,
-                result.Ok ? DownloadStatus.Completed : DownloadStatus.Failed,
-                result.Message,
+                result.Ok ? DownloadStatus.Completed
+                    : cancelledDuringInstall ? DownloadStatus.Cancelled
+                    : DownloadStatus.Failed,
+                cancelledDuringInstall && string.IsNullOrWhiteSpace(result.Message)
+                    ? Resources.Strings.Err_CancelledByUser : result.Message,
                 result));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // A pause cancels the same token a real cancel does. Leave the item parked in Paused and
             // keep its bytes: Resume re-enters this method and skips the depots already finished.
@@ -380,10 +397,15 @@ public class DownloadQueue : IHostedService
             if (file is not null) DeleteStaged(file.FilePath);
             _log.LogDebug(ex, "Download job failed: {Key}", item.Job.DedupeKey);
             // Both of these carry a message meant for the user; anything else is unexpected, so it gets
-            // the generic text and the detail goes to the log above.
-            string message = ex is ApiException or DownloadAbortedException
+            // the generic text and the detail goes to the log above. AuthException (guest/expired
+            // session) and an HttpClient timeout (OperationCanceledException not caused by our token,
+            // which the filtered catch above deliberately lets through) land here as real failures,
+            // so the offline fallbacks get a chance to run instead of being skipped as "cancelled".
+            string message = ex is ApiException or DownloadAbortedException or AuthException
                 ? ex.Message
-                : Resources.Strings.Add_Err_Download;
+                : ex is OperationCanceledException
+                    ? Resources.Strings.Add_Err_Download + " (tempo esgotado)"
+                    : Resources.Strings.Add_Err_Download;
 
             // Some aborts are not failures — a declined elevation prompt, or a runtime that installed but
             // wants a reboot. Those settle as Cancelled so they don't read as something having broken.

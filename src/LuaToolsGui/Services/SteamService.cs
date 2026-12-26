@@ -219,11 +219,14 @@ public class SteamService(SettingsService settings)
         // row's "Reiniciar Steam"), drop its cached appinfo shard now that Steam is stopped so the
         // relaunched client fetches it fresh; otherwise the first install can fail with
         // "Invalid content configuration" (BuildDepotDependency returns 0 depots from a stale cache).
-        if (refreshAppId > 0)
+        // Always retry the appids whose shard could not be dropped while Steam was running (or was rewritten
+        // on shutdown), even for a restart that is not tied to a specific app.
+        try
         {
-            try { SteamAppInfoShardCache.Invalidate(EffectivePath, refreshAppId); }
-            catch { /* best effort */ }
+            if (refreshAppId > 0) SteamAppInfoShardCache.Invalidate(EffectivePath, refreshAppId);
+            SteamAppInfoShardCache.InvalidatePending(EffectivePath);
         }
+        catch { /* best effort */ }
         // hard-kill + immediate relaunch made Steam exit by itself ~20s later (twice in live testing);
         // waiting a few seconds lets the old bootstrap/webhelper tree finish dying, matching the
         // manual kill + wait + "steam.exe -gamepadui" sequence that stayed up.

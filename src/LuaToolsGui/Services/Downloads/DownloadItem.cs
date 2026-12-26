@@ -56,6 +56,7 @@ public partial class DownloadItem : ObservableObject
         Job = job;
         Cts = new CancellationTokenSource();
         EnqueuedAt = DateTimeOffset.Now;
+        PublishSnapshot(); // Status starts as Queued: publish the matching IsActive snapshot
     }
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
@@ -194,14 +195,43 @@ public partial class DownloadItem : ObservableObject
 
     // Paused/Verifying are non-terminal, so they count as active: the item keeps its Cancel button,
     // is never auto-dismissed, and is recorded as cancelled if the app shuts down while it sits there.
-    public bool IsActive => Status is DownloadStatus.Queued or DownloadStatus.Downloading
-        or DownloadStatus.AwaitingConfirmation or DownloadStatus.Installing
-        or DownloadStatus.Paused or DownloadStatus.Verifying;
-    public bool IsRunning => Status is DownloadStatus.Downloading or DownloadStatus.Installing
-        or DownloadStatus.Verifying;
+    public bool IsActive => Snapshot.IsActive;
+    public bool IsRunning => Snapshot.IsRunning;
 
     public bool ShowProgress => Status is DownloadStatus.Downloading or DownloadStatus.Installing
         or DownloadStatus.Paused or DownloadStatus.Verifying;
+
+    // Thread-safe snapshot for readers that do NOT live on the WPF dispatcher (HTTP handlers in
+    // HttpServerService, the BPM fix status, plugin polling). Observable properties are written on the
+    // dispatcher; reading Status/BytesRead/TotalBytes/Message from another thread could see torn or
+    // stale values (e.g. percent > 100, "done" with old bytes). A single volatile reference to an
+    // immutable record gives those readers an atomic, consistent view.
+    public sealed record DownloadSnapshot(
+        DownloadStatus Status, long BytesRead, long? TotalBytes, string? Message,
+        double Percent, bool IsIndeterminate, bool IsActive, bool IsRunning);
+
+    private volatile DownloadSnapshot _snapshot =
+        new(DownloadStatus.Queued, 0, null, null, 0, true, true, false);
+    public DownloadSnapshot Snapshot => _snapshot;
+
+    private void PublishSnapshot()
+    {
+        var s = Status;
+        long b = BytesRead;
+        long? t = TotalBytes;
+        _snapshot = new DownloadSnapshot(
+            s, b, t, Message,
+            t is > 0 ? b * 100d / t.Value : 0,
+            t is not > 0,
+            s is DownloadStatus.Queued or DownloadStatus.Downloading or DownloadStatus.AwaitingConfirmation
+                or DownloadStatus.Installing or DownloadStatus.Paused or DownloadStatus.Verifying,
+            s is DownloadStatus.Downloading or DownloadStatus.Installing or DownloadStatus.Verifying);
+    }
+
+    partial void OnStatusChanged(DownloadStatus value) => PublishSnapshot();
+    partial void OnBytesReadChanged(long value) => PublishSnapshot();
+    partial void OnTotalBytesChanged(long? value) => PublishSnapshot();
+    partial void OnMessageChanged(string? value) => PublishSnapshot();
     public bool NeedsAction => Status is DownloadStatus.AwaitingConfirmation;
     public bool CanCancel => IsActive;
     public bool CanRetry => Status is DownloadStatus.Failed or DownloadStatus.Cancelled;

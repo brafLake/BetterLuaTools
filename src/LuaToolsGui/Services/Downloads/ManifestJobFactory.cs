@@ -88,7 +88,9 @@ public class ManifestJobFactory(
         bool isManifestSlot = slot == "manifest";
         return new DownloadJob(
             isManifestSlot ? DownloadKind.DenuvoManifest : DownloadKind.DenuvoFix,
-            $"denuvo:{fixId}:{slot}",
+            // appId is part of the key: a fixId shared between games must not make the second game
+            // reuse the first one's active queue item (and its files).
+            $"denuvo:{appId}:{fixId}:{slot}",
             appId,
             gameName,
             fixTitle,
@@ -106,9 +108,9 @@ public class ManifestJobFactory(
                         string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName));
                 return DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
             },
-            (file, _, _) => Task.FromResult(isManifestSlot
-                ? InstallDenuvoManifest(file, appId, gameName)
-                : ApplyDenuvoFix(file, appId, fixId, gameName)),
+            (file, item, ct) => Task.FromResult(isManifestSlot
+                ? InstallDenuvoManifest(file, appId, gameName, fixId)
+                : ApplyDenuvoFix(file, appId, fixId, gameName, ct)),
             ConfirmAsync: null,
             OnFinished: onFinished);
     }
@@ -119,14 +121,36 @@ public class ManifestJobFactory(
     // luavault, and fix zips/manifests from the local fixcache (filled by every successful download).
     // No server request is attempted in the fallback path.
 
-    private static string FixCachePath(string fixId, string slot, string fallbackName)
+    private static string FixCachePath(long appId, string fixId, string slot, string fallbackName)
     {
+        // Per (appid, fixId): two games sharing a fixId (generic fixes) must not share cache files.
         string root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "LuaToolsGui", "fixcache", SafeFixKey(fixId));
+            "LuaToolsGui", "fixcache", appId.ToString(), SafeFixKey(fixId));
         string ext = Path.GetExtension(fallbackName);
         if (string.IsNullOrEmpty(ext)) ext = ".bin";
         return Path.Combine(root, slot + ext);
+    }
+
+    /// <summary>Marker for a fix that only has the "manifest" slot (version-pinning lua): records that
+    /// it was applied so /fixes and the Fixes page stop offering it again.</summary>
+    private static string ManifestMarkerPath(long appId, string fixId) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "LuaToolsGui", "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
+
+    /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or
+    /// (for manifest-only fixes) the manifest-applied marker.</summary>
+    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix)
+    {
+        if (installDir is not null)
+        {
+            try { if (File.Exists(GetFixRecordPath(installDir, fix.Id))) return true; } catch { }
+        }
+        if (!fix.HasFix && fix.HasManifest)
+        {
+            try { return File.Exists(ManifestMarkerPath(appId, fix.Id)); } catch { }
+        }
+        return false;
     }
 
     private static void SaveFixCache(string cachePath, string sourcePath)
@@ -173,7 +197,7 @@ public class ManifestJobFactory(
         {
             return await api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct);
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             string? vaultText = TryGetVaultLua(appId);
@@ -188,14 +212,14 @@ public class ManifestJobFactory(
         string fixId, string slot, string fallbackName, long appId, string fixTitle,
         IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
-        string cache = FixCachePath(fixId, slot, fallbackName);
+        string cache = FixCachePath(appId, fixId, slot, fallbackName);
         try
         {
             var file = await api.DownloadDenuvoAsync(fixId, slot, fallbackName, progress, ct);
             SaveFixCache(cache, file.FilePath);
             return file;
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             // 1) same slot downloaded successfully before: replay from the local fix cache.
@@ -213,12 +237,22 @@ public class ManifestJobFactory(
             //    or in the fix title (the API uses the build id as title).
             if (slot == "manifest")
             {
-                var m = Regex.Match(fallbackName ?? "", @"(\d{6,})(?!.*\d)");
-                if (!m.Success) m = Regex.Match(fixTitle ?? "", @"(\d{6,})");
-                string? vaultText = m.Success ? TryGetVaultLua(appId, m.Groups[1].Value) : null;
+                // The build id may live in the server filename ("<appid>_<buildid>.lua") OR only in the
+                // fix title (the API often uses the build id as title). Try the filename first, then
+                // the title, then fall back to the other one when the first lookup misses the vault.
+                var mf = Regex.Match(fallbackName ?? "", @"(\d{6,})(?!.*\d)");
+                var mt = Regex.Match(fixTitle ?? "", @"(\d{6,})");
+                string? vaultText = null;
+                string? usedBuild = null;
+                foreach (var cand in new[] { mf.Success ? mf.Groups[1].Value : null, mt.Success ? mt.Groups[1].Value : null })
+                {
+                    if (string.IsNullOrEmpty(cand)) continue;
+                    vaultText = TryGetVaultLua(appId, cand);
+                    if (vaultText is not null) { usedBuild = cand; break; }
+                }
                 if (vaultText is not null)
                 {
-                    PluginLog.Log($"DenuvoDownload fix={fixId} slot=manifest: server failed ({ex.Message}); using luavault build {m.Groups[1].Value}");
+                    PluginLog.Log($"DenuvoDownload fix={fixId} slot=manifest: server failed ({ex.Message}); using luavault build {usedBuild}");
                     string staged = StageTextFile(fallbackName ?? "manifest.lua", vaultText);
                     return new DownloadedFile(staged, fallbackName ?? "manifest.lua");
                 }
@@ -652,11 +686,13 @@ public class ManifestJobFactory(
     /// the lua directories listed in <c>opensteamtool.toml</c>'s <c>[lua] paths</c> — which includes the
     /// <c>config/stplug-in</c> we just wrote to — so the write itself applies the change live.
     /// </remarks>
-    private JobResult InstallDenuvoManifest(DownloadedFile file, long appId, string gameName)
+    private JobResult InstallDenuvoManifest(DownloadedFile file, long appId, string gameName, string fixId)
     {
         try
         {
-            bool isZip = file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            // Sniff the bytes (PK magic), never the extension: the server/R2 naming is unreliable
+            // (zip bytes under .lua corrupts the live lua; bare lua under .zip fails to unzip).
+            bool isZip = IsZip(file.FilePath);
             var result = isZip
                 ? installer.InstallZip(file.FilePath, appId, forceLocked: true)
                 : installer.InstallLuaFile(file.FilePath, appId, forceLocked: true);
@@ -667,6 +703,21 @@ public class ManifestJobFactory(
                 toast.Show(Resources.Strings.Fixes_Toast_InstallFailed, err, error: true);
                 return new JobResult(false, err);
             }
+
+            // Remember that the manifest (version pin) landed so a manifest-only fix reads as applied
+            // and is not downloaded again (a manifest-only apply used to leave no trace at all).
+            try
+            {
+                string marker = ManifestMarkerPath(appId, fixId);
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                File.WriteAllText(marker, SerializeRecord(new DenuvoFixRecord
+                {
+                    AppId = appId,
+                    FixId = fixId,
+                    AppliedAt = DateTimeOffset.UtcNow.ToString("o"),
+                }));
+            }
+            catch { /* marker is a convenience; the lua is already installed */ }
 
             string message = string.Format(Resources.Strings.Fixes_Toast_FixInstalled_Body, gameName);
             toast.Show(Resources.Strings.Fixes_Toast_FixInstalled, message);
@@ -701,7 +752,7 @@ public class ManifestJobFactory(
     /// So the record starts as a promise and ends as a fact, and a crash in between still leaves
     /// something the user can revert.
     /// </remarks>
-    private JobResult ApplyDenuvoFix(DownloadedFile file, long appId, string fixId, string gameName)
+    private JobResult ApplyDenuvoFix(DownloadedFile file, long appId, string fixId, string gameName, CancellationToken ct = default)
     {
         try
         {
@@ -728,15 +779,28 @@ public class ManifestJobFactory(
             using var archive = ZipFile.OpenRead(file.FilePath);
             var plan = new List<(string RelPath, string Dest, string? BakRel, ZipArchiveEntry Entry)>();
             int failed = 0;
+            // Upper bounds against a hostile/corrupt zip (zip bomb filling the disk).
+            const long MaxEntryBytes = 8L * 1024 * 1024 * 1024;
+            const long MaxTotalBytes = 32L * 1024 * 1024 * 1024;
+            long plannedBytes = 0;
 
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
                 string relPath = entry.FullName.Replace('\\', '/');
 
+                // Never let a fix archive write into the revert-record folder: a planted record could
+                // forge another fix's backup mapping (or its own record with null hashes). Real game
+                // files never live under .luatools-fix/.
+                string normalized = relPath.TrimStart('/');
+                if (normalized.Equals(FixRecordDir, StringComparison.OrdinalIgnoreCase)
+                    || normalized.StartsWith(FixRecordDir + "/", StringComparison.OrdinalIgnoreCase))
+                { failed++; continue; }
+
                 // A zip entry naming its way out of the game folder is never legitimate; skip it and
                 // count it, rather than writing wherever it points.
                 if (ResolveInside(installDir, entry.FullName) is not { } dest) { failed++; continue; }
+                if (entry.Length > MaxEntryBytes || (plannedBytes += entry.Length) > MaxTotalBytes) { failed++; continue; }
 
                 // Backups are keyed by the FULL relative path, not just the file name: fix archives
                 // routinely ship the same name in several folders (steam_api64.dll, config.ini), and
@@ -769,9 +833,11 @@ public class ManifestJobFactory(
 
             // ── Phase 3: apply, recording what really happened rather than what was planned. ───────
             var applied = new List<DenuvoFixRecordEntry>(plan.Count);
+            bool interrupted = false;
 
             foreach (var (relPath, dest, bakRel, entry) in plan)
             {
+                if (ct.IsCancellationRequested) { interrupted = true; break; } // stop between entries, still settle below
                 try
                 {
                     DenuvoFixRecordEntry recordEntry;
@@ -810,6 +876,29 @@ public class ManifestJobFactory(
             }
 
             // ── Phase 4: settle. Replace the promise with the facts. ───────────────────────────────
+            if (applied.Count == 0)
+            {
+                // Nothing landed: the provisional record is a lie (it lists files with no backup and
+                // would make /fixes and the Fixes page report the fix as applied). Remove it, drop any
+                // backups created for entries that then failed to extract, and do NOT index it.
+                try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
+                try
+                {
+                    string backupDir = Path.Combine(fixDir, fixKey);
+                    if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true);
+                }
+                catch { }
+                string failErr = interrupted
+                    ? Resources.Strings.Err_CancelledByUser
+                    : plan.Count == 0
+                        ? Resources.Strings.Fixes_Toast_InstallFailed_Body
+                        : string.Format(Resources.Strings.Fixes_Toast_PartiallyApplied_Body, failed);
+                if (!interrupted)
+                    toast.Show(plan.Count == 0 ? Resources.Strings.Fixes_Toast_InstallFailed : Resources.Strings.Fixes_Toast_CouldntApply,
+                        failErr, error: true);
+                return new JobResult(false, failErr);
+            }
+
             record.Files = applied;
             try { File.WriteAllText(recordPath, SerializeRecord(record)); }
             catch { /* the provisional record from phase 2 stands: over-broad, but still revertable */ }
@@ -818,6 +907,13 @@ public class ManifestJobFactory(
             // backed up, so the fix IS applied and must be listable and revertable. The index is only a
             // hint, so a failure to update it is not a failure to apply.
             fixIndex.Add(appId, fixId, gameName, installDir, record.AppliedAt, record.Files.Count);
+
+            if (interrupted)
+            {
+                string cancelErr = string.Format(Resources.Strings.Fixes_Toast_PartiallyApplied_Body, failed + (plan.Count - applied.Count));
+                toast.Show(Resources.Strings.Fixes_Toast_PartiallyApplied, cancelErr, error: true);
+                return new JobResult(false, cancelErr, installDir);
+            }
 
             if (failed > 0)
             {
@@ -1028,6 +1124,10 @@ public class ManifestJobFactory(
             string backupDir = Path.Combine(installDir, FixRecordDir, SafeFixKey(fixId));
             try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true); } catch { }
             try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
+
+            // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
+// the UI would keep reading them as applied after a revert).
+            try { string marker = ManifestMarkerPath(appId, fixId); if (File.Exists(marker)) File.Delete(marker); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the
             // stale entry is pruned on the next read anyway, since its record file is now gone.

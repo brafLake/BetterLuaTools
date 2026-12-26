@@ -137,13 +137,33 @@ public class CacheService
 
     // ── Loaded-apps notification list ────────────────────────────────
 
-    /// <summary>Appids surfaced as "recently loaded" on the store page (dismissable).</summary>
-    public IReadOnlyList<long> GetLoadedAppIds() => _cache.LoadedAppIds;
+    // All LoadedAppIds access goes through _loadedGate: callers run on install threads (RecordLoaded),
+    // HTTP threads (Dismiss/Remove) and the UI, and GetLoadedAppIds used to hand out the live List.
+    private readonly object _loadedGate = new();
+
+    /// <summary>Appids surfaced as "recently loaded" on the store page (dismissable). Returns a copy.</summary>
+    public IReadOnlyList<long> GetLoadedAppIds()
+    {
+        lock (_loadedGate) return _cache.LoadedAppIds.ToArray();
+    }
 
     public void SaveLoadedAppIds(IEnumerable<long> ids)
     {
-        _cache.LoadedAppIds = ids.Distinct().ToList();
+        lock (_loadedGate) _cache.LoadedAppIds = ids.Distinct().ToList();
         Save();
+    }
+
+    /// <summary>Add one appid atomically (read-modify-write under one lock; two concurrent installs used
+    /// to overwrite each other's SaveLoadedAppIds).</summary>
+    public void AddLoadedAppId(long id)
+    {
+        bool changed;
+        lock (_loadedGate)
+        {
+            changed = !_cache.LoadedAppIds.Contains(id);
+            if (changed) _cache.LoadedAppIds.Add(id);
+        }
+        if (changed) Save();
     }
 
     // ── Downloads tab history ────────────────────────────────────────
@@ -208,7 +228,7 @@ public class CacheService
     /// <summary>Clear the loaded-apps notification list (ReadLoadedApps → DismissLoadedApps).</summary>
     public void ClearLoadedAppIds()
     {
-        _cache.LoadedAppIds = [];
+        lock (_loadedGate) _cache.LoadedAppIds = [];
         Save();
     }
 
@@ -216,8 +236,9 @@ public class CacheService
     /// removed) so a removed game doesn't linger in the "recently added" popup.</summary>
     public void RemoveLoadedAppId(long id)
     {
-        if (_cache.LoadedAppIds.Remove(id))
-            Save();
+        bool removed;
+        lock (_loadedGate) removed = _cache.LoadedAppIds.Remove(id);
+        if (removed) Save();
     }
 
     /// <summary>True once the first-run onboarding overlay has been completed (or auto-skipped because the

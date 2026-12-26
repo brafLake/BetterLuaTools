@@ -16,13 +16,50 @@ namespace LuaToolsGui.Services;
 /// </summary>
 internal static class SteamAppInfoShardCache
 {
+    // Appids whose shard must be dropped again once Steam is stopped. Invalidation usually runs while
+    // Steam is running (hot-add): a shard can be locked, or the client can flush its in-memory appinfo
+    // back to disk on shutdown and resurrect the file after we deleted it. Retrying at restart time
+    // (after StopSteam) catches both cases. In-memory only: a fresh process starts with an empty set.
+    private static readonly object PendingGate = new();
+    private static readonly HashSet<long> Pending = new();
+
+    private static void AddPending(long appId)
+    {
+        lock (PendingGate) Pending.Add(appId);
+    }
+
+    /// <summary>Try every remembered appid once (call after StopSteam, before relaunching Steam) and drop
+    /// the ones that succeeded.</summary>
+    public static void InvalidatePending(string? steamDir)
+    {
+        if (string.IsNullOrWhiteSpace(steamDir)) return;
+        long[] ids;
+        lock (PendingGate) ids = Pending.ToArray();
+        foreach (long appId in ids)
+        {
+            if (TryInvalidate(steamDir, appId))
+                lock (PendingGate) Pending.Remove(appId);
+        }
+    }
+
     public static void Invalidate(string? steamDir, long appId)
     {
-        if (appId <= 0 || appId > int.MaxValue || string.IsNullOrWhiteSpace(steamDir)) return;
+        if (appId <= 0 || appId > uint.MaxValue || string.IsNullOrWhiteSpace(steamDir)) return;
+        // Remembered even when the delete "succeeded": while Steam runs it may rewrite the shard (or a
+        // locked shard silently stays), so the restart path retries once the client is stopped.
+        AddPending(appId);
+        TryInvalidate(steamDir, appId);
+    }
+
+    /// <summary>Returns true when no matching shard failed to delete (including "none matched").</summary>
+    private static bool TryInvalidate(string steamDir, long appId)
+    {
+        if (appId <= 0 || appId > uint.MaxValue || string.IsNullOrWhiteSpace(steamDir)) return false;
+        bool failed = false;
         try
         {
             string dir = Path.Combine(steamDir, "appcache", "appinfo");
-            if (!Directory.Exists(dir)) return;
+            if (!Directory.Exists(dir)) return true;
 
             // Record KV stream starts with: 02 01 00 00 00 <appid LE 4 bytes> (type 2 = int, key index 1 =
             // "appid"), preceded by five zero bytes after the record's SHA-1. A relaxed plain-byte match
@@ -33,9 +70,6 @@ internal static class SteamAppInfoShardCache
             strict[6] = (byte)((appId >> 8) & 0xFF);
             strict[7] = (byte)((appId >> 16) & 0xFF);
             strict[8] = (byte)((appId >> 24) & 0xFF);
-            byte[] loose = new byte[5];
-            loose[0] = 0x02; loose[1] = 0x01;
-            loose[2] = strict[5]; loose[3] = strict[6]; loose[4] = strict[7];
             // The 4th appid byte lives at strict[8]; the loose pattern needs 6 bytes.
             byte[] looseNeedle = new byte[6];
             looseNeedle[0] = 0x02; looseNeedle[1] = 0x01;
@@ -49,17 +83,20 @@ internal static class SteamAppInfoShardCache
                     if (!Contains(bytes, strict, strictPrefix: true) && !Contains(bytes, looseNeedle, strictPrefix: false)) continue;
                     File.Delete(file);
                 }
-                catch { /* locked or unreadable cache shard: the next start can still refetch it */ }
+                catch { failed = true; /* locked or unreadable cache shard: retried at the next restart */ }
             }
         }
-        catch { /* best effort: never fail an add/restart over cache invalidation */ }
+        catch { failed = true; /* best effort: never fail an add/restart over cache invalidation */ }
+        return !failed;
     }
 
     private static bool Contains(byte[] bytes, byte[] needle, bool strictPrefix)
     {
         int len = needle.Length;
         int last = bytes.Length - len;
-        for (int i = strictPrefix ? 5 : 0; i <= last; i++)
+        // Start at 0 so a record at the very beginning of the shard is found too; the strict prefix
+        // test needs five preceding zero bytes and simply fails for i < 5.
+        for (int i = 0; i <= last; i++)
         {
             bool match = true;
             for (int j = 0; j < len; j++)
@@ -68,7 +105,7 @@ internal static class SteamAppInfoShardCache
             }
             if (!match) continue;
             if (!strictPrefix) return true;
-            if (bytes[i - 5] == 0 && bytes[i - 4] == 0 && bytes[i - 3] == 0 && bytes[i - 2] == 0 && bytes[i - 1] == 0) return true;
+            if (i >= 5 && bytes[i - 5] == 0 && bytes[i - 4] == 0 && bytes[i - 3] == 0 && bytes[i - 2] == 0 && bytes[i - 1] == 0) return true;
         }
         return false;
     }

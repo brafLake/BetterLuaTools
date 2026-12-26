@@ -90,8 +90,11 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         // by a fixed User-Agent rather than a token, so guests can check availability.
         var req = new HttpRequestMessage(HttpMethod.Get, $"{AppConfig.ManifestBackendUrl}/check_apis?appid={appid}");
         req.Headers.TryAddWithoutValidation("User-Agent", AppConfig.ManifestBackendUserAgent);
-        var res = await _http.SendAsync(req, ct);
-        if (!res.IsSuccessStatusCode) return [];
+        using var res = await _http.SendAsync(req, ct);
+        // A non-2xx here is a backend error (429/500/401), not "this game has no sources". Returning []
+        // made the add flow report "no source available" instead of retrying / surfacing the failure.
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"Check sources failed ({(int)res.StatusCode})");
         return await ReadJsonAsync<Dictionary<string, string>>(res, ct) ?? [];
     }
 

@@ -66,9 +66,11 @@ public class CefInjectorService : IHostedService
 
     // Persistent CDP WebSocket per tab (keyed by tab id), reused across calls so the fast RPC-drain
     // loop doesn't pay a connect handshake every tick. Opened lazily, evicted (and reopened next call)
-    // on any socket error. Touched only from the single InjectionLoop task (+ StopAsync on shutdown),
-    // so no locking is needed. _cdpId hands out unique CDP command ids for response correlation.
-    private readonly Dictionary<string, ClientWebSocket> _sockets = new();
+    // on any socket error. The loop, background RPC tasks and StopAsync may touch this concurrently, so
+    // it is a ConcurrentDictionary. _cdpGate serializes request/response exchanges on the sockets
+    // (CDP ids correlate responses, but two concurrent ReceiveAsync on one WebSocket are illegal).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ClientWebSocket> _sockets = new();
+    private readonly SemaphoreSlim _cdpGate = new(1, 1);
     private int _cdpId;
 
     // CDP is opened by the `.cef-enable-remote-debugging` junction PluginInstallerService manages, not by
@@ -149,8 +151,8 @@ public class CefInjectorService : IHostedService
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _cts?.Cancel();
-        foreach (var ws in _sockets.Values)
-            try { ws.Dispose(); } catch { /* best effort on shutdown */ }
+        foreach (var kv in _sockets)
+            try { kv.Value.Dispose(); } catch { /* best effort on shutdown */ }
         _sockets.Clear();
         return Task.CompletedTask;
     }
@@ -267,8 +269,14 @@ public class CefInjectorService : IHostedService
     {
         try
         {
+            // Claim atomically: take each pending entry out of _pending in the same JS evaluation that
+            // snapshots it (deleting keys keeps the object identity used by ltCall). If the delivery of
+            // a response then fails, the request is NOT re-executed on the next tick (non-idempotent
+            // POSTs like StartLuaToolsAdd used to be replayed); the page's polyfill timeout surfaces it.
             var pendingJson = await EvaluateReturnAsync(tabId, wsUrl,
-                "JSON.stringify(Object.keys(window.Millennium._pending||{}).map(function(k){var r=window.Millennium._pending[k];return{k:k,m:r.method,a:JSON.stringify(r.args)}}))", ct);
+                "(function(){var M=window.Millennium;if(!M||!M._pending)return '[]';var p=M._pending,out=[];" +
+                "for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){var r=p[k];delete p[k];if(r)out.push({k:k,m:r.method,a:JSON.stringify(r.args||{})});}}" +
+                "return JSON.stringify(out);})()", ct);
 
             if (string.IsNullOrWhiteSpace(pendingJson) || pendingJson == "[]" || pendingJson == "null")
                 return;
@@ -276,28 +284,38 @@ public class CefInjectorService : IHostedService
             var pending = JsonSerializer.Deserialize<List<PendingRequest>>(pendingJson, JsonOpts);
             if (pending is null or { Count: 0 }) return;
 
-            var responses = new List<object>();
-            foreach (var req in pending)
+            // Execute and deliver OFF the injection loop: a slow backend call (fixes API, restart Steam,
+            // install dialog...) must not stall status polls or re-injection for every tab. Requests of
+            // one batch are still answered in order; CDP exchanges are serialized by _cdpGate.
+            _ = Task.Run(async () =>
             {
-                try
+                foreach (var req in pending)
                 {
-                    var result = await CallBackendMethod(req.m ?? "", req.a ?? "{}");
-                    responses.Add(new { v = JsonSerializer.Deserialize<object>(result) ?? result });
+                    object resp;
+                    try
+                    {
+                        var result = await CallBackendMethod(req.m ?? "", req.a ?? "{}");
+                        resp = new { v = JsonSerializer.Deserialize<object>(result) ?? result };
+                    }
+                    catch (Exception ex)
+                    {
+                        resp = new { e = ex.Message };
+                    }
+                    try
+                    {
+                        var keyArray = JsonSerializer.Serialize(new[] { req.k ?? "" });
+                        var respArray = JsonSerializer.Serialize(new[] { resp });
+                        // Deliver straight into the page's pending promise resolvers. The old path wrote
+                        // into _readyResponses and relied on a 50 ms page timer to pick it up; Chrome
+                        // throttles timers hard in the hidden Big Picture store webview, so that timer
+                        // could take minutes to settle. The fallback keeps older polyfills working when
+                        // __ltDeliver is absent.
+                        await EvaluateReturnAsync(tabId, wsUrl,
+                            "(function(ks,rr){var M=window.Millennium;if(!M)return;for(var i=0;i<ks.length;i++){var id=ks[i];try{if(typeof M.__ltDeliver==='function'){M.__ltDeliver(id,rr[i]);}else{M._readyResponses[id]=rr[i];}}catch(e){}}})(" + keyArray + "," + respArray + ");", ct);
+                    }
+                    catch { }
                 }
-                catch (Exception ex)
-                {
-                    responses.Add(new { e = ex.Message });
-                }
-            }
-
-            var keysArray = JsonSerializer.Serialize(pending.Select(p => p.k ?? "").ToArray());
-            var respArray = JsonSerializer.Serialize(responses);
-            // Deliver straight into the page's pending promise resolvers. The old path wrote into
-            // _readyResponses and relied on a 50 ms page timer to pick it up; Chrome throttles timers
-            // hard in the hidden Big Picture store webview, so that timer could take minutes to settle.
-            // The fallback keeps older polyfills working when __ltDeliver is absent.
-            await EvaluateReturnAsync(tabId, wsUrl,
-                "(function(ks,rr){var M=window.Millennium;if(!M)return;for(var i=0;i<ks.length;i++){var id=ks[i];try{if(typeof M.__ltDeliver==='function'){M.__ltDeliver(id,rr[i]);}else{M._readyResponses[id]=rr[i];delete M._pending[id];}}catch(e){}}})(" + keysArray + "," + respArray + ");", ct);
+            }, ct);
         }
         catch { }
     }
@@ -372,16 +390,17 @@ public class CefInjectorService : IHostedService
             catch { }
         }
 
+        using var callCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var url = BaseUrl + path;
         if (mapping.HttpMethod == "GET")
         {
-            return await _http.GetStringAsync(url);
+            return await _http.GetStringAsync(url, callCts.Token);
         }
         else
         {
             var content = new StringContent(argsRaw ?? "{}", Encoding.UTF8, "application/json");
-            var resp = await _http.PostAsync(url, content);
-            return await resp.Content.ReadAsStringAsync();
+            using var resp = await _http.PostAsync(url, content, callCts.Token);
+            return await resp.Content.ReadAsStringAsync(callCts.Token);
         }
     }
 
@@ -457,8 +476,11 @@ public class CefInjectorService : IHostedService
     /// old open-per-call code, minus the handshake cost on the happy path).</summary>
     private async Task<string> EvaluateReturnAsync(string tabId, string wsUrl, string expression, CancellationToken ct, bool awaitPromise = false)
     {
+        bool acquired = false;
         try
         {
+            await _cdpGate.WaitAsync(ct);
+            acquired = true;
             var ws = await GetSocketAsync(tabId, wsUrl, ct);
             int id = ++_cdpId;
             var cmd = new { id, method = "Runtime.evaluate", @params = new { expression, returnByValue = true, awaitPromise } };
@@ -469,21 +491,23 @@ public class CefInjectorService : IHostedService
             using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
 
-            // Each CDP message is one WS message (possibly multi-frame). Read whole messages until we get
-            // the one carrying our id. We never enable any CDP domain, so in practice the only traffic is
-            // our own responses. The id check is just defensive against any stray event frames.
+            // Each CDP message is one WS message (possibly multi-frame). Accumulate the raw bytes and
+            // decode UTF-8 once at the end of the message: decoding each frame separately corrupts
+            // multi-byte characters split across frame boundaries. Read whole messages until we get
+            // the one carrying our id. We never enable any CDP domain, so in practice the only traffic
+            // is our own responses. The id check is just defensive against any stray event frames.
             while (!linked.Token.IsCancellationRequested)
             {
-                var sb = new StringBuilder();
+                using var ms = new MemoryStream();
                 WebSocketReceiveResult result;
                 do
                 {
                     result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), linked.Token);
                     if (result.MessageType == WebSocketMessageType.Close) { EvictSocket(tabId); return ""; }
-                    sb.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                    ms.Write(buffer, 0, result.Count);
                 } while (!result.EndOfMessage);
 
-                var responseText = sb.ToString();
+                var responseText = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
                 JsonElement root;
                 try { using var doc = JsonDocument.Parse(responseText); root = doc.RootElement.Clone(); }
                 catch { continue; } // unparseable frame. Keep reading
@@ -507,9 +531,14 @@ public class CefInjectorService : IHostedService
         }
         catch (Exception ex)
         {
+            if (ex is OperationCanceledException && ct.IsCancellationRequested) return ""; // shutting down
             _log.LogDebug("EvaluateReturnAsync: CDP call failed: {Message}", ex.Message);
             EvictSocket(tabId);
             return "";
+        }
+        finally
+        {
+            if (acquired) _cdpGate.Release();
         }
     }
 
@@ -593,7 +622,14 @@ var pending={},ready={},resolvers={},reqId=0;
 function ltCall(p,m,a){
   var i='_ltr_'+(++reqId);
   pending[i]={method:m,args:a,ts:Date.now()};
-  return new Promise(function(rv,rj){resolvers[i]={rv:rv,rj:rj};});
+  return new Promise(function(rv,rj){
+    var done=false;
+    var timer=setTimeout(function(){if(done)return;done=true;delete resolvers[i];delete pending[i];rj(new Error('LuaTools did not respond'));},25000);
+    resolvers[i]={
+      rv:function(v){if(done)return;done=true;clearTimeout(timer);rv(v);},
+      rj:function(e){if(done)return;done=true;clearTimeout(timer);rj(e);}
+    };
+  });
 }
 function ltDeliver(i,r){
   var x=resolvers[i];
