@@ -22,7 +22,15 @@ internal static class AtomicFile
         try
         {
             fill(tmp);
-            File.Move(tmp, path, overwrite: true);
+            for (int attempt = 1; ; attempt++)
+            {
+                try { File.Move(tmp, path, overwrite: true); break; }
+                // An antivirus or a backup may hold the file for a moment.
+                catch (Exception ex) when (attempt < 6 && ex is (IOException or UnauthorizedAccessException))
+                {
+                    Thread.Sleep(20 * attempt);
+                }
+            }
         }
         catch
         {

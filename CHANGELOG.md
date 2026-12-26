@@ -20,6 +20,8 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- **Installing our Steam DLL failed when the app was started from PowerShell 7**.
+- **Saving settings or the download history failed** if an antivirus was holding the file at that moment. It tries again.
 - **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.
 - **Re-adding a game could silently pin an old build**: when lua.tools failed and the luavault had no `Default` lua, the first stored variant was used, even a version-pinned `Build` or a preset. Only `Default` is used now, as already documented.
 - **Big Picture game page showed "Add" on games already added** until the backend answered. The row now waits for the answer.

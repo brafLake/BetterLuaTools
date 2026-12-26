@@ -25,6 +25,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7 (even through our app), its modules come first and Get-FileHash does not load.
+$env:PSModulePath = "$PSHOME\Modules"
 if (-not $DataDir) { $DataDir = Join-Path $env:APPDATA 'LuaToolsGui' }
 $logPath = Join-Path $DataDir 'betterluatools.log'
 
