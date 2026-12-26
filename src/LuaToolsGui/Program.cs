@@ -14,8 +14,13 @@ public static class Program
     public static void Main(string[] args)
     {
         // MUST run before any WPF/UI work: handles Velopack install/update hooks,
-        // then no-ops on a normal launch.
-        VelopackApp.Build().Run();
+        // then no-ops on a normal launch. The uninstall fast hook restores the Steam files.
+        VelopackApp.Build()
+            .OnBeforeUninstallFastCallback(_ => Services.BetterLuaToolsBootstrap.BeforeUninstall())
+            .Run();
+        // Velopack hook invocations must exit immediately; Run() normally terminates the process for
+        // them, this guard covers any hook that returns instead of exiting.
+        if (args.Any(a => a.StartsWith("--veloapp-", StringComparison.OrdinalIgnoreCase))) return;
 
         // Headless stats helper (Game tools page): bound to one game through Steam's API, so it must be its
         // own process. Leave before the UI culture, protocol registration and single-instance mutex below —
@@ -25,6 +30,11 @@ public static class Program
             Environment.ExitCode = Services.GameData.StatsHelper.Run(helperAppId);
             return;
         }
+
+        // BetterLuaTools payload (only present in the Velopack Setup / Portable builds): deploy the
+        // bpm-mod frontends and apply the BetterSteamTools hot-add patch to Steam (UAC once). Runs
+        // before the single-instance mutex so this fork can take over from an official LuaTools.
+        Services.BetterLuaToolsBootstrap.RunOnStartup();
 
         // Set the UI culture before any WPF element is created, so x:Static resource lookups (which
         // resolve once at parse time) pick up the right language from the first frame.

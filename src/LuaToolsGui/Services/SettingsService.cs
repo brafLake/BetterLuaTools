@@ -51,6 +51,10 @@ public class AppSettings
     // "off" (never use Ryuu, not even its fixes list). Null = default ("fallback").
     public string? RyuuMode { get; set; }
 
+    // First-run Ryuu's Manifest intro popup was already shown (one-time teaching dialog). Null/false =
+    // not shown yet. Persisted so the popup opens exactly once per user.
+    public bool? RyuuIntroSeen { get; set; }
+
     // When true, register the app to launch on Windows sign-in (HKCU …\Run). Nullable so "never set"
     // (→ default OFF) is distinguishable from an explicit choice.
     public bool? StartWithWindows { get; set; }
@@ -166,6 +170,13 @@ public class SettingsService
         set { _settings.RyuuMode = string.IsNullOrWhiteSpace(value) || value == "fallback" ? null : value; Save(); }
     }
 
+    /// <summary>True once the first-run Ryuu's Manifest teaching popup has been shown.</summary>
+    public bool RyuuIntroSeen
+    {
+        get => _settings.RyuuIntroSeen ?? false;
+        set { _settings.RyuuIntroSeen = value ? true : null; Save(); }
+    }
+
     /// <summary>When true, the app is registered to launch on Windows sign-in (default OFF).</summary>
     public bool StartWithWindows
     {
@@ -261,6 +272,7 @@ public class SettingsService
             && _settings.HubcapApiKey is null
             && _settings.RyuuAuthKey is null
             && _settings.RyuuMode is null
+            && _settings.RyuuIntroSeen is null
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
             && _settings.FastFetch is null;

@@ -13,7 +13,12 @@ public class ApiException(string message, HttpStatusCode? status = null) : Excep
     public HttpStatusCode? Status { get; } = status;
 }
 
-public record DownloadedFile(string FilePath, string FileName);
+public record DownloadedFile(string FilePath, string FileName)
+{
+    /// <summary>Optional label of the provider that actually served the bytes (e.g. "Ryuu's Manifest"
+    /// when the lua.tools request failed and the Ryuu fallback answered). Null = use the caller's source name.</summary>
+    public string? Provider { get; init; }
+}
 
 /// <summary>One fix listed in Ryuu's Manifest public database (generator.ryuu.lol/files/fixes.json).</summary>
 public sealed class RyuuFixEntry
@@ -199,8 +204,14 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
 
     /// <summary>
     /// Optional fallback for the lua.tools daily limit: Ryuu's Manifest public API (generator.ryuu.lol).
-    /// Downloads the generated .lua for an appid with the user's own auth_key (X-Auth-Key header,
-    /// never logged). No lua.tools quota is involved; Ryuu's account limits and terms apply to its service.
+    /// Downloads the generated manifest bundle for an appid with the user's own auth_key (X-Auth-Key
+    /// header, never logged): GET api/download/{appid}?file_type=manifest returns a ZIP with
+    /// &lt;appid&gt;.lua (with ACTIVE setManifestid pins) plus the depot .manifest files, exactly what the
+    /// LuaTools manifest pipeline installs through LuaInstaller.InstallZip. The bare ?file_type=lua
+    /// endpoint returns a lua whose setManifestid lines are commented out and carries no manifests, which
+    /// made Steam install only depots that happened to be cached in depotcache (e.g. GTA Vice City DE
+    /// installed only the 283 MB shared redistributable depot and missed the game depot).
+    /// No lua.tools quota is involved; Ryuu's account limits and terms apply to its service.
     /// When Ryuu has nothing generated yet (404), asks for generation once (/request?appid=) and retries
     /// once after a short wait.
     /// </summary>
@@ -215,7 +226,8 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
             return await _ryuuHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         }
 
-        var res = await GetAsync($"api/download/{Uri.EscapeDataString(appid)}?file_type=lua");
+        string url = $"api/download/{Uri.EscapeDataString(appid)}?file_type=manifest";
+        var res = await GetAsync(url);
         if (res.StatusCode == HttpStatusCode.NotFound)
         {
             res.Dispose();
@@ -230,7 +242,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { /* generation is best-effort */ }
-            res = await GetAsync($"api/download/{Uri.EscapeDataString(appid)}?file_type=lua");
+            res = await GetAsync(url);
         }
         if (!res.IsSuccessStatusCode)
         {
@@ -248,7 +260,22 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         }
         try
         {
-            return await HttpFileDownloader.SaveResponseAsync(res, $"{appid}.lua", progress, ct);
+            DownloadedFile file = await HttpFileDownloader.SaveResponseAsync(res, $"{appid}.zip", progress, ct);
+            // Never hand a non-zip body (error page, JSON, bare lua) to InstallZip.
+            bool isZip = false;
+            try
+            {
+                using var fs = File.OpenRead(file.FilePath);
+                int b0 = fs.ReadByte(), b1 = fs.ReadByte();
+                isZip = b0 == 'P' && b1 == 'K';
+            }
+            catch { }
+            if (!isZip)
+            {
+                try { File.Delete(file.FilePath); } catch { }
+                throw new ApiException("Ryuu's Manifest: resposta inesperada (nao e um pacote zip de manifestos)");
+            }
+            return file with { Provider = "Ryuu's Manifest" };
         }
         finally { res.Dispose(); }
     }

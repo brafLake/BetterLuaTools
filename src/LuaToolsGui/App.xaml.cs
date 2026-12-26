@@ -231,7 +231,7 @@ public partial class App : Application
                     if (!st.DllMatches)
                     {
                         var t = _host.Services.GetRequiredService<ToastService>();
-                        Dispatcher.Invoke(() => t.Show("LuaTools", "Updating plugin. Steam will restart."));
+                        Dispatcher.Invoke(() => t.Show("BetterLuaTools", "Updating plugin. Steam will restart."));
                     }
                     await installer.InstallAsync(progress: null);
                 }
@@ -519,6 +519,10 @@ public partial class App : Application
                 if (configured) cache.OnboardingComplete = true;
                 else main.Onboarding.IsOpen = true;
             }
+
+            // First-run teaching popup for Ryuu's Manifest (+50 free downloads/day, optional fallback).
+            // Waits for the onboarding overlay to close when it is open; SettingsService remembers it.
+            window.ScheduleRyuuIntro(main.Onboarding);
         }
 
         if (url is not null)

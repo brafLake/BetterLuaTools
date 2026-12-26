@@ -61,7 +61,7 @@
 ### 离线回退
 - **luavault**（`%APPDATA%\LuaToolsGui\luavault\<appid>`）：添加时使用已下载的 `default` 变体；修复的 `manifest` 槽位使用 `BuildId` 与文件名 **或** 修复标题匹配的 `build` 变体。
 - **fixcache**（`%APPDATA%\LuaToolsGui\fixcache\<appid>\<修复键>\<slot>.<ext>`）：每次成功的修复下载都会复制到这里；若之后服务器失败（额度、网络或超时），直接使用缓存而不再请求。
-- **Ryuu's Manifest（可选回退/备用服务）**：在 *设置 > Ryuu's Manifest* 中点击用 Discord 连接（`generator.ryuu.lol/login?next=/api` — 需要加入 Ryuu 的 Discord 服务器），把 `/api` 页面显示的 `auth_key` 粘贴到输入框，并选择提供方（**lua.tools 优先、Ryuu 作为回退**［默认］、**Ryuu 优先** 或 **从不使用**）。当 lua.tools 失败（例如每天 25 次额度）且 luavault 没有副本时，会从 Ryuu 下载 `.lua`（`GET /api/download/{appid}?file_type=lua`，`X-Auth-Key`；若未生成则通过 `/request?appid=` 请求生成一次后重试）。配置 `auth_key` 后，Ryuu 针对已安装游戏的 **修复（fixes）** 也会出现在 BPM 的修复列表中（`generator.ryuu.lol/files/fixes.json`；使用密钥从 `/fixes/<文件>.zip` 下载，缓存在 `fixcache`，并使用同一回退机制）。Ryuu 免费方案为每天 50 次下载，受其自身限制与条款约束——这是用户自行选择的另一提供方，并不绕过 lua.tools 的额度。
+- **Ryuu's Manifest（可选回退/替代提供方；也提供 fixes）**：在 *设置 > Ryuu's Manifest* 中点击 **用 Discord 连接并复制 auth_key**（`generator.ryuu.lol/login?next=/api` - 需要加入 Ryuu 的 Discord 服务器），复制 `/api` 显示的 `auth_key` 并粘贴；选择提供方模式（**lua.tools 优先，Ryuu 作为回退** [默认]、**Ryuu 优先** 或 **从不使用 Ryuu**）。当 lua.tools 失败且 luavault 没有副本时，BetterLuaTools 下载 Ryuu 的 manifest 包（`GET /api/download/{appid}?file_type=manifest`，带 `X-Auth-Key`；404 时通过 `/request?appid=` 请求生成一次并重试一次），这是一个包含 `<appid>.lua`（有效的 `setManifestid` 行）和 depot `.manifest` 文件的 ZIP，通过正常的 `InstallZip` 流程安装并保存到 luavault。添加源选择器会把 **Ryuu** 显示为可用（*Ryuu 优先* 模式下排在其他源之前），当回退实际提供下载时添加状态显示 `via Ryuu's Manifest`。配置 `auth_key` 后，已安装游戏的 **Ryuu fixes** 也会出现在 BPM fixes 列表中（`generator.ryuu.lol/files/fixes.json`，公开；id 为 `ryuu:<文件名>`）：用密钥从 `/fixes/<文件名>` 下载，缓存到 `fixcache`，通过相同的 `ApplyDenuvoFix`/`RevertDenuvoFix` 流程应用/还原。Ryuu 免费额度为每天 50 次下载，受 Ryuu 自身限制和条款约束 - 它是用户自行选择的独立提供方，**不会**绕过 lua.tools 每天 25 次的配额。 首次启动时会弹出一次性引导说明如何连接；BPM 修复选择器会把每项标为 **LuaTools Fix** 或 **Ryuu's Manifest Fix**；所有模组提示气泡都会跟随 Steam 当前界面语言。
 - 如果两者都没有，该下载仍依赖 lua.tools（见“限制”）。
 
 ---
@@ -96,43 +96,33 @@ Steam CEF (Big Picture / GamepadUI and store)
 
 ## 安装
 
-### 最终用户（.exe 安装包 — 与 LuaTools 官方安装器相同风格）
+### 最终用户（Setup.exe + Portable.zip - 与官方 LuaTools v1.3.4 发布相同风格）
 
-1. 下载最新 Release 中的 **`BetterLuaTools-win-Setup.exe`**，双击运行（接受 UAC 提示）。
-2. 安装器是单文件自包含安装程序：将 BetterLuaTools 解压到 `Program Files\BetterLuaTools`，**内置未修改的官方前置组件**（LuaTools 1.3.4 便携 zip 与 BetterSteamTools v1.1.1 Release zip），并以管理员身份运行 `install.ps1 -Bootstrap` — 无需另行下载：
-   - 如果缺少 **LuaTools 1.3.4**，先安装内置的官方版本；
-   - 如果 Steam 目录缺少官方 **BetterSteamTools** DLL，先放入内置的官方版本（它们随后成为备份原件）；
-   - 备份原件，安装打过补丁的 `LuaTools.dll` 与 `bpm-mod` 前端，向 Steam 写入打过补丁的 `OpenSteamTool.dll`/`dwmapi.dll` 和 `[update] enabled = false`，并以普通桌面用户身份重启 LuaTools 与 Steam（Big Picture）。
-3. 要求：Windows 10/11 x64、Steam、管理员权限（UAC），Steam 中没有正在运行的游戏。如果 Steam 原已打开，会被关闭并以 Big Picture（`-gamepadui`）重启；关闭后若失败会自动重启。
-4. **卸载**：Windows *设置 > 应用*（或开始菜单中的 *卸载 BetterLuaTools* 快捷方式）。卸载程序先运行 `uninstall.ps1`（恢复原始 `LuaTools.dll`、Steam DLL 与 `opensteamtool.toml`，删除从零生成的 TOML，按原启动模式重启 LuaTools/Steam），再删除 `Program Files\BetterLuaTools`。
+1. 从最新 Release 下载 **`BetterLuaTools-win-Setup.exe`** 并双击。与官方 `LuaTools-win-Setup.exe`（Velopack 1.2.0）一样，它是单用户一键安装程序：没有向导，安装到 `%LOCALAPPDATA%\BetterLuaTools`，在桌面和开始菜单创建快捷方式（`BetterLuaTools`），在 Windows *设置 > 应用* 中注册并启动应用。
+2. 首次启动时，应用把前端复制到 `%APPDATA%\LuaToolsGui\bpm-mod`；如果 Steam 还没有打好补丁的 `OpenSteamTool.dll`/`dwmapi.dll`（或 `opensteamtool.toml` 缺少 `[update] enabled = false`），会以管理员权限运行一次 `patch-steam.ps1`（UAC）- 把原文件备份到 `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original`，如果 Steam 正在运行则关闭并以相同模式重启，如果有游戏正在运行则延后。它还会停止从其他文件夹运行的另一份 LuaTools。日志：`%APPDATA%\LuaToolsGui\betterluatools.log`。
+3. **便携选项**：下载 **`BetterLuaTools-win-Portable.zip`**，解压到任意文件夹并运行 **`BetterLuaTools.exe`** - 无需安装、快捷方式或注册表项；首次启动执行同样的引导（设置仍保存在 `%APPDATA%\LuaToolsGui`）。
+4. 要求：Windows 10/11 x64、Steam、.NET 8 Desktop Runtime x64（Setup 会在缺失时自动引导安装；便携 zip 需要已安装运行时），应用 Steam 补丁/恢复期间 Steam 上不能有游戏运行。
+5. **卸载**：Windows *设置 > 应用 > BetterLuaTools*。Velopack 卸载钩子会删除 `bpm-mod` 并启动提权的恢复助手（UAC），它恢复 Steam 原始文件、在 Steam 原先运行时以相同模式重启并删除备份；随后 Velopack 删除 `%LOCALAPPDATA%\BetterLuaTools`、快捷方式和应用条目。`%APPDATA%\LuaToolsGui` 中的用户数据（设置、luavault、fixcache）会保留。
 
-仓库根目录也保留了同样的脚本供高级用户使用（管理员 PowerShell）：
+Release 资产与官方 LuaTools v1.3.4 发布一致：`BetterLuaTools-win-Setup.exe`、`BetterLuaTools-win-Portable.zip`、`BetterLuaTools-1.0.0-full.nupkg`、`RELEASES`、`releases.win.json`。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
-# 参数：-SkipSteamTools（仅 LuaTools）| -SteamDir "D:\Steam" | -Force
-powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
-```
-
-完整指南（英文）：[doc/INSTALL.md](doc/INSTALL.md)。
-
+完整指南（首次启动引导、便携版、卸载、备份、Ryuu、故障排查）：[doc/INSTALL.md](doc/INSTALL.md)（英文）。
 
 ### 从源码构建
 
 ```powershell
-# 1) LuaTools（本 fork）：把打补丁的 DLL 编译到 build\
+# 1) LuaTools（本 fork）：编译应用到 build\
 dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 
-# 2) 打补丁的 BetterSteamTools：克隆上游、应用 bst\btl-hotadd.patch 并编译
+# 2) 打好补丁的 BetterSteamTools：克隆上游、应用 bst\btl-hotadd.patch 并编译
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
-# 3) 安装（需要 build\LuaTools.dll 和 build\bst\*.dll）
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+# 3) Velopack 发布（dist\ 中生成 Setup.exe + Portable.zip + feed 资产；需要 vpk 1.2.0）
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
 ```
 
-要求与细节（英文）：[doc/BUILD.md](doc/BUILD.md)。
+要求与细节：[doc/BUILD.md](doc/BUILD.md)（英文）。
 
----
 
 ## Big Picture 操作
 
@@ -154,7 +144,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 - HTTP 后端只监听 `127.0.0.1:6767`，并且 **校验每条路由的 HTTP 方法**（读取/状态用 GET，动作用 POST），**拒绝跨站请求**（外部站点的 `Sec-Fetch-Site`/`Origin` → 403）。已移除 `Access-Control-Allow-Origin: *`。任意网页再也无法通过 `<img>`/`fetch` 触发 `/remove/{appid}`、`/add/{appid}`、`/fixes/.../apply` 等。
 - 没有会话令牌；本地工具（CEF 桥、curl/PowerShell）照常工作。
-- BetterSteamTools 构建将自动更新器 **编译排除**（`-DOST_ENABLE_UPDATER=OFF`），版本为 `v1.1.1-btl`；`install.ps1` 还会写入 `[update] enabled = false`。
+- BetterSteamTools 构建把自更新器编译在外（`-DOST_ENABLE_UPDATER=OFF`），内嵌版本为 `v1.1.1-btl`；`patch-steam.ps1` 还会在 `opensteamtool.toml` 中写入 `[update] enabled = false`。
 - `PicsDiag` 诊断（硬编码应用转储与令牌日志）即使在 `-Logging` 构建中也被排除，令牌永不写入日志。
 
 ---
@@ -166,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 - **`Invalid content configuration` / 0 usable depots**：热添加后 PICS 实时缓存缺少/正在更换 appinfo 所致。`BuildDepotDependency` 守卫会令调用失败，self-heal 每 2 秒重新评估该应用、最长约 90 秒；appinfo 到达后原生下载继续。若仍不行，使用 **重启 Steam**。
 - **BetterSteamTools 依赖 `steam-monitor` 的匹配模式**（自动下载到 `<Steam>\opensteamtool\pattern|ipc`）。若 Steam 更新后某个 hook 不再存在，会跳过而不崩溃，但热添加可能暂停，直到上游发布新模式。
 - **`dwmapi.dll` 必须与 `OpenSteamTool.dll` 成对**（内置 `ProxyHeal` 会在下次启动时重写不一致的文件）。切勿在 Steam 根目录使用 Debug 版 `dwmapi.dll`。
-- **自动更新**：打过补丁的 DLL 关闭了 LuaTools 应用的静默自动更新；官方插件可自由更新（mod 使用 `bpm-mod\`）。手动更新 LuaTools 应用后需重新运行 `install.ps1 -Force`；官方 BetterSteamTools 更新覆盖后需重新运行 `install.ps1`。
+- **自动更新**：修改版仍关闭应用的后台自动更新；手动检查更新使用本 fork 的 Velopack 发布。BetterSteamTools 更新器已编译移除且 TOML 更新已禁用；如果 Steam/BetterSteamTools 更新仍然替换了 DLL，下一次启动 BetterLuaTools 会发现哈希不匹配并重新应用补丁（UAC）。
 - **BPM 商店 CEF 的定时器节流**（`visibilityState = "hidden"`）：因此 polyfill 通过 `__ltDeliver` 交付，弹窗初始焦点为同步，商店弹窗同步选中“打开游戏页面”。
 - **手柄**：虚拟手柄（ViGEm/XInput）在 BPM CEF 内不可见于 `navigator.getGamepads()`；事件以 `vgp_*` 到达，原生导航使用 GamepadUI 焦点树。桌面商店页面保留旧版扫描器/Gamepad API。
 - **仅 manifest 的修复** 没有还原（没有可恢复的 lua/manifest 备份）。
@@ -177,28 +167,26 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ## 仓库结构
 
 ```
-src/                      LuaTools 1.3.4 C# 代码 + BetterLuaTools 修改（betterluatools 分支）
-tests/                    LuaTools .NET 测试（含 BigPictureNavigationTests）
-install.ps1               安装器（LuaTools + BetterSteamTools，完整预检，备份，-Bootstrap）
-uninstall.ps1             卸载器（恢复备份、删除生成的 TOML、保留 BPM 启动模式）
-installer/
-  BetterLuaTools.iss      script do Inno Setup 6 que gera o BetterLuaTools-win-Setup.exe
+src/                      LuaTools 1.3.4 C# 代码 + BetterLuaTools 修改（branch betterluatools）
+tests/                    LuaTools .NET 测试（包含 BigPictureNavigationTests）
+packaging/
+  patch-steam.ps1         提权助手：备份原始文件、安装补丁后的 BST DLL、禁用 TOML 更新器
+  restore-steam.ps1       提权助手：卸载时恢复/移除 Steam 文件（保持启动模式）
 frontend/
-  luatools-bpm.js         注入 GamepadUI（按钮行、弹窗、修复、添加流程）
-  luatools.js             注入商店（按钮/弹窗 + 覆盖层控制器）
+  luatools-bpm.js         注入 GamepadUI（按钮行、模态框、fixes、添加流程）
+  luatools.js             注入商店（按钮/弹窗 + 覆盖层控制）
 bst/
-  btl-hotadd.patch        BetterSteamTools 补丁（热添加/热移除、锁、self-heal、关闭更新器）
-  build-bst-release.ps1   编译打补丁的 BetterSteamTools（克隆上游、应用补丁、CMake+Ninja）
+  btl-hotadd.patch        BetterSteamTools 补丁（hot-add/hot-remove、锁、自愈、关闭更新器）
+  build-bst-release.ps1   编译补丁后的 BetterSteamTools（克隆上游、应用补丁、CMake+Ninja）
 scripts/
-  Test-InstallScripts.ps1 install.ps1/uninstall.ps1 的隔离（模拟）测试
-  New-Installer.ps1      gera o instalador .exe (ISCC + prerequisitos oficiais embutidos)
-doc/                      文档（架构、安装、构建、审计；英文）
+  New-VelopackRelease.ps1 生成官方风格 release：setup、portable zip、nupkg、RELEASES、releases.win.json
+doc/                      文档（架构、安装、构建、审计）
 THIRD-PARTY-NOTICES.md    第三方许可与致谢（再分发前请阅读）
 CHANGELOG.md              版本历史
-LICENSE                   LuaTools 的 MIT 许可（沿用上游）
+LICENSE                   LuaTools MIT 许可（保留自上游）
 ```
 
-本地生成、**不纳入版本控制**：`build/`、`backup/`、`dist/`、`bin/`、`obj/`。
+本地生成且**不提交**：`build/`（编译的 DLL）、`publish/`、`packaging/stage/`、`dist/`（release）、`bin/`/`obj/`。
 
 ---
 

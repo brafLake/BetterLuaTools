@@ -104,6 +104,11 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         // BST publishes version + payload hash in a raw-hosted manifest, no releases API call.
         var manifest = await FetchUpdateManifestAsync(def, forceRefresh, ct);
         if (manifest is null) return new ModeState(mode, ModeStatus.Unknown, active, null);
+        // BetterLuaTools ships its own patched BetterSteamTools (v1.1.1-btl, hot-add). The upstream
+        // manifest hash will never match that build; reporting UpdateAvailable here would offer to
+        // overwrite the patched DLLs with the official release. Treat our build as current.
+        if (mode == UnlockerMode.Bst && BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+            return new ModeState(mode, ModeStatus.UpToDate, active, manifest.Version);
         return new ModeState(mode, ManifestStatus(manifest, root), active, manifest.Version);
     }
 
@@ -141,6 +146,16 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid)
             return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);
+
+        // BetterLuaTools: when the patched BetterSteamTools build is already in Steam (applied by the
+        // packaging bootstrap), selecting/re-applying BST must NOT download the official release over
+        // it. Persist the mode and keep our patched DLLs.
+        if (mode == UnlockerMode.Bst && BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+        {
+            settings.SelectedMode = mode.ToString();
+            try { EnsureOpenSteamToolLuaPath(root); } catch { /* config tweak is best-effort */ }
+            return ModeInstallResult.Ok();
+        }
 
         // BST names its own version and payload hash in its update manifest.
         var manifest = await FetchUpdateManifestAsync(def, forceRefresh: false, ct);
@@ -226,6 +241,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
         string ostDll = Path.Combine(root, "OpenSteamTool.dll");
         if (!File.Exists(ostDll)) return null;
+
+        // Our patched BetterSteamTools (v1.1.1-btl) is also a valid BST install.
+        if (BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+        {
+            settings.SelectedMode = UnlockerMode.Bst.ToString();
+            return UnlockerMode.Bst;
+        }
 
         var bstManifest = await FetchUpdateManifestAsync(Def(UnlockerMode.Bst), forceRefresh: false, ct);
         if (bstManifest is null

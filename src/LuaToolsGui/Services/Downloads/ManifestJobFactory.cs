@@ -224,7 +224,8 @@ public class ManifestJobFactory(
 
         try
         {
-            return await api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct);
+            var dl = await api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct);
+            return dl with { Provider = SourceMeta.Get(sourceName).DisplayName ?? sourceName };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
@@ -235,7 +236,7 @@ public class ManifestJobFactory(
             {
                 PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
                 string staged = StageTextFile($"{appId}.lua", vaultText);
-                return new DownloadedFile(staged, $"{appId}.lua");
+                return new DownloadedFile(staged, $"{appId}.lua") { Provider = "local cache" };
             }
             // 2) Optional Ryuu's Manifest fallback (only when configured and not used first already).
             if (ryuuEnabled && !ryuuFirst)
@@ -764,7 +765,7 @@ public class ManifestJobFactory(
 
             // Where it LANDED, not where it was staged: file.FilePath is deleted by the finally below,
             // so returning it handed callers a path guaranteed not to exist.
-            return new JobResult(true, message, installer.ReadInstalledLua(appId));
+            return new JobResult(true, message, installer.ReadInstalledLua(appId)) { Provider = file.Provider };
         }
         finally
         {

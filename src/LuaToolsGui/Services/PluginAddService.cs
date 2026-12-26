@@ -134,7 +134,7 @@ public class PluginAddService(
             // Installed event the UI listens to.
             try { installer.NotifyExternalLuaInstalled(appId); } catch { }
             var name = string.IsNullOrWhiteSpace(state.GameName) ? appId.ToString() : state.GameName;
-            state.InstallStatus = $"Adicionado {name} (via cache local do LuaTools).";
+            state.InstallStatus = $"Adicionado {name} (via cache local do BetterLuaTools).";
             state.Error = null;
             state.InstallFailed = false;
             PluginLog.Log($"PluginAdd.Vault appid={appId} applied cached lua variant kind={pick.Kind} hash={pick.Hash}");
@@ -233,6 +233,18 @@ public class PluginAddService(
             // so a stale check can neither publish its sources nor auto-download anything.
             if (!IsActive(appId, state)) return;
 
+            // Ryuu's Manifest is wired through generator.ryuu.lol with the user's own auth_key
+            // (ManifestJobFactory). The upstream probe checks a legacy Ryuu endpoint and reports
+            // "error 403" even when the configured provider works, so show the real state: available
+            // when a key is configured and the provider mode is not "off". In "primary" mode the Ryuu
+            // row is moved ahead of the other standard sources so FastFetch picks it first.
+            string ryuuMode = settings.RyuuMode;
+            bool ryuuConfigured = !string.IsNullOrWhiteSpace(settings.RyuuAuthKey) &&
+                !string.Equals(ryuuMode, "off", StringComparison.OrdinalIgnoreCase);
+            // Show the real provider state instead of the legacy probe's "error 403"; without a
+            // configured key it is unavailable (configure it in Settings > Ryuu's Manifest).
+            statuses["Ryuu"] = ryuuConfigured ? "available" : "unavailable";
+
             // Synthesize the Hubcap/Sadie row from the availability already checked above (or "unknown"
             // when no key is set, so it shows locked with the "needs a key" hint).
             statuses[HubcapSourceName] = string.IsNullOrEmpty(key)
@@ -253,6 +265,16 @@ public class PluginAddService(
                         NeedsKey = meta.RequiresUserKey,
                     };
                 }).ToList();
+            if (ryuuConfigured && string.Equals(ryuuMode, "primary", StringComparison.OrdinalIgnoreCase))
+            {
+                var ryuuRow = rows.FirstOrDefault(r => string.Equals(r.Name, "Ryuu", StringComparison.OrdinalIgnoreCase));
+                if (ryuuRow is not null)
+                {
+                    rows.Remove(ryuuRow);
+                    int at = rows.FindIndex(r => !r.NeedsKey);
+                    if (at < 0) rows.Add(ryuuRow); else rows.Insert(at, ryuuRow);
+                }
+            }
 
             // No-key premium rows lock immediately (they show the "needs a key" hint). Keyed rows get their
             // real lock state from the Hubcap stats call in FillBadgesAsync.
@@ -474,8 +496,13 @@ public class PluginAddService(
                 else
                 {
                     // "· via {source}" mirrors the GUI's FastFetch suffix, naming the source this add used.
+                    // "via {source}" mirrors the GUI's FastFetch suffix, naming the source/provider that
+                    // actually served this add (e.g. "Ryuu's Manifest" when lua.tools failed over to it).
+                    string provider = string.IsNullOrWhiteSpace(result.Provider)
+                        ? row.Name
+                        : result.Provider!;
                     state.InstallStatus = result.Message
-                        + " " + string.Format(Resources.Strings.Add_FastFetch_Via, row.Name);
+                        + " " + string.Format(Resources.Strings.Add_FastFetch_Via, provider);
                     PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' OK: {state.InstallStatus}");
                 }
             }

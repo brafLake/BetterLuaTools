@@ -77,7 +77,7 @@ O plugin oficial do LuaTools em `%APPDATA%\LuaToolsGui\plugin\` **não é altera
 ### Fallbacks offline
 - **luavault** (`%APPDATA%\LuaToolsGui\luavault\<appid>`): no add, usa a variante `default` já baixada; no slot `manifest` de uma correção, usa a variante `build` cujo `BuildId` casa com o nome do arquivo **ou** com o título da correção.
 - **fixcache** (`%APPDATA%\LuaToolsGui\fixcache\<appid>\<chave-do-fix>\<slot>.<ext>`): todo download de correção bem-sucedido é copiado para lá; se o servidor falhar depois (cota, rede ou timeout), o cache é usado sem nova requisição.
-- **Ryuu's Manifest (fallback/alternativa opcional)**: em *Configurações > Ryuu's Manifest*, conecte com o Discord (`generator.ryuu.lol/login?next=/api` — é preciso entrar no servidor Discord do Ryuu), copie o `auth_key` exibido em `/api` e cole no campo; escolha o provedor (**lua.tools primeiro com fallback no Ryuu** [padrão], **Ryuu primeiro** ou **nunca usar**). Quando o lua.tools falhar (ex.: cota de 25/dia) e não houver cópia no luavault, o `.lua` é baixado do Ryuu (`GET /api/download/{appid}?file_type=lua`, `X-Auth-Key`; se faltar, pede geração uma vez via `/request?appid=` e tenta de novo). Com o `auth_key` configurado, as **correções (fixes) do Ryuu** para jogos instalados também aparecem na lista de correções do BPM (`generator.ryuu.lol/files/fixes.json`; download em `/fixes/<arquivo>.zip` com a chave, cache local em `fixcache` e revert pelo mesmo mecanismo). O plano grátis do Ryuu dá 50 downloads/dia, com os limites e termos dele — é outro provedor, escolhido por você, e não burla a cota do lua.tools.
+- **Ryuu's Manifest (fallback/alternativa opcional; fixes também)**: em *Configurações > Ryuu's Manifest*, clique em **Conectar com Discord e copiar o auth_key** (`generator.ryuu.lol/login?next=/api` - é preciso estar no servidor Discord do Ryuu), copie o `auth_key` exibido em `/api` e cole; escolha o provedor (**lua.tools primeiro, Ryuu como fallback** [padrão], **Ryuu primeiro** ou **nunca usar Ryuu**). Quando o lua.tools falha e não há cópia no luavault, o BetterLuaTools baixa o pacote de manifestos do Ryuu (`GET /api/download/{appid}?file_type=manifest` com `X-Auth-Key`; se der 404, pede a geração uma vez via `/request?appid=` e tenta de novo), um ZIP com o `<appid>.lua` (linhas `setManifestid` ativas) e os `.manifest` dos depots, instalado pelo pipeline normal (`InstallZip`) e guardado no luavault. O seletor de fontes mostra **Ryuu** como disponível (no modo *Ryuu primeiro*, antes das outras fontes) e o status do add diz `via Ryuu's Manifest` quando o fallback atendeu. Com o `auth_key` configurado, as **correções (fixes) do Ryuu** para jogos instalados também aparecem na lista de correções do BPM (`generator.ryuu.lol/files/fixes.json`, público; ids `ryuu:<arquivo>`): baixadas de `/fixes/<arquivo>` com a chave, guardadas no `fixcache`, aplicadas/revertidas pelo mesmo pipeline `ApplyDenuvoFix`/`RevertDenuvoFix`. O plano grátis do Ryuu dá 50 downloads/dia, com os limites e termos dele - é outro provedor, escolhido por você, e não burla a cota de 25/dia do lua.tools. Um popup único na primeira abertura ensina a conectar; no seletor de correções do BPM cada item aparece como **LuaTools Fix** ou **Ryuu's Manifest Fix**; todos os balões do mod seguem o idioma atual da Steam.
 - Sem nenhum desses arquivos, o download depende do lua.tools (veja [Limitações e cota](#limitações-e-cota)).
 
 ---
@@ -118,43 +118,33 @@ Detalhes completos (em inglês; tabelas de rotas, fluxos, locks, estados, decis�
 
 ## Instalação
 
-### Para jogar (instalador .exe — no mesmo estilo do instalador oficial do LuaTools)
+### Para jogar (Setup.exe + Portable.zip - no mesmo estilo da release oficial do LuaTools v1.3.4)
 
-1. Baixe **`BetterLuaTools-win-Setup.exe`** da última Release e dê dois cliques (aceite o UAC).
-2. O setup é um instalador único e autocontido: extrai o BetterLuaTools para `Program Files\BetterLuaTools`, **embute os pré-requisitos oficiais sem modificação** (zip portable do LuaTools 1.3.4 e zip Release do BetterSteamTools v1.1.1) e roda `install.ps1 -Bootstrap` elevado — não é preciso baixar nada à parte:
-   - se o **LuaTools 1.3.4** não existir, o build oficial embutido é instalado primeiro;
-   - se os DLLs oficiais do **BetterSteamTools** faltarem na pasta da Steam, a release oficial embutida é colocada ali primeiro (eles viram os backups);
-   - os originais são salvos em backup, o `LuaTools.dll` patchado + frontends `bpm-mod` são instalados, a Steam recebe `OpenSteamTool.dll`/`dwmapi.dll` patchados e `[update] enabled = false`, e LuaTools + Steam (Big Picture) são reiniciados como o usuário normal do desktop.
-3. Requisitos: Windows 10/11 x64, Steam, direitos de administrador (UAC), nenhum jogo aberto na Steam. Se a Steam estava aberta, é fechada e relançada no Big Picture (`-gamepadui`); se algo falhar depois de fechada, é relançada automaticamente.
-4. **Desinstalar**: *Configurações > Aplicativos* do Windows (ou o atalho *Desinstalar o BetterLuaTools* no Menu Iniciar). O desinstalador roda `uninstall.ps1` primeiro (restaura o `LuaTools.dll` original, os DLLs da Steam e o `opensteamtool.toml`, remove o TOML criado do zero, religa LuaTools/Steam no modo original) e depois remove `Program Files\BetterLuaTools`.
+1. Baixe **`BetterLuaTools-win-Setup.exe`** da última Release e dê dois cliques. Igual ao `LuaTools-win-Setup.exe` oficial (Velopack 1.2.0), é um instalador de um clique por usuário: sem assistente, instala em `%LOCALAPPDATA%\BetterLuaTools`, cria atalhos na Área de Trabalho e no Menu Iniciar (`BetterLuaTools`), registra em *Configurações > Aplicativos* do Windows e abre o app.
+2. Na primeira execução, o app copia os frontends para `%APPDATA%\LuaToolsGui\bpm-mod` e, se a Steam ainda não tiver os `OpenSteamTool.dll`/`dwmapi.dll` patchados (ou faltar `[update] enabled = false` no `opensteamtool.toml`), roda `patch-steam.ps1` elevado uma vez (UAC) - com backup dos originais em `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original`, fechando e relançando a Steam no mesmo modo se estiver aberta, e adiando se houver jogo rodando. Também encerra outra instalação do LuaTools aberta de outra pasta. Log: `%APPDATA%\LuaToolsGui\betterluatools.log`.
+3. **Opção portable**: baixe **`BetterLuaTools-win-Portable.zip`**, extraia em qualquer pasta e execute **`BetterLuaTools.exe`** - sem instalação, atalhos ou registro; o mesmo bootstrap da primeira execução é aplicado (as configurações continuam em `%APPDATA%\LuaToolsGui`).
+4. Requisitos: Windows 10/11 x64, Steam, .NET 8 Desktop Runtime x64 (o Setup baixa/instala sozinho quando falta; o zip portable espera o runtime instalado), nenhum jogo aberto na Steam enquanto o patch/restauração da Steam é aplicado.
+5. **Desinstalar**: *Configurações > Aplicativos > BetterLuaTools*. O hook de desinstalação do Velopack remove o `bpm-mod` e dispara o helper de restauração elevado (UAC), que restaura os arquivos originais da Steam, relança a Steam no mesmo modo se estava aberta e apaga o backup; depois o Velopack remove `%LOCALAPPDATA%\BetterLuaTools`, atalhos e o registro em Aplicativos. Os dados do usuário em `%APPDATA%\LuaToolsGui` (configurações, luavault, fixcache) são mantidos.
 
-Os mesmos scripts ficam na raiz do repositório para uso avançado (PowerShell como administrador):
+Os assets da Release espelham a release oficial do LuaTools v1.3.4: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-1.0.0-full.nupkg`, `RELEASES`, `releases.win.json`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Bootstrap
-# flags: -SkipSteamTools (só a parte do LuaTools) | -SteamDir "D:\Steam" | -Force
-powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
-```
-
-Guia completo (em inglês; o que cada passo faz, backups, `-Force`, auto-update, solução de problemas): [doc/INSTALL.md](doc/INSTALL.md).
-
+Guia completo (bootstrap da primeira execução, portable, desinstalação, backups, Ryuu, solução de problemas): [doc/INSTALL.md](doc/INSTALL.md) (em inglês).
 
 ### A partir do código-fonte
 
 ```powershell
-# 1) LuaTools (fork): compila o DLL modificado para build\
+# 1) LuaTools (este fork): compila o app para build\
 dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 
 # 2) BetterSteamTools patchado: clona o upstream, aplica bst\btl-hotadd.patch e compila
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
-# 3) instala (precisa de build\LuaTools.dll e build\bst\*.dll)
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+# 3) release Velopack (Setup.exe + Portable.zip + assets do feed em dist\; precisa do vpk 1.2.0)
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
 ```
 
 Requisitos, detalhes e testes (em inglês): [doc/BUILD.md](doc/BUILD.md).
 
----
 
 ## Controles no Big Picture
 
@@ -176,8 +166,8 @@ Requisitos, detalhes e testes (em inglês): [doc/BUILD.md](doc/BUILD.md).
 
 - O backend HTTP escuta somente em `127.0.0.1:6767` e agora **checa o método HTTP de cada rota** (GET só para leituras/status; POST para ações) e **rejeita chamadas cross-site** (`Sec-Fetch-Site`/`Origin` de sites externos → 403). O `Access-Control-Allow-Origin: *` foi removido. Um site aberto no navegador não consegue mais disparar `/remove/{appid}`, `/add/{appid}`, `/fixes/.../apply` etc. via `<img>`/`fetch`.
 - O backend não usa token de sessão; ferramentas locais (bridge CEF, curl/PowerShell) continuam funcionando.
-- O `fixcache`/`luavault` ficam em `%APPDATA%\LuaToolsGui`; os backups originais em `backup\`; nada é enviado para servidores além das APIs que o LuaTools já usa (lua.tools, Hubcap, Steam).
-- O build do BetterSteamTools compila o self-updater **fora** (`-DOST_ENABLE_UPDATER=OFF`) e a versão embutida é `v1.1.1-btl`; o `install.ps1` também grava `[update] enabled = false` no `opensteamtool.toml`.
+- O `fixcache`/`luavault` ficam em `%APPDATA%\LuaToolsGui`; os backups originais em `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original`; nada é enviado para servidores além das APIs que o LuaTools já usa (lua.tools, Hubcap, Steam).
+- O build do BetterSteamTools compila o self-updater **fora** (`-DOST_ENABLE_UPDATER=OFF`) e a versão embutida é `v1.1.1-btl`; o `patch-steam.ps1` também grava `[update] enabled = false` no `opensteamtool.toml`.
 - O diagnóstico `PicsDiag` (que já despejava appinfo de um app fixo em disco e logava access token) fica compilado fora mesmo em builds `-Logging`, e tokens nunca são gravados nos logs.
 
 Mais detalhes em [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) (seção Segurança).
@@ -191,7 +181,7 @@ Mais detalhes em [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) (seção Segurança)
 - **`Invalid content configuration` / 0 usable depots**: causado por appinfo ausente/em troca no cache vivo do PICS logo após um hot-add. O guard do `BuildDepotDependency` falha a chamada e o self-heal reavalia o app a cada 2 s por até ~90 s até o appinfo chegar; o download nativo então prossegue. Se persistir, use **Reiniciar Steam**.
 - **BetterSteamTools depende dos padrões do `steam-monitor`** para a build da Steam em uso (baixados automaticamente para `<Steam>\opensteamtool\pattern|ipc`). Se a Steam atualizar e um hook deixar de existir, o hook é pulado sem crash, mas o hot-add pode parar até o upstream publicar o padrão novo.
 - **`dwmapi.dll` precisa ser o do par embutido no `OpenSteamTool.dll`** (o `ProxyHeal` reescreve o arquivo no próximo boot se divergir). Nunca use um `dwmapi.dll` Debug na raiz da Steam.
-- **Auto-update**: o app LuaTools tem o auto-update silencioso desligado no DLL; o plugin oficial pode atualizar à vontade (o mod usa `bpm-mod\`). Uma troca manual do app LuaTools exige rodar `install.ps1 -Force` de novo; um update oficial do BetterSteamTools por cima troca os DLLs — rode `install.ps1` de novo.
+- **Auto-update**: o auto-update silencioso do app fica desligado no build modificado; a checagem manual usa as releases Velopack do fork. O updater do BetterSteamTools é compilado fora e o do TOML fica desligado; se uma atualização da Steam/BetterSteamTools trocar os DLLs mesmo assim, a próxima execução do BetterLuaTools detecta o hash diferente e reaplica o patch (UAC).
 - **Timers do CEF no BPM**: o webview da loja no Big Picture informa `visibilityState = "hidden"` e estrangula `setTimeout`/`setInterval`. Por isso o polyfill entrega respostas via `__ltDeliver`, os focos iniciais dos modais BPM são síncronos e o botão "Abrir página do jogo" é selecionado de forma síncrona pelo controlador (o ciclo do popup usa o poll de 350 ms, que o Chromium mantém rodando mais lento).
 - **Controle**: o controle virtual (ViGEm/XInput) não aparece em `navigator.getGamepads()` no CEF do BPM; os eventos chegam como `vgp_*` e a navegação nativa usa a árvore de foco do GamepadUI. No desktop, o scanner/Gamepad API legado da loja continua ativo.
 - **Correções só-manifesto** não têm revert (não há backup de lua/manifestos a restaurar).
@@ -204,26 +194,24 @@ Mais detalhes em [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) (seção Segurança)
 ```
 src/                      código C# do LuaTools 1.3.4 + mods do BetterLuaTools (branch betterluatools)
 tests/                    testes .NET do LuaTools (inclui BigPictureNavigationTests)
-install.ps1               instalador (LuaTools + BetterSteamTools, pré-flight completo, backups, -Bootstrap)
-uninstall.ps1             desinstalador (restaura backups, remove TOML gerado do zero, preserva modo BPM)
-installer/
-  BetterLuaTools.iss      script do Inno Setup 6 que gera o BetterLuaTools-win-Setup.exe
+packaging/
+  patch-steam.ps1         helper elevado: backup dos originais, instala os DLLs do BST patchados, desliga o updater no TOML
+  restore-steam.ps1       helper elevado: restaura/remove os arquivos da Steam na desinstalação (preserva o modo)
 frontend/
-  luatools-bpm.js         script injetado no GamepadUI (linha de botões, modais, correções, add)
-  luatools.js             script injetado na loja (botão/popup + controlador de overlays)
+  luatools-bpm.js         injetado no GamepadUI (linha de botões, modais, correções, add)
+  luatools.js             injetado na loja (botão/popup + controlador de overlays)
 bst/
   btl-hotadd.patch        patch do BetterSteamTools (hot-add/hot-remove, locks, self-heal, updater OFF)
   build-bst-release.ps1   compila o BetterSteamTools patchado (clona upstream, aplica patch, CMake+Ninja)
 scripts/
-  Test-InstallScripts.ps1 testes isolados (mocados) de install.ps1/uninstall.ps1
-  New-Installer.ps1      gera o instalador .exe (ISCC + prerequisitos oficiais embutidos)
+  New-VelopackRelease.ps1 gera a release estilo oficial: setup, portable zip, nupkg, RELEASES, releases.win.json
 doc/                      documentação (arquitetura, instalação, compilação, auditoria)
 THIRD-PARTY-NOTICES.md    licenças e créditos de terceiros (leia antes de redistribuir)
 CHANGELOG.md              histórico de versões
 LICENSE                   licença MIT do LuaTools (mantida do upstream)
 ```
 
-Diretórios gerados localmente e **não versionados**: `build/` (DLLs compilados), `backup/` (originais desta máquina), `dist/` (instalador .exe), `bin/`/`obj/`.
+Diretórios gerados localmente e **não versionados**: `build/` (DLLs compilados), `publish/`, `packaging/stage/`, `dist/` (release), `bin/`/`obj/`.
 
 ---
 

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -379,7 +379,7 @@ public class AuthService
         </style></head>
         <body><div class="card">
           <h1>{{(ok ? "Signed in!" : "Sign-in failed")}}</h1>
-          <p>{{(ok ? "You can close this tab and return to LuaTools." : WebUtility.HtmlEncode(error ?? "Please try again from the app."))}}</p>
+          <p>{{(ok ? "You can close this tab and return to BetterLuaTools." : WebUtility.HtmlEncode(error ?? "Please try again from the app."))}}</p>
         </div></body></html>
         """;
 }

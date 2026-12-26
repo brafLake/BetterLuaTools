@@ -191,8 +191,12 @@ public class CefInjectorService : IHostedService
                         // injected by tab ID" is the wrong signal. Check liveness in the CURRENT context every
                         // cycle instead (window.__LuaToolsReady, set as the last statement of luatools.js's
                         // main IIFE) and re-inject whenever it's gone.
-                        var script = _polyfillJs + "\n" + _luatoolsJs;
-                        var bpmScript = _bpmJs.Length > 0 ? _polyfillJs + "\n" + _bpmJs : "";
+                        // Steam's current UI language (registry HKCU\Software\Valve\Steam\Language, mapped
+                        // to the frontend locale keys); re-evaluated each injection cycle so changing the
+                        // Steam language is picked up on the next page load/reinject.
+                        var langJs = SteamUiLanguage.JsAssignment();
+                        var script = langJs + "\n" + _polyfillJs + "\n" + _luatoolsJs;
+                        var bpmScript = _bpmJs.Length > 0 ? langJs + "\n" + _polyfillJs + "\n" + _bpmJs : "";
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)

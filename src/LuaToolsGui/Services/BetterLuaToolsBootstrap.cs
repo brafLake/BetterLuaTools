@@ -1,0 +1,455 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace LuaToolsGui.Services;
+
+/// <summary>
+/// BetterLuaTools packaging glue (Velopack Setup / Portable zip).
+///
+/// The Velopack package ships our modified LuaTools app plus a small payload folder "btl" next to it
+/// (frontends, patched BetterSteamTools DLLs and the Steam helper scripts). This class applies that
+/// payload on the normal desktop user:
+///   - deploys the modded frontends to %APPDATA%\LuaToolsGui\bpm-mod (no admin needed);
+///   - stops another LuaTools installation (e.g. the official one) that would hold the single-instance
+///     mutex / backend port;
+///   - if Steam does not yet carry the patched BetterSteamTools DLLs (or the toml updater is enabled),
+///     runs btl\patch-steam.ps1 elevated once (UAC) to back up and patch Steam's files. The script
+///     preserves the Steam launch mode. A declined UAC is remembered (retried after 12 hours);
+///   - on uninstall (Velopack fast hook), removes bpm-mod and launches btl\restore-steam.ps1 elevated
+///     in a detached helper so Steam's original files are restored before/while Velopack removes the app.
+///
+/// In dev/test builds (no "btl" payload next to the binaries) every method is a no-op.
+/// </summary>
+public static class BetterLuaToolsBootstrap
+{
+    private const string PayloadFolderName = "btl";
+    private static readonly object LogGate = new();
+    private static readonly string AppDataRoot =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
+
+    private static string BpmModDir => Path.Combine(AppDataRoot, "bpm-mod");
+    private static string LogPath => Path.Combine(AppDataRoot, "betterluatools.log");
+    private static string BackupRoot => Path.Combine(AppDataRoot, "betterluatools-backup");
+    private static string BackupSteamDir => Path.Combine(BackupRoot, "steam-bst-original");
+    private static string StatePath => Path.Combine(AppDataRoot, "betterluatools-state.json");
+    private static string UninstallHelperDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BetterLuaTools-uninstall");
+    private static string PayloadDir => Path.Combine(AppContext.BaseDirectory, PayloadFolderName);
+
+    private sealed class BootstrapState
+    {
+        public DateTimeOffset? SteamPatchDeclinedAt { get; set; }
+    }
+
+    // ── logging ──────────────────────────────────────────────────────────────────────────────────
+
+    public static void Log(string message)
+    {
+        try
+        {
+            lock (LogGate)
+            {
+                Directory.CreateDirectory(AppDataRoot);
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [bootstrap] {message}";
+                File.AppendAllText(LogPath, line + Environment.NewLine);
+            }
+        }
+        catch { /* logging must never break startup */ }
+    }
+
+    // ── startup (normal launch, both installed and portable) ─────────────────────────────────────
+
+    /// <summary>Run from Program.Main before the single-instance mutex and before WPF starts.</summary>
+    public static void RunOnStartup()
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            string payload = PayloadDir;
+            string frontendSrc = Path.Combine(payload, "frontend", "luatools.js");
+            string bpmSrc = Path.Combine(payload, "frontend", "luatools-bpm.js");
+            string bstSrc = Path.Combine(payload, "bst");
+            if (!File.Exists(frontendSrc) && !File.Exists(bpmSrc) && !Directory.Exists(bstSrc))
+                return; // dev/test build or legacy install without the btl payload: nothing to do
+
+            StopOtherLuaToolsInstances();
+            DeployFrontends(payload);
+            EnsureSteamPatch(payload, bstSrc);
+        }
+        catch (Exception ex)
+        {
+            Log("startup bootstrap failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>Stop LuaTools processes that belong to a different installation (e.g. the official
+    /// %LOCALAPPDATA%\LuaTools build or an older setup). They share the single-instance mutex, the
+    /// backend port and the settings dir, so BetterLuaTools must take over. A running instance of THIS
+    /// same executable is left alone (the normal single-instance mutex will surface its window).</summary>
+    private static void StopOtherLuaToolsInstances()
+    {
+        string? selfPath = null;
+        try { selfPath = Environment.ProcessPath; } catch { }
+        selfPath = TryGetFullPath(selfPath);
+        foreach (Process p in Process.GetProcessesByName("LuaTools"))
+        {
+            try
+            {
+                if (p.Id == Environment.ProcessId) continue;
+                string? path = null;
+                try { path = p.MainModule?.FileName; } catch { }
+                path = TryGetFullPath(path);
+                if (path is null) continue;
+                if (selfPath is not null && string.Equals(path, selfPath, StringComparison.OrdinalIgnoreCase))
+                    continue; // same build already running: let the single-instance mutex handle it
+                Log($"stopping another LuaTools instance: {path} (PID {p.Id})");
+                p.Kill();
+                p.WaitForExit(4000);
+            }
+            catch (Exception ex) { Log($"could not stop LuaTools PID {p.Id}: {ex.Message}"); }
+        }
+    }
+
+    private static string? TryGetFullPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.GetFullPath(path); } catch { return null; }
+    }
+
+    private static void DeployFrontends(string payload)
+    {
+        foreach (string name in new[] { "luatools.js", "luatools-bpm.js" })
+        {
+            string src = Path.Combine(payload, "frontend", name);
+            if (!File.Exists(src)) continue;
+            string dst = Path.Combine(BpmModDir, name);
+            if (FilesEqual(src, dst)) continue;
+            Directory.CreateDirectory(BpmModDir);
+            File.Copy(src, dst, overwrite: true);
+            Log($"deployed bpm-mod/{name} ({new FileInfo(dst).Length} bytes)");
+        }
+    }
+
+    private static bool FilesEqual(string a, string b)
+    {
+        try
+        {
+            if (!File.Exists(b)) return false;
+            var fa = new FileInfo(a);
+            var fb = new FileInfo(b);
+            if (fa.Length != fb.Length) return false;
+            return string.Equals(Sha256(a), Sha256(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static string? Sha256(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(fs));
+        }
+        catch { return null; }
+    }
+
+    /// <summary>True when the Steam folder currently carries the patched BetterSteamTools build
+    /// (v1.1.1-btl, hot-add). Compared against the bundled btl\bst payload when present, with an ASCII
+    /// version marker fallback for dev/legacy builds. Used by UnlockerService so the official BST
+    /// manifest is never offered as an "update" that would overwrite the patched DLLs.</summary>
+    public static bool IsPatchedBstInstalled(string? steamDir)
+    {
+        if (string.IsNullOrWhiteSpace(steamDir)) return false;
+        try
+        {
+            string local = Path.Combine(steamDir, "OpenSteamTool.dll");
+            if (!File.Exists(local)) return false;
+            string bstSrc = Path.Combine(PayloadDir, "bst");
+            string bundled = Path.Combine(bstSrc, "OpenSteamTool.dll");
+            if (File.Exists(bundled))
+            {
+                string? a = Sha256(local);
+                string? b = Sha256(bundled);
+                if (a is not null && b is not null) return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+            byte[] bytes = File.ReadAllBytes(local);
+            string text = System.Text.Encoding.ASCII.GetString(bytes);
+            return text.Contains("v1.1.1-btl", StringComparison.Ordinal);
+        }
+        catch { return false; }
+    }
+
+    // ── Steam BetterSteamTools patch ─────────────────────────────────────────────────────────────
+
+    private static void EnsureSteamPatch(string payload, string bstSrc)
+    {
+        string script = Path.Combine(payload, "patch-steam.ps1");
+        if (!File.Exists(script) ||
+            !File.Exists(Path.Combine(bstSrc, "OpenSteamTool.dll")) ||
+            !File.Exists(Path.Combine(bstSrc, "dwmapi.dll")))
+        {
+            Log("btl payload incomplete (patch-steam.ps1 / bst DLLs missing); Steam patch skipped");
+            return;
+        }
+        string? steamDir = ResolveSteamDir();
+        if (steamDir is null)
+        {
+            Log("Steam installation not found; Steam patch skipped");
+            return;
+        }
+        if (IsSteamPatched(steamDir, bstSrc))
+        {
+            Log("Steam already has the BetterSteamTools patch");
+            return;
+        }
+
+        BootstrapState state = LoadState();
+        if (state.SteamPatchDeclinedAt is { } declined &&
+            DateTimeOffset.UtcNow - declined < TimeSpan.FromHours(12))
+        {
+            Log("Steam patch was declined in the last 12h; not prompting again yet");
+            return;
+        }
+
+        Log("Steam needs the BetterSteamTools patch; launching elevated helper (UAC)...");
+        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\"";
+        var psi = new ProcessStartInfo("powershell.exe", args)
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath(),
+        };
+        try
+        {
+            using Process? proc = Process.Start(psi);
+            if (proc is null)
+            {
+                Log("elevated helper did not start");
+                return;
+            }
+            if (!proc.WaitForExit(180_000))
+            {
+                Log("elevated helper timed out; killing it");
+                try { proc.Kill(); } catch { }
+                return;
+            }
+            int code = proc.ExitCode;
+            if (code == 0)
+            {
+                if (state.SteamPatchDeclinedAt is not null)
+                {
+                    state.SteamPatchDeclinedAt = null;
+                    SaveState(state);
+                }
+                Log("Steam patch helper finished OK");
+            }
+            else if (code == 3)
+            {
+                Log("Steam patch deferred by the helper: a game is running");
+            }
+            else
+            {
+                Log($"Steam patch helper exited with code {code} (details in betterluatools.log)");
+            }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // ERROR_CANCELLED: the user declined the UAC prompt. Do not nag on every launch.
+            state.SteamPatchDeclinedAt = DateTimeOffset.UtcNow;
+            SaveState(state);
+            Log("UAC declined; Steam patch skipped for now (will retry after 12h)");
+        }
+        catch (Exception ex)
+        {
+            Log("Steam patch helper exception: " + ex.Message);
+        }
+    }
+
+    private static bool IsSteamPatched(string steamDir, string bstSrc)
+    {
+        foreach (string name in new[] { "OpenSteamTool.dll", "dwmapi.dll" })
+        {
+            string? installed = Sha256(Path.Combine(steamDir, name));
+            string? bundled = Sha256(Path.Combine(bstSrc, name));
+            if (installed is null || bundled is null || !string.Equals(installed, bundled, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return IsTomlUpdateDisabled(Path.Combine(steamDir, "opensteamtool.toml"));
+    }
+
+    private static string? ResolveSteamDir()
+    {
+        var candidates = new List<string>();
+        try { if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
+        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
+        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
+        candidates.Add(@"C:\Program Files (x86)\Steam");
+        foreach (string c in candidates)
+        {
+            try
+            {
+                string dir = c.TrimEnd('\\', '/');
+                if (File.Exists(Path.Combine(dir, "steam.exe"))) return dir;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private static bool IsTomlUpdateDisabled(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            bool inUpdate = false;
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    inUpdate = string.Equals(line[1..^1].Trim(), "update", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+                if (!inUpdate) continue;
+                int hash = line.IndexOf('#');
+                string body = (hash >= 0 ? line[..hash] : line).Trim();
+                int eq = body.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = body[..eq].Trim();
+                string val = body[(eq + 1)..].Trim();
+                if (string.Equals(key, "enabled", StringComparison.OrdinalIgnoreCase))
+                    return string.Equals(val, "false", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static BootstrapState LoadState()
+    {
+        try
+        {
+            if (!File.Exists(StatePath)) return new BootstrapState();
+            return JsonSerializer.Deserialize<BootstrapState>(File.ReadAllText(StatePath)) ?? new BootstrapState();
+        }
+        catch { return new BootstrapState(); }
+    }
+
+    private static void SaveState(BootstrapState state)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppDataRoot);
+            File.WriteAllText(StatePath, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    // ── uninstall hook (Velopack --veloapp-uninstall / OnBeforeUninstallFastCallback) ─────────────
+
+    /// <summary>Fast callback: no UI, must return quickly. Removes our bpm-mod files and launches the
+    /// elevated Steam restore helper detached (UAC prompt is shown by Windows). If the process is
+    /// already elevated the helper runs directly.</summary>
+    public static void BeforeUninstall()
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            Log("uninstall hook start");
+            RemoveFrontends();
+            LaunchSteamRestoreHelper();
+            try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
+            Log("uninstall hook done");
+        }
+        catch (Exception ex)
+        {
+            Log("uninstall hook failed: " + ex.Message);
+        }
+    }
+
+    private static void RemoveFrontends()
+    {
+        foreach (string name in new[] { "luatools.js", "luatools-bpm.js" })
+        {
+            try
+            {
+                string path = Path.Combine(BpmModDir, name);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex) { Log($"could not remove bpm-mod/{name}: {ex.Message}"); }
+        }
+        try
+        {
+            if (Directory.Exists(BpmModDir) && !Directory.EnumerateFileSystemEntries(BpmModDir).Any())
+                Directory.Delete(BpmModDir);
+        }
+        catch { }
+    }
+
+    private static void LaunchSteamRestoreHelper()
+    {
+        if (!Directory.Exists(BackupSteamDir))
+        {
+            Log("no Steam backup to restore");
+            return;
+        }
+        string src = Path.Combine(PayloadDir, "restore-steam.ps1");
+        if (!File.Exists(src))
+        {
+            Log("restore-steam.ps1 missing from payload; Steam files not restored");
+            return;
+        }
+
+        string helper = Path.Combine(UninstallHelperDir, "restore-steam.ps1");
+        try
+        {
+            Directory.CreateDirectory(UninstallHelperDir);
+            File.Copy(src, helper, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            Log("could not stage restore helper: " + ex.Message);
+            return;
+        }
+
+        bool elevated = false;
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch { }
+
+        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{helper}\" -BackupDir \"{BackupSteamDir}\" -LogPath \"{LogPath}\"";
+        var psi = new ProcessStartInfo("powershell.exe", args)
+        {
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath(),
+        };
+        if (!elevated) psi.Verb = "runas"; // UAC: consent lets the helper write to Program Files
+        try
+        {
+            // Do not wait: the helper may stop/restart Steam and lives outside the app folder, which
+            // Velopack removes right after this hook returns.
+            Process? p = Process.Start(psi);
+            Log(p is null ? "restore helper did not start" : "restore helper launched");
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            Log("UAC declined: Steam files were left with the BetterSteamTools patch");
+        }
+        catch (Exception ex)
+        {
+            Log("could not launch restore helper: " + ex.Message);
+        }
+    }
+}

@@ -50,3 +50,4 @@ build-release.ps1
 /backup/
 /dist/
 *.zip
+/packaging/stage/

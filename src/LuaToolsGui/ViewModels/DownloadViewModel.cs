@@ -731,11 +731,12 @@ public partial class DownloadViewModel : ObservableObject
         {
             InstallFailed = !result.Ok;
             InstallStatus = result.Message;
-            if (result.Ok && _fastFetchSource is not null)
+            string? via = string.IsNullOrWhiteSpace(result.Provider) ? _fastFetchSource : result.Provider;
+            if (result.Ok && !string.IsNullOrEmpty(via))
             {
-                InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, _fastFetchSource);
-                _fastFetchSource = null;
+                InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, via);
             }
+            _fastFetchSource = null;
         }
 
         // Usage just changed: Hubcap against the key's own quota, everything else against the 25/day.

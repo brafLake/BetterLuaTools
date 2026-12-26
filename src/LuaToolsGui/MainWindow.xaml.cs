@@ -34,7 +34,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // ── System tray ─────────────────────────────────────────────────
     private void InitializeTrayIcon()
     {
-        _trayIcon = new System.Windows.Forms.NotifyIcon { Text = "LuaTools", Visible = false };
+        _trayIcon = new System.Windows.Forms.NotifyIcon { Text = "BetterLuaTools", Visible = false };
         try
         {
             using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/icon.ico"))?.Stream;
@@ -110,7 +110,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _trayIcon.Visible = true;
         _trayIcon.ShowBalloonTip(
             5000,
-            "LuaTools",
+            "BetterLuaTools",
             message,
             error ? System.Windows.Forms.ToolTipIcon.Error : System.Windows.Forms.ToolTipIcon.Info);
     }
@@ -132,6 +132,43 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     /// <summary>Switch to Fixes (used by the protocol handler to open a specific game's fixes).</summary>
     public void NavigateToFixes() => RootNavigation.Navigate(typeof(FixesView));
+
+    // ── One-time Ryuu's Manifest teaching popup ─────────────────────────────────────────────────
+
+    /// <summary>Called by App after window.Show() / onboarding decision. Shows the Ryuu intro popup
+    /// once per user, waiting for the first-run onboarding overlay to close when it is open.</summary>
+    public void ScheduleRyuuIntro(OnboardingViewModel onboarding)
+    {
+        if (_settings.RyuuIntroSeen) return;
+        if (onboarding.IsOpen)
+        {
+            System.ComponentModel.PropertyChangedEventHandler? handler = null;
+            handler = (_, e) =>
+            {
+                if (e.PropertyName == nameof(OnboardingViewModel.IsOpen) && !onboarding.IsOpen)
+                {
+                    onboarding.PropertyChanged -= handler;
+                    Dispatcher.BeginInvoke(new Action(ShowRyuuIntroIfNeeded));
+                }
+            };
+            onboarding.PropertyChanged += handler;
+            return;
+        }
+        Dispatcher.BeginInvoke(new Action(ShowRyuuIntroIfNeeded));
+    }
+
+    private void ShowRyuuIntroIfNeeded()
+    {
+        if (_settings.RyuuIntroSeen) return;
+        _settings.RyuuIntroSeen = true; // shown exactly once, even if the dialog is closed with Esc
+        try
+        {
+            var dialog = new RyuuIntroDialog { Owner = this };
+            dialog.ShowDialog();
+            if (dialog.OpenSettingsRequested) NavigateToSettings();
+        }
+        catch { /* never break startup over the teaching popup */ }
+    }
 
     /// <summary>Switch to Plugin (used by Home's "Plugin Status" tile).</summary>
     public void NavigateToPlugin() => RootNavigation.Navigate(typeof(PluginView));

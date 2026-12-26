@@ -75,6 +75,15 @@ public static class Strings
     public static string Settings_RyuuMode_Primary => Get(nameof(Settings_RyuuMode_Primary));
     public static string Settings_RyuuMode_Off => Get(nameof(Settings_RyuuMode_Off));
     public static string Settings_RyuuConnect => Get(nameof(Settings_RyuuConnect));
+    public static string RyuuIntro_Title => Get(nameof(RyuuIntro_Title));
+    public static string RyuuIntro_Subtitle => Get(nameof(RyuuIntro_Subtitle));
+    public static string RyuuIntro_Step1 => Get(nameof(RyuuIntro_Step1));
+    public static string RyuuIntro_Step2 => Get(nameof(RyuuIntro_Step2));
+    public static string RyuuIntro_Step3 => Get(nameof(RyuuIntro_Step3));
+    public static string RyuuIntro_Note => Get(nameof(RyuuIntro_Note));
+    public static string RyuuIntro_Connect => Get(nameof(RyuuIntro_Connect));
+    public static string RyuuIntro_OpenSettings => Get(nameof(RyuuIntro_OpenSettings));
+    public static string RyuuIntro_Close => Get(nameof(RyuuIntro_Close));
     public static string Settings_HubcapRefresh => Get(nameof(Settings_HubcapRefresh));
     public static string Settings_Language => Get(nameof(Settings_Language));
     public static string Settings_Language_Hint => Get(nameof(Settings_Language_Hint));

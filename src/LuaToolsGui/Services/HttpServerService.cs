@@ -897,8 +897,8 @@ public class HttpServerService : IHostedService
             {
                 Id = "ryuu:" + e.Filename,
                 Title = title,
-                Description = $"Ryuu's Manifest: {badges}" + (string.IsNullOrEmpty(e.Size) ? "" : $" ({e.Size})") +
-                    ". Fix alternativo do Ryuu's Manifest (baixado com a sua auth_key; consome os downloads diarios do Ryuu).",
+                Description = $"Ryuu's Manifest fix: {badges}" + (string.IsNullOrEmpty(e.Size) ? "" : $" ({e.Size})") +
+                    ". Downloaded with your Ryuu auth_key; counts toward Ryuu's daily downloads (50/day free).",
                 HasFix = true,
                 HasManifest = false,
                 FixFilename = e.Filename,
@@ -914,7 +914,7 @@ public class HttpServerService : IHostedService
         var library = _services.GetRequiredService<SteamLibraryService>();
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
         if (!apiOk)
-            return (200, Json(new { success = false, error = "Não foi possível consultar as correções do LuaTools agora." }));
+            return (200, Json(new { success = false, error = "Não foi possível consultar as correções do BetterLuaTools agora." }));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
 
@@ -942,6 +942,9 @@ public class HttpServerService : IHostedService
                 fixes.Add(new
                 {
                     id = f.Id,
+                    // "ryuu" for Ryuu's Manifest entries (ids "ryuu:<file>"), "luatools" for lua.tools fixes.
+                    // The BPM frontend uses this (plus the id prefix) to label "LuaTools Fix" vs "Ryuu's Manifest Fix".
+                    provider = f.Id.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? "ryuu" : "luatools",
                     title = f.Title ?? "",
                     description = f.Description ?? "",
                     tags = (f.Tags ?? new()).Where(t => t is not null).Select(t => new { id = t.Id, name = t.Name, slug = t.Slug, color = t.Color }).ToList(),
@@ -988,7 +991,7 @@ public class HttpServerService : IHostedService
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
 
         var (apiOk, data, apiError) = await GetDenuvoFixesCachedAsync(api, appId);
-        if (!apiOk) return (200, JsonErr("Não foi possível consultar as correções do LuaTools agora."));
+        if (!apiOk) return (200, JsonErr("Não foi possível consultar as correções do BetterLuaTools agora."));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
         if (fix is null && fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase))
         {
@@ -1016,7 +1019,7 @@ public class HttpServerService : IHostedService
         {
             AppId = appId,
             FixId = fix.Id,
-            Title = string.IsNullOrWhiteSpace(title) ? (string.IsNullOrWhiteSpace(fix.Title) ? "Correção LuaTools" : fix.Title) : title,
+            Title = string.IsNullOrWhiteSpace(title) ? (string.IsNullOrWhiteSpace(fix.Title) ? "LuaTools Fix" : fix.Title) : title,
             ExpectsFix = fix.HasFix && fix.HasManifest,
         };
         lock (_bpmFixJobsGate)
