@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- A download cut off halfway is no longer taken as an installed tool.
+- A failed write no longer destroys the game's lua: the old one stays.
 - A failed Remove DRM no longer deletes the game's .exe, and it now says it failed.
 - A read-only Steam DLL no longer stops the install, and an older or newer version of our DLL is never taken for the official one.
 - A launch option you restored no longer comes back when the app is opened again.
