@@ -1,0 +1,29 @@
+using System.IO;
+using LuaToolsGui.Models;
+using LuaToolsGui.Services;
+using LuaToolsGui.Services.AppInfo;
+using LuaToolsGui.ViewModels;
+using Xunit;
+
+namespace LuaToolsGui.Tests;
+
+public sealed class LaunchRestoreFailureTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("btl-launch-").FullName;
+
+    [Fact]
+    public void AFailedRestoreKeepsTheOriginalLaunchOptions()
+    {
+        var store = new LaunchModStore(Path.Combine(_root, "mods.json"));
+        // No appinfo.vdf: the write fails.
+        var service = new LaunchOptionsService(() => null, () => false, () => { }, () => { }, store, null);
+        service.Stage(42, 1, [new LaunchOption { Executable = "original.exe" }], [new LaunchOption { Executable = "mine.exe" }]);
+        var vm = new LaunchOptionsViewModel(service, new ToastService()) { AppId = 42, Confirm = (_, _) => true };
+
+        vm.RestoreCommand.Execute(null);
+
+        Assert.Equal("original.exe", Assert.Single(store.Get(42)!.Original).Executable);
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

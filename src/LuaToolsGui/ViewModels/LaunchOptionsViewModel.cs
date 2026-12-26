@@ -317,9 +317,12 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
         if (!Confirm(Resources.Strings.Launch_Restore_Body, Resources.Strings.Launch_Restore_Title)) return;
 
-        ApplyToSteam(new Dictionary<int, IReadOnlyList<LaunchOption>> { [(int)AppId] = original });
-        _launch.Store.Remove((int)AppId);
-        IsModded = false;
+        // The snapshot is the only copy of the originals: a failed write must keep it.
+        if (ApplyToSteam(new Dictionary<int, IReadOnlyList<LaunchOption>> { [(int)AppId] = original }))
+        {
+            _launch.Store.Remove((int)AppId);
+            IsModded = false;
+        }
         CloseWith?.Invoke(true);
     }
 
@@ -339,7 +342,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
     /// Write into appinfo.vdf. Steam is closed first. It owns the file and regenerates it from its own
     /// in-memory state, so writing underneath a running client achieves nothing.
     /// </summary>
-    private void ApplyToSteam(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
+    private bool ApplyToSteam(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
     {
         var result = _launch.Apply(edits, restartSteam: true);
         if (result.Ok)
@@ -350,8 +353,9 @@ public partial class LaunchOptionsViewModel : ObservableObject
         else
             _toast.Show(Resources.Strings.Launch_Title,
                 string.Format(Resources.Strings.Launch_ApplyFailed, result.Error), error: true);
+        return result.Ok;
     }
 
-    private static bool Confirm(string body, string title) =>
+    internal Func<string, string, bool> Confirm { get; init; } = (body, title) =>
         MessageBox.Show(body, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
 }
