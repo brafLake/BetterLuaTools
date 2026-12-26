@@ -120,5 +120,38 @@ public sealed class FixExtractionTests : IDisposable
         Assert.Null(ManifestJobFactory.ReadFixRecord(path));
     }
 
+    [Fact]
+    public void FixInterruptedByTheAppClosingCanStillBeReverted()
+    {
+        string apps = Path.Combine(_root, "steamapps");
+        string game = Path.Combine(apps, "common", "TestGame");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(apps, "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        string original = Path.Combine(game, "existing.txt");
+        File.WriteAllText(original, "original content");
+        string archive = Path.Combine(_root, "fix.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("existing.txt").Open())) writer.Write("patched");
+            using (var writer = new StreamWriter(zip.CreateEntry("new.txt").Open())) writer.Write("added");
+        }
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root };
+        var library = new SteamLibraryService(new SteamService(settings));
+        var index = new AppliedFixIndexService(library, Microsoft.Extensions.Logging.Abstractions.NullLogger<AppliedFixIndexService>.Instance, _root);
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        factory.BeforeSettle = () => throw new InvalidOperationException("process died");
+        typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(factory, [new DownloadedFile(archive, "fix.zip"), 42L, "test", "TestGame", CancellationToken.None]);
+        Assert.Equal("patched", File.ReadAllText(original));
+
+        var reverted = factory.RevertDenuvoFix(42, "test", "TestGame");
+
+        Assert.True(reverted.Ok, reverted.Message);
+        Assert.Equal("original content", File.ReadAllText(original));
+        Assert.False(File.Exists(Path.Combine(game, "new.txt")));
+        Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(game, "test")));
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

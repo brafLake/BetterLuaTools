@@ -22,6 +22,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - Changing games in the desktop library while fixes load no longer opens the previous game's menu.
 - Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
 - In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
+- If BetterLuaTools is closed in the middle of applying a fix, Revert now restores the files it had already changed.
 
 ## v1.0.4 - 2026-12-26
 

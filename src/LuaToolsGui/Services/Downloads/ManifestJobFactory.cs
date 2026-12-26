@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using LuaToolsGui.Models;
@@ -871,6 +871,9 @@ public class ManifestJobFactory(
         }
     }
 
+    /// <summary>Test seam: stands in for the process dying after the files were written.</summary>
+    internal Action? BeforeSettle;
+
     /// <summary>Denuvo fix slot: extract into the game folder. Only possible if the game is installed.
     /// Existing files are backed up as .bak inside .luatools-fix/ so the fix can be reverted.</summary>
     /// <remarks>
@@ -966,6 +969,10 @@ public class ManifestJobFactory(
             {
                 Directory.CreateDirectory(fixDir);
                 record.PendingId = Guid.NewGuid();
+                // The journal exists before the plan does: a plan without one cannot be trusted.
+                string journal = JournalPath(recordPath, record.PendingId.Value);
+                Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+                File.WriteAllBytes(journal, []);
                 AtomicFile.WriteAllText(recordPath, SerializeRecord(record));
             }
             catch (Exception ex)
@@ -1033,6 +1040,8 @@ public class ManifestJobFactory(
                         File.SetLastWriteTime(staged, entry.LastWriteTime.DateTime);
                         recordEntry.HashAfter = FileHash.Sha256(staged);
                         ct.ThrowIfCancellationRequested();
+                        // Written down before the file changes, so a killed process leaves proof.
+                        AppendJournal(JournalPath(recordPath, record.PendingId!.Value), recordEntry);
                         File.Move(staged, dest, overwrite: bakRel is not null);
                         ownsStaged = false;
                     }
@@ -1071,6 +1080,7 @@ public class ManifestJobFactory(
             }
 
             record.Files = applied;
+            BeforeSettle?.Invoke();
             SettleFixRecord(recordPath, record);
 
             // Index it even on partial failure, for the same reason the record is written: files were
@@ -1157,6 +1167,31 @@ public class ManifestJobFactory(
     private static string RecoveryPath(string path, Guid id) =>
         Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), $"{id:N}.settled");
 
+    private static string JournalPath(string path, Guid id) => Path.ChangeExtension(RecoveryPath(path, id), ".journal");
+
+    private static void AppendJournal(string journal, DenuvoFixRecordEntry entry)
+    {
+        using var stream = new FileStream(journal, FileMode.Append, FileAccess.Write, FileShare.Read);
+        stream.Write(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(entry) + "\n"));
+        stream.Flush(flushToDisk: true);
+    }
+
+    /// <summary>The entries an unsettled attempt got as far as writing, each with its hashes.</summary>
+    private static List<DenuvoFixRecordEntry> ReadJournal(string journal)
+    {
+        var entries = new List<DenuvoFixRecordEntry>();
+        foreach (var line in File.ReadAllLines(journal))
+        {
+            try
+            {
+                if (System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecordEntry>(line, JsonOpts) is { HashAfter: not null } entry)
+                    entries.Add(entry);
+            }
+            catch (System.Text.Json.JsonException) { /* a torn last line: that file was never replaced */ }
+        }
+        return entries;
+    }
+
     internal static void SettleFixRecord(string path, DenuvoFixRecord record)
     {
         var id = record.PendingId!.Value;
@@ -1180,6 +1215,11 @@ public class ManifestJobFactory(
             string json = File.ReadAllText(recordPath);
             var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(json, JsonOpts);
             if (record?.PendingId is not Guid id) return record;
+            if (!File.Exists(RecoveryPath(recordPath, id)))
+            {
+                record.Files = ReadJournal(JournalPath(recordPath, id)); // throws when there is none
+                return record;
+            }
             var recovered = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(
                 File.ReadAllText(RecoveryPath(recordPath, id)), JsonOpts);
             return recovered is { PendingId: null } && recovered.AppId == record.AppId &&
