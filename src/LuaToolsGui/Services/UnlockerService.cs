@@ -295,7 +295,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// are loaded. Creates the file/section/array if missing; appends without removing existing paths.
     /// Targeted text edit (preserves comments and other sections). Commented-out lines are ignored.
     /// </summary>
-    private static void EnsureOpenSteamToolLuaPath(string steamRoot)
+    internal static void EnsureOpenSteamToolLuaPath(string steamRoot)
     {
         string tomlPath = Path.Combine(steamRoot, "opensteamtool.toml");
 
@@ -353,19 +353,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
                 RegexOptions.IgnoreCase))
             return;
 
-        // Insert our entry just before the closing ']' on the line that has it.
-        int closeLine = pathsEnd;
-        string line = lines[closeLine];
-        int bracket = line.LastIndexOf(']');
-
-        // Insert our entry just before the ']'. Add a comma after existing content unless the array
-        // is empty (text before ']' ends right after the opening '[').
-        string before = line[..bracket].TrimEnd();
-        bool arrayEmpty = Regex.IsMatch(before, @"\[\s*$");
-        string newBefore = arrayEmpty
-            ? before + $" \"{OstLuaPath}\""
-            : before + $", \"{OstLuaPath}\"";
-        lines[closeLine] = newBefore + line[bracket..];
+        // Insert right after the opening '['. At the end it would need to know about trailing commas and
+        // comments, and a second comma makes the whole file invalid for the DLL.
+        int open = lines[pathsStart].IndexOf('[');
+        if (open < 0) return; // not an array: leave the person's file alone
+        string rest = lines[pathsStart][(open + 1)..];
+        bool empty = Regex.IsMatch(block, @"^\s*paths\s*=\s*\[\s*\]");
+        lines[pathsStart] = lines[pathsStart][..(open + 1)] + $"\"{OstLuaPath}\"" + (empty ? "" : ", ") + rest.TrimStart();
 
         File.WriteAllLines(tomlPath, lines);
     }

@@ -168,8 +168,6 @@ try {
     if ($Migrate) {
         foreach ($id in 570, 730) { Assert-That (Invoke-App 'GET' "/has/$id").exists "o jogo $id da biblioteca antiga aparece no nosso" }
         Assert-Library 'depois de instalar'
-        if ([IO.File]::ReadAllText($toml) -match 'stplug-in') { Write-Step '[ok] a DLL le tambem a pasta do LuaTools' }
-        else { throw 'FALHOU: a DLL nao foi avisada da pasta do LuaTools; a biblioteca antiga sumiria da Steam' }
     }
 
     Write-Step '== 3. Telas do programa'

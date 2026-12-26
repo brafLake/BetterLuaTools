@@ -35,6 +35,7 @@ Bug-fix audit of the fork.
 - **A fix that failed halfway left the game pinned to the fix's build** without the fix (for example at the daily limit). The previous lua is put back.
 - **App state could be lost**: `cache.json` was overwritten after a failed read, and a half-downloaded app list replaced the good one.
 - **Resuming a download right after pausing it** could mark it as failed.
+- **Adding our folder to the Steam DLL's settings could break that file** when its list of folders ended with a comma or spanned several lines.
 - **The app window started partly outside small screens** (1024x768, or a high display scale), cutting off the menu.
 - **Our icon never loaded in the store buttons and menu**: the app looked for it in a file that does not exist.
 - **Dropping several links** picked by link type instead of the first valid one.
