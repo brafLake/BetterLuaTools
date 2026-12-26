@@ -9,8 +9,8 @@
 ### 1. NO MORE STEAM RESETS
 Add or remove a LuaTools game straight from the **Big Picture game page** (or the store popup). With our patched **BetterSteamTools** (`v1.1.1-btl` hot-add / hot-remove), the game appears in your library and installs immediately - **no Steam restart, no Big Picture reset**. Works in Big Picture and desktop, with a controller (D-pad / A / B).
 
-### 2. Fixes menu fully functional in Big Picture
-The **Fix** button on the game page does the whole job without leaving Big Picture: fix picker, details, live progress, cancel with real-state confirmation, **apply and revert**. Every entry is clearly labelled **LuaTools Fix** or **Ryuu's Manifest Fix**. On the **desktop**, the same button sits beside the gear on the game page in the library.
+### 2. Full Big Picture support, with no resets
+Add, install, remove and fix games with the controller, **without leaving Big Picture and without restarting Steam**. The **Fix** button on the game page has the fix picker, details, live progress, cancel with real-state confirmation, **apply and revert**. Every entry is clearly labelled **LuaTools Fix** or **Ryuu's Manifest Fix**. On the **desktop**, the same button sits beside the gear on the game page in the library.
 
 ### 3. Ryuu's Manifest fallback: +50 free downloads/day
 An optional second provider for `.lua` downloads, manifests and fixes - **+50 free downloads/day** on top of lua.tools' 25/day (separate provider, its own limits and terms; the lua.tools quota is never bypassed).

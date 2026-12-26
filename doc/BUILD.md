@@ -295,7 +295,7 @@ What no step can see: a logged-in Steam account, so a game showing up in the lib
   *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
 - `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
 - Stop it: Actions > Upstream bot > Disable workflow.
-- GitHub pauses scheduled workflows after 60 days without activity in the repository.
+- GitHub pauses scheduled workflows after 60 days without activity; the `keep-alive` job enables it again at each run.
 - Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
   prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 
