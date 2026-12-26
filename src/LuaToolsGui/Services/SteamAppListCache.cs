@@ -15,16 +15,28 @@ public class SteamAppListCache
     private const string MorrenusUrl = "https://applist.morrenus.xyz/";
     private const string SteamUrl = "https://api.steampowered.com/ISteamApps/GetAppList/v2/";
 
-    private static readonly string CacheFile =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "steam-applist.json");
+    private readonly string _cacheFile;
     private static readonly TimeSpan MaxAge = TimeSpan.FromDays(14);
 
-    private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(60));
+    private readonly HttpClient _http;
     private readonly ConcurrentDictionary<long, string> _names = new();
     private Task? _loadTask;
     private readonly object _loadGate = new();
     private long _loadStartedAtMs;
-    private const long RetryAfterMs = 60_000;
+    private long _retryAfterMs = 60_000;
+    private volatile bool _current; // false: nothing, or an old list standing in until a download works
+
+    public SteamAppListCache() : this(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "steam-applist.json"),
+        AppHttp.Create(TimeSpan.FromSeconds(60))) { }
+
+    /// <summary>For tests: its own file, its own server and no wait between attempts.</summary>
+    internal SteamAppListCache(string cacheFile, HttpClient http, long retryAfterMs = 60_000)
+    {
+        _cacheFile = cacheFile;
+        _http = http;
+        _retryAfterMs = retryAfterMs;
+    }
 
     public string? GetName(long appid) => _names.TryGetValue(appid, out var n) ? n : null;
 
@@ -33,12 +45,15 @@ public class SteamAppListCache
     {
         lock (_loadGate)
         {
-            // Without names (offline, both sources down) a finished attempt is not final: try again later.
-            if (_loadTask is null || (_loadTask.IsCompleted && _names.IsEmpty
-                                      && Environment.TickCount64 - _loadStartedAtMs > RetryAfterMs))
+            // Offline, or both sources down: a finished attempt is not final, try again later.
+            if (_loadTask is null || (_loadTask.IsCompleted && !_current
+                                      && Environment.TickCount64 - _loadStartedAtMs >= _retryAfterMs))
             {
+                bool first = _loadTask is null;
                 _loadStartedAtMs = Environment.TickCount64;
                 _loadTask = LoadAsync();
+                // An old list is good enough to show meanwhile; nobody has to wait for the new one.
+                if (!first && !_names.IsEmpty) return Task.CompletedTask;
             }
             return _loadTask;
         }
@@ -49,12 +64,13 @@ public class SteamAppListCache
         // Fresh disk cache → use it.
         try
         {
-            if (File.Exists(CacheFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(CacheFile) < MaxAge)
+            if (File.Exists(_cacheFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(_cacheFile) < MaxAge)
             {
-                var map = JsonSerializer.Deserialize<Dictionary<long, string>>(await File.ReadAllTextAsync(CacheFile));
+                var map = JsonSerializer.Deserialize<Dictionary<long, string>>(await File.ReadAllTextAsync(_cacheFile));
                 if (map is { Count: > 0 })
                 {
                     foreach (var (k, v) in map) _names[k] = v;
+                    _current = true;
                     return;
                 }
             }
@@ -65,6 +81,7 @@ public class SteamAppListCache
         if (await TryDownloadAsync(MorrenusUrl, flatArray: true) ||
             await TryDownloadAsync(SteamUrl, flatArray: false))
         {
+            _current = true;
             await SaveAsync();
             return;
         }
@@ -72,9 +89,9 @@ public class SteamAppListCache
         // Both sources failed: fall back to a stale cache if we have one.
         try
         {
-            if (_names.IsEmpty && File.Exists(CacheFile))
+            if (_names.IsEmpty && File.Exists(_cacheFile))
             {
-                var map = JsonSerializer.Deserialize<Dictionary<long, string>>(await File.ReadAllTextAsync(CacheFile));
+                var map = JsonSerializer.Deserialize<Dictionary<long, string>>(await File.ReadAllTextAsync(_cacheFile));
                 if (map is not null) foreach (var (k, v) in map) _names[k] = v;
             }
         }
@@ -114,8 +131,7 @@ public class SteamAppListCache
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(CacheFile)!);
-            await File.WriteAllTextAsync(CacheFile, JsonSerializer.Serialize(_names));
+            await Task.Run(() => AtomicFile.WriteAllText(_cacheFile, JsonSerializer.Serialize(_names)));
         }
         catch { /* best effort */ }
     }

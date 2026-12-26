@@ -25,6 +25,14 @@ public sealed class AppUpdateWatcher(UpdateService updates)
         public bool CanRestart => !WindowOpen && !Busy && !GameRunning;
     }
 
+    private readonly SemaphoreSlim _hurry = new(0, 1);
+
+    /// <summary>Look again now instead of at the next turn: an update is ready but had to wait.</summary>
+    internal void Hurry()
+    {
+        try { _hurry.Release(); } catch (SemaphoreFullException) { /* already on its way */ }
+    }
+
     /// <summary>Runs for the life of the app. <paramref name="offer"/> is called once when the update is ready
     /// but the window is open, so the user can choose to restart now.</summary>
     internal async Task RunAsync(Func<Situation> look, Action offer, Action restart, CancellationToken ct = default)
@@ -34,15 +42,14 @@ public sealed class AppUpdateWatcher(UpdateService updates)
         bool offered = false;
         while (!ct.IsCancellationRequested)
         {
-            await Task.Delay(delay, ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            if (ct.IsCancellationRequested) return;
+            try { await _hurry.WaitAsync(delay, ct); } catch (OperationCanceledException) { return; }
             delay = CheckEvery;
             try
             {
                 if (await updates.CheckAndStageAsync() != UpdateCheckResult.Ready) continue;
                 delay = RetryEvery;
                 var now = look();
-                if (now.CanRestart) restart();
+                if (now.CanRestart && !updates.StagedVersionFailed) restart();
                 else if (now.WindowOpen && !offered) { offered = true; offer(); }
             }
             catch (Exception ex) { PluginLog.Log($"Background update check failed: {ex.Message}"); }

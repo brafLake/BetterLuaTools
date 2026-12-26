@@ -77,11 +77,18 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Application.Current.Shutdown();
     }
 
-    /// <summary>Quit for real from the tray "Exit" item (bypasses close-to-tray).</summary>
-    private void ExitApp()
+    /// <summary>The app is closing for good: a close from now on is not "to the tray", and the tray icon
+    /// goes with it instead of staying behind until the mouse passes over it.</summary>
+    public void PrepareToExit()
     {
         _reallyExiting = true;
         if (_trayIcon is not null) _trayIcon.Visible = false;
+    }
+
+    /// <summary>Quit for real from the tray "Exit" item (bypasses close-to-tray).</summary>
+    private void ExitApp()
+    {
+        PrepareToExit();
         Close();
     }
 

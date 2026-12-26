@@ -76,13 +76,13 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 ### `LuaToolsApiClient`
 
 - Base URL: `AppConfig.ApiBaseUrl` (lua.tools). Auth: Supabase bearer token (guest mode allowed for source checks / search).
-- Its `HttpClient` timeout is 5 minutes (large manifest zips). The fixes list lookup adds its own **12 s** cancellation token so a slow API never holds a BPM request.
+- Its `HttpClient` timeout is 5 minutes (large manifest zips). The fixes list lookup goes through `DenuvoFixLookup` (§ fixes), so a slow API never holds a BPM request.
 
 ---
 
 ## 3. HTTP API (127.0.0.1:6767)
 
-`HttpServerService` listens only on loopback. Every request goes through `IsTrustedCaller` first (see §11), then the route table checks **both path and HTTP method**. Unknown path/method → `404 {"success":false,"error":"Not found"}`; invalid appid → `400 invalid appid`; internal errors → `500 {"success":false,"error":"Internal error"}` (details only in `plugin-backend.log`).
+`HttpServerService` listens only on loopback. Every request goes through `IsTrustedCaller` first (see §11), then the route table checks **both path and HTTP method**. Unknown path/method → `404 {"success":false,"error":"Not found"}`; an id `SteamAppId.TryParse` refuses → `400 invalid appid`; internal errors → `500 {"success":false,"error":"Internal error"}` (details only in `plugin-backend.log`).
 
 | Method | Route | Handler / purpose |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 | POST | `/download/{appid}` | Body `{source}`. Legacy queue add (`manifest:{appid}`), 409 if active. |
 | GET | `/download-status/{appid}` | Legacy popup status contract (`state: {status, bytesRead, totalBytes, currentApi, error, ...}`). |
 | POST | `/cancel/{appid}` | Cancels `PluginAddService` check AND active `manifest:{appid}` queue item. |
-| POST | `/remove/{appid}` | Cancels in-flight add/check for the appid, removes it from LoadedAppIds, deletes `<appid>.lua` (and `.disabled`). |
+| POST | `/remove/{appid}` | Cancels in-flight add/check for the appid and waits up to 4 s for an install that is already writing, then `LuaInstaller.Remove` (also used by the Manage page): LoadedAppIds entry, `<appid>.lua` and `.disabled`. Its `Removed` event refreshes Manage, Builds and Home. |
 | GET | `/fixes/{appid}` | Fixes list: `{success, appid, name, headerImage, installed, fixes:[{id,title,description,tags,hasManifest,hasFix,manifestFilename,fixFilename,applied,canApply,canRevert,active}]}`; `success:false,error` when the API lookup fails (distinct from "no fixes"). |
 | POST | `/fixes/{appid}/apply` | Body `{fix,title?,gameName?}`. Validates (files require install dir; not already applied), creates tracker atomically, enqueues manifest (and chains the fix slot) or the fix slot directly. |
 | | (apply, continued) | If the `fix` slot fails or is cancelled after the pinned lua was installed, `FixPinGuard` puts the previous lua back. |
@@ -112,7 +112,7 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 | GET | `/api-list`, `/icon` | Source names list, app icon data URL. |
 
 Notes:
-- `BpmFixTracker` holds `ManifestItem`, `FixItem`, `ExpectsFix`, `Cancelled`, `ChainFailed/ChainMessage` under `Gate`. Trackers are created/checked under `_bpmFixJobsGate`.
+- `BpmFixTracker` holds `ManifestItem`, `FixItem`, `ExpectsFix`, `Cancelled`, `ChainFailed/ChainMessage` under `Gate`. Trackers are created/checked under `_bpmFixJobsGate`. `IsActive` also covers the moments without a running item: accepted but not queued, and between the manifest and the fix files.
 - **Chained apply**: when a fix has both slots, `/apply` enqueues only the manifest job and subscribes to its `Status` change; on `Completed` it enqueues the `fix` job (unless cancelled or the tracker was replaced). `QueueFragment` is not used — `DownloadQueue` runs downloads concurrently and installation is the only serialized step, so enqueueing both at once did not guarantee order.
 - Status derivation: manifest slots first, then fix; while the fix job is pending in the chain the tracker reports `running` with `step:"fix", stepStatus:"Queued"`; a chaining failure reports `error`; a cancelled manifest reports `cancelled` even if it completed.
 - All `DownloadItem` reads outside the WPF dispatcher go through `item.Snapshot` (an immutable `DownloadSnapshot` record), never the live properties.
@@ -123,7 +123,7 @@ Notes:
 
 ### Injection
 Every 150 ms tick drains the bridge; the slow cadence (every 7th tick, ~1 s) fetches `http://127.0.0.1:8080/json`, and for each page target:
-- GamepadUI main window (`about:blank?createflags=…&useragent=Valve Steam Gamepad…`, no `browserviewpopup`): injects `_polyfillJs + luatools-bpm.js` if `window.__LuaToolsBpmReady !== true`.
+- GamepadUI main window (`about:blank?createflags=…&useragent=Valve Steam Gamepad…`, no `browserviewpopup`): injects `_polyfillJs + luatools-bpm.js` when `AliveCheck` answers exactly `false`. `WithBuildMark` writes a hash of the script on the instance it created (`__LuaToolsBpm.build`), so after an app update the old script is destroyed and replaced while Steam stays open, but not while one of its dialogs or jobs is open. Script file gone = the running one is taken out.
 - `store.steampowered.com` pages: injects `_polyfillJs + luatools.js` if `window.__LuaToolsReady !== true`.
 - SharedJSContext is kept for restart navigation and `InstallSteamApp`.
 
@@ -206,7 +206,7 @@ The manifest job itself (`CreateManifestJob`):
 
 ### List — `GET /fixes/{appid}`
 
-- `GetDenuvoFixesCachedAsync(api, appId)`: returns `(Ok, Data, Error)`; cached per appid with TTL 120 s (ok + data), 15 s (empty list or failure) and pruned when the dictionary exceeds 200 entries (entries older than 10 min). API call uses a 12 s token. 404 → `Ok=true, Data=null` ("no fixes"); timeout/network → `Ok=false` → route returns `{success:false,error}`.
+- `DenuvoFixLookup.GetAsync(appId, patience)`: returns `(Ok, Data)`; one request per appid at a time (30 s limit), joined by whoever asks meanwhile. The list route waits 6.5 s (the page gives up at 8 s) and Apply 12 s (page: 15 s). Remembered for 120 s (list) or 15 s (nothing or failure); on failure a list younger than 10 min stays. Without lua.tools the route answers Ryuu's fixes with `partial:true` and the page asks again after 3 s. 404 → `Ok=true, Data=null` ("no fixes"); timeout/network → `Ok=false` → route returns `{success:false,error}`.
 - **Ryuu's Manifest fixes (`GetRyuuFixesForAppAsync`)**: when `Settings.RyuuAuthKey` is set and `RyuuMode != "off"`, `api.GetRyuuFixesAsync(appId)` reads the public `https://generator.ryuu.lol/files/fixes.json` (cached ~10 min in memory; listing needs no auth) and maps each entry `{filename, href, size, badges}` to a `DenuvoFix` with `Id = "ryuu:" + filename`, `HasFix = true`, `HasManifest = false`, `FixFilename = filename`, `Title = filename without extension`, tags = badges, description "Ryuu's Manifest: …". These entries are appended **after** the lua.tools fixes in the response (the lua.tools list stays authoritative; any Ryuu listing failure returns none). Only Ryuu's https host is accepted for the download URL (`ResolveRyuuFixUrlAsync` validates scheme + host `generator.ryuu.lol`).
 - For each fix: `applied = ManifestJobFactory.IsFixApplied(appId, installDir, fix)`:
   - record file `<installDir>\.luatools-fix\<SafeFixKey(fixId)>.json` exists (fix slot), or
@@ -294,6 +294,7 @@ Base: `madoiscool/BetterSteamTools` main (`67e90424`, v1.1.1). Built as `v1.1.1-
 | `Hook/Hooks_SteamUI.cpp` | `FillInAppOverview` (PurchasedTime from lua mtime, active download tracking); `BuildCompleteAppOverviewChange` copies removed ids under lock then calls `RepeatedFieldUint32_Add` outside the lock; `RunFrame` drains removals (saves `OwnershipFlags` to `g_clearedOwnership`, clears flags, bit-test `Uninstalled` → `g_removedAppIds`), then restores (skip if lua gone, keep saved flags and requeue if `GetAppByID` returns null, OR flags into `OwnershipFlags`), then touches (skip if lua gone), then self-heal re-eval (45 × 2 s; counters cleaned for capped-out apps). `QueueRemoval` erases pending restore/touch for that id; `CancelRemoval` only queues a restore if flags were cleared for it. |
 | `Hook/Hooks_Manifest.cpp` | `BuildDepotDependency`: applies `setManifestid` overrides from the snapshot, then evaluates the guard ("0 usable depots" for lua apps) and the self-heal, then clears the re-eval counter on success. `YldLoadDepotManifest` pre-seeds manifests for lua depots. |
 | `Hook/Hooks_NetPacket.cpp` | PICS request/response access-token patching (patches app tokens for lua apps, logs tokens only as `tok=set`), `PicsDiag` compiled out unless both `OPENSTEAMTOOL_LOGGING_ENABLED` and `OPENSTEAMTOOL_PICS_DIAG` are defined. |
+| `dllmain.cpp` | `StartBetterLuaTools`: opens our app with Steam. |
 | `CMakeLists.txt` / build | `-DOST_ENABLE_UPDATER=OFF` disables `AppUpdater` entirely; `-DOPENSTEAMTOOL_VERSION=v1.1.1-btl`. |
 
 ### Hot-add sequence
@@ -348,7 +349,7 @@ Injected into the GamepadUI main window. Main pieces:
 - **Remove** (`onRemoveClick`): confirm modal (Cancelar default, Remover danger), `DeleteLuaToolsForApp`, sets `added = false`, re-mounts the row, single OK alert "Game removed via LuaTools." (no restart prompt).
 - **Restart Steam** (`onRestartClick`/`restartSteamBigPicture`): confirm modal, RPC `RestartSteamBigPicture` with the appid.
 - **`tick()`**: runs on a 450 ms throttle from a MutationObserver + 1 s interval; detects the page's overview via `findPlayTarget`, handles navigation, remounts the row if React replaced the play block, refreshes presence every 15 s and fixes every 15 s (not while an add or a same-appid fix flow is running), keeps modal focus trapped.
-- **`destroy()`**: clears timers/observer, cancels add flow, marks/stops fix flow, clears revert flow, closes modal, cleans row/style, resets `__LuaToolsBpmReady`.
+- **`destroy()`**: clears timers/observer, cancels add flow, marks/stops fix flow, clears revert flow, closes modal, cleans row/style, resets `__LuaToolsBpmReady`. Safe to call twice; it only ever removes our own elements (`#ltbpm-row`), never the Steam bar the buttons sit in.
 
 ---
 
@@ -393,18 +394,27 @@ File derived from `madoiscool/ltsteamplugin` with BetterLuaTools additions.
 | `<Steam>\opensteamtool.toml` | BetterSteamTools config (`[lua] paths`, `[stats]`, `[update]`). |
 | `<Steam>\opensteamtool\*.log` | Only present in `-Logging` BST builds. |
 | `<installDir>\.luatools-fix\<fix-key>.json` + `<fix-key>\*.bak` | Fix revert record and backups. |
-| `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original` | Velopack bootstrap backups: original `OpenSteamTool.dll` / `dwmapi.dll` / `opensteamtool.toml`, plus `.absent` / `.preexisting-mod` / `.created` markers used by `restore-steam.ps1`. |
+| `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original` | Velopack bootstrap backups: original `OpenSteamTool.dll` / `dwmapi.dll` / `opensteamtool.toml`, plus `.absent` / `.preexisting-mod` / `.created` markers used by `restore-steam.ps1`. `steam-dir.txt` names the Steam folder they came from; the backup of another folder is set aside as `steam-bst-original-<date>`. |
+| `%APPDATA%\LuaToolsGui\settings.json` → `RyuuAuthKeyProtected` | Ryuu key, DPAPI for the current Windows user. A plain `RyuuAuthKey` is converted at start (also in `.bak`). |
 | `%APPDATA%\LuaToolsGui\betterluatools.log`, `betterluatools-state.json` | Startup bootstrap log (also `[patch-steam]` / `[restore-steam]` lines) and the 12 h declined-UAC timestamp. |
 | `%LOCALAPPDATA%\BetterLuaTools` | Velopack install root (`current\` app + `btl\` payload, `Update.exe`, `sq.version`, `packages\`). Updates replace `current\` completely. |
 | `%LOCALAPPDATA%\BetterLuaTools-uninstall\restore-steam.ps1` | Detached uninstall helper staged by the uninstall hook (outlives the install folder removal). |
+
+### Next to the original LuaTools
+
+- **Start with Steam**: the plugin's loader (`<Steam>\winmm.dll`, closed source) always runs `%LOCALAPPDATA%\LuaTools\current\LuaTools.exe --minimized --tray-locked`. Our `OpenSteamTool.dll` (`dllmain.cpp`, `StartBetterLuaTools`) does the same for `%LOCALAPPDATA%\BetterLuaTools\current\LuaTools.exe`, only in the main `steam.exe`.
+- **Both start**: `StopOtherLuaToolsInstances` closes the original, and `Program.TakeSingleInstance` looks again if the mutex is taken, since the loader may start it in between.
+- **Links**: the original registers `luatools://` at every start, even when it exits at once because we are running. It then sets one of the shared events, and we register again. A link it was started for comes through its `protocol_url.tmp` (`ProtocolService.TakeFromOriginal`).
+- **Shared files**: `settings.json` and `cache.json` keep fields we do not know (`[JsonExtensionData]`).
 
 ### Packaging bootstrap (Velopack)
 
 - The release is built with Velopack 1.2.0 (`scripts/New-VelopackRelease.ps1` + `packaging/`). `Setup.exe` installs per-user to `%LOCALAPPDATA%\BetterLuaTools`, creates Desktop + Start Menu shortcuts, registers the HKCU Apps & Features entry and runs the app; `Portable.zip` uses the `.portable` marker and the root `BetterLuaTools.exe` stub.
 - The package includes a `btl\` folder (frontends, patched BST DLLs, `patch-steam.ps1`, `restore-steam.ps1`, license texts). `BetterLuaToolsBootstrap.RunOnStartup()` (called from `Program.Main` after `VelopackApp.Run()`, before the single-instance mutex) deploys `bpm-mod`, stops other LuaTools installs from a different path, and runs `patch-steam.ps1` elevated via UAC when the Steam hash check (both DLLs + `[update] enabled = false` in the TOML) fails. `patch-steam.ps1` backs up originals/records absent files, preserves the Steam launch mode, relaunches via `explorer.exe` so Steam stays non-elevated, defers while a game runs (exit 3), and refuses a missing/unsafe backup. `EnsureSteamPatch` remembers a declined UAC for 12 h and skips re-prompting while the hashes match.
-- Uninstall uses Velopack's `OnBeforeUninstallFastCallback` (`--veloapp-uninstall`): removes `bpm-mod` files, copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and starts it elevated/detached (`Verb=runas`, or directly when already elevated). The helper restores/removes Steam files from the backup/markers, stops/relaunches Steam in the same mode (exit 3 if a game is running, leaving the backup), and removes the backup directory.
+- Uninstall uses Velopack's `OnBeforeUninstallFastCallback` (`--veloapp-uninstall`): removes `bpm-mod` files, copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and starts it elevated/detached (`Verb=runas`, or directly when already elevated). The helper restores/removes Steam files from the backup/markers, waits for a running game (up to 4 h; stops if the app was installed again meanwhile), stops/relaunches Steam in the same mode, and removes the backup directory. In the TOML only `[update] enabled` is undone.
 - `UpdateService` uses `AppConfig.GithubReleasesRepos = ["https://github.com/brafLake/BetterLuaTools"]` (Velopack feed assets). Because the app is now its own Velopack package (`packId BetterLuaTools`), `RunUpdateFlowAsync` runs the app update from the fork feed first (automatic on `--tray-locked` Steam-open launches and manual via `/check-updates`; Velopack applies and restarts into the new version, then the plugin check runs). Official LuaTools updates only touch `%LOCALAPPDATA%\LuaTools`, never the BetterLuaTools package. `SettingsService.AppSettings` keeps unknown future fields via `[JsonExtensionData]`.
 - `AppUpdateWatcher` covers the app that is left open: first check 10-30 min after start, then every 2 h. It restarts (`--minimized --background-update`) only with the window hidden, `DownloadQueue.HasWork` false and Steam's `RunningAppID` 0. A `--background-update` start never closes Steam nor shows UAC: `BetterLuaToolsBootstrap.SteamPatchPending` stays true until the balloon is clicked or Steam opens (`RunUpdateFlowAsync`).
+- That flow restarts only when the watcher would (`LookAround`), otherwise it hands over (`Hurry`). Restarts go through `UpdateService.PrepareRestart` (Velopack waits for the process) and a normal shutdown, so `OnExit` stops the queue. `--tried-update <version>` tells the next process which version was tried: still the old one = no further restarts by itself. A plugin update that needs the loader DLL replaced sets `DllUpdatePending` while Steam is open and offers it in a balloon.
 - `UnlockerService` recognizes the patched BetterSteamTools (`v1.1.1-btl`, hash against the bundled `btl\bst` payload or version marker): `GetStateAsync(Bst)` reports `UpToDate` (the upstream manifest is never offered as an update), `InstallAsync(Bst)` is a safe no-op that only persists the mode, and `DetectActiveModeAsync` accepts our patched DLLs as BST.
 - Maintainer sync: `scripts/Sync-Upstream.ps1` (fetch upstream tags, backup branch, `git rebase <tag>`, run C# tests + JS syntax; never pushes); release steps and the runtime guarantees that keep modifications prevailing are documented in [BUILD.md](BUILD.md) §7.
 - Tests: 384 C# tests (no coverage for the PowerShell helpers beyond parser checks), JS `node --check`, PowerShell parser checks; live verification notes in [AUDIT.md](AUDIT.md) / [CHANGELOG.md](../CHANGELOG.md).
@@ -413,7 +423,8 @@ File derived from `madoiscool/ltsteamplugin` with BetterLuaTools additions.
 
 ## 13. Tests
 
-- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 384 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, etc. (including the new navigation tests).
+- `LuaTools-src/tests/LuaToolsGui.Tests` (run with `dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj`): 469 tests covering vault, hashes, rate limiting, `BigPictureNavigation`, the download queue on a real dispatcher, etc. `BpmScriptBuildTests` needs `node`.
+- `tests/frontend/bpm-pages.html` and `store-pages.html` run the two scripts against imitation Steam pages: open them in a Chromium browser (`msedge -headless -allow-file-access-from-files -virtual-time-budget=90000 -dump-dom file:///...`), `store-pages.html#big` for the Tab test. Every line must start with `ok` and the last one is `END`.
 - `node --check frontend/luatools.js frontend/luatools-bpm.js` for syntax.
 - PowerShell parser checks for `packaging/patch-steam.ps1`, `packaging/restore-steam.ps1`, `scripts/New-VelopackRelease.ps1`.
 - Live verification notes are summarized in [AUDIT.md](AUDIT.md) and [CHANGELOG.md](../CHANGELOG.md).

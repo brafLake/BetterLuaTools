@@ -16,6 +16,9 @@ on:
         description: Release our own changes even when upstream has nothing new
         type: boolean
         default: false
+      version:
+        description: Version number to use (empty = the next one)
+        required: false
       dll_commit:
         description: 'Test only: BetterSteamTools commit to use'
         required: false
@@ -50,6 +53,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DLL_COMMIT: ${{ inputs.dll_commit }}
       RELEASE_NOW: ${{ inputs.release_now }}
+      NEW_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,7 +90,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.KEY }}
         run: |
           if (-not $env:OPENROUTER_API_KEY) { throw 'Falta o segredo KEY.' }
-          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -OutDir "$env:GITHUB_WORKSPACE\out"
+          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -Version "$env:NEW_VERSION" -OutDir "$env:GITHUB_WORKSPACE\out"
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
       - if: always() && steps.go.outputs.go
         uses: actions/upload-artifact@v4
@@ -186,10 +190,10 @@ jobs:
           if git diff --name-only HEAD "$sha" | grep -E '^(\.github|scripts)/'; then echo "::error::The update touches the automation."; exit 1; fi
           d=out/dist
           git push origin "$sha:refs/heads/bot/v$version"
-          gh release create "v$version" "$d/BetterLuaTools-win-Setup.exe" "$d/BetterLuaTools-win-Portable.zip" \
+          gh release create "btl-v$version" "$d/BetterLuaTools-win-Setup.exe" "$d/BetterLuaTools-win-Portable.zip" \
             "$d/BetterLuaTools-$version-full.nupkg" "$d/RELEASES" "$d/releases.win.json" \
             --draft --target "$sha" --title "BetterLuaTools v$version" --notes-file out/notes.md
           # Everything is uploaded: now the branch moves and the release becomes visible.
           git push origin "$sha:refs/heads/$GITHUB_REF_NAME"
-          gh release edit "v$version" --draft=false --latest
+          gh release edit "btl-v$version" --draft=false --latest
           git push origin --delete "bot/v$version"

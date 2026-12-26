@@ -28,6 +28,7 @@ public class SecondAuditTests
     [InlineData("about:blank?createflags=274&minwidth=1010&browserType=4&useragent=Valve%20Steam%20Client", true)]
     [InlineData("about:blank?createflags=274&browserType=4&useragent=Valve%20Steam%20Gamepad", false)]
     [InlineData("about:blank?createflags=4538634&pid=0&browser=-1&screenavailwidth=2048", false)]
+    [InlineData("about:blank?createflags=274&browserType=41&useragent=Valve%20Steam%20Client", false)]
     [InlineData("https://store.steampowered.com/app/220/", false)]
     [InlineData(null, false)]
     public void OnlyTheDesktopMainWindowGetsTheLibraryButton(string? url, bool expected) =>

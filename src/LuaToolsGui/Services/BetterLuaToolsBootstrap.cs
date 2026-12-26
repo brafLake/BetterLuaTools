@@ -4,7 +4,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.Services;
 
@@ -120,9 +119,12 @@ public static class BetterLuaToolsBootstrap
     /// <summary>Stop LuaTools processes that belong to a different installation (e.g. the official
     /// %LOCALAPPDATA%\LuaTools build or an older setup). They share the single-instance mutex, the
     /// backend port and the settings dir, so BetterLuaTools must take over. A running instance of THIS
-    /// same executable is left alone (the normal single-instance mutex will surface its window).</summary>
-    private static void StopOtherLuaToolsInstances()
+    /// same executable is left alone (the normal single-instance mutex will surface its window). True when
+    /// one was stopped.</summary>
+    internal static bool StopOtherLuaToolsInstances()
     {
+        if (!Directory.Exists(PayloadDir)) return false; // dev/test build
+        bool stopped = false;
         string? selfPath = null;
         try { selfPath = Environment.ProcessPath; } catch { }
         selfPath = TryGetFullPath(selfPath);
@@ -139,10 +141,11 @@ public static class BetterLuaToolsBootstrap
                     continue; // same build already running: let the single-instance mutex handle it
                 Log($"stopping another LuaTools instance: {path} (PID {p.Id})");
                 p.Kill();
-                p.WaitForExit(4000);
+                stopped |= p.WaitForExit(4000);
             }
             catch (Exception ex) { Log($"could not stop LuaTools PID {p.Id}: {ex.Message}"); }
         }
+        return stopped;
     }
 
     private static string? TryGetFullPath(string? path)
@@ -249,7 +252,7 @@ public static class BetterLuaToolsBootstrap
         }
 
         Log("Steam needs the BetterSteamTools patch; launching elevated helper (UAC)...");
-        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\"";
+        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\" -SteamDir \"{steamDir}\" -DataDir \"{AppDataRoot}\"";
         var psi = new ProcessStartInfo("powershell.exe", args)
         {
             UseShellExecute = true,
@@ -313,26 +316,29 @@ public static class BetterLuaToolsBootstrap
             if (installed is null || bundled is null || !string.Equals(installed, bundled, StringComparison.OrdinalIgnoreCase))
                 return false;
         }
+        // Set aside once already means something else keeps putting it back: do not ask at every start.
+        if (HasOtherUnlocker(steamDir) && !File.Exists(Path.Combine(BackupSteamDir, "xinput1_4.dll"))) return false;
         return IsTomlUpdateDisabled(Path.Combine(steamDir, "opensteamtool.toml"));
+    }
+
+    /// <summary>SteamTools loads itself through an xinput1_4.dll in the Steam folder. BetterSteamTools comes
+    /// with one of the same name, which starts ours. The first kind must go: two unlockers in one Steam.</summary>
+    internal static bool HasOtherUnlocker(string steamDir)
+    {
+        try
+        {
+            string path = Path.Combine(steamDir, "xinput1_4.dll");
+            return File.Exists(path)
+                && !System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(path)).Contains("OpenSteamTool", StringComparison.Ordinal);
+        }
+        catch { return false; }
     }
 
     private static string? ResolveSteamDir()
     {
-        var candidates = new List<string>();
-        try { if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        candidates.Add(@"C:\Program Files (x86)\Steam");
-        foreach (string c in candidates)
-        {
-            try
-            {
-                string dir = c.TrimEnd('\\', '/');
-                if (File.Exists(Path.Combine(dir, "steam.exe"))) return dir;
-            }
-            catch { }
-        }
-        return null;
+        // The folder the rest of the app works on, the one chosen in Settings included.
+        var steam = new SteamService(new SettingsService());
+        return steam.IsValid ? steam.EffectivePath!.TrimEnd('\\') : null;
     }
 
     private static bool IsTomlUpdateDisabled(string path)
@@ -396,6 +402,7 @@ public static class BetterLuaToolsBootstrap
             if (!OperatingSystem.IsWindows()) return;
             Log("uninstall hook start");
             RemoveFrontends();
+            ProtocolService.Unregister();
             LaunchSteamRestoreHelper();
             try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
             Log("uninstall hook done");
@@ -459,7 +466,7 @@ public static class BetterLuaToolsBootstrap
         }
         catch { }
 
-        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{helper}\" -BackupDir \"{BackupSteamDir}\" -LogPath \"{LogPath}\"";
+        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{helper}\" -BackupDir \"{BackupSteamDir}\" -LogPath \"{LogPath}\" -AppExe \"{Environment.ProcessPath}\"";
         var psi = new ProcessStartInfo("powershell.exe", args)
         {
             UseShellExecute = true,

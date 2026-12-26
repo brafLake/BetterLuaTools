@@ -6,6 +6,18 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 Bug-fix audit of the fork.
 
+### Coming from the original LuaTools
+
+Installing over it keeps everything: games, disabled games, manifests, pinned versions, applied fixes, settings and your own lua folders. The original stays installed and untouched.
+
+- **BetterLuaTools is now the one that opens with Steam.** Steam's loader only knew the original, so with both installed the original opened, and with only ours nothing did. If both start, ours takes over.
+- **`luatools://` links stay with BetterLuaTools.** The original took them back every time Steam opened. A link it receives by mistake is passed on.
+- **Your files in `Downloads\LuaTools` are no longer deleted** at every start. Very old versions kept downloads there.
+- **Coming from SteamTools**, its loader is moved to the backup. It used to stay in Steam next to ours.
+- **Your own lua folders in `opensteamtool.toml` are safe in more cases**: a comma or a `]` in a comment could break the file, and then Steam ignored those folders.
+- **The Home page no longer says "No mode selected"** when our DLL is already working in Steam.
+- **Uninstalling goes back to the original**: links return to it, a newer official Steam DLL is the one restored, changes you made to `opensteamtool.toml` stay, and with a game open it waits instead of giving up.
+
 ### Fixed
 
 - **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.
@@ -35,10 +47,33 @@ Bug-fix audit of the fork.
 - **A fix that failed halfway left the game pinned to the fix's build** without the fix (for example at the daily limit). The previous lua is put back.
 - **App state could be lost**: `cache.json` was overwritten after a failed read, and a half-downloaded app list replaced the good one.
 - **Resuming a download right after pausing it** could mark it as failed.
-- **Adding our folder to the Steam DLL's settings could break that file** when its list of folders ended with a comma or spanned several lines.
 - **The app window started partly outside small screens** (1024x768, or a high display scale), cutting off the menu.
 - **Our icon never loaded in the store buttons and menu**: the app looked for it in a file that does not exist.
 - **Dropping several links** picked by link type instead of the first valid one.
+- **An update could restart the app in the middle of a download or install**, or while you were using it, when Steam was opened or "Check for updates" was pressed in Steam. It now waits, and asks if the window is open. An update that fails no longer restarts the app over and over.
+- **A plugin update could close Steam by itself**. It now asks first.
+- **A fix could be reported as applied before its files were in place**, and applied or reverted twice in that moment.
+- **lua.tools fixes missing from the menu when their server was slow**: each retry started over and none could finish. Retries now share one request, and a list already on screen stays if the server stops answering.
+- **A game removed while it was still being added could come back.**
+- **Games removed inside Steam stayed in the app's lists** until the next refresh, and games removed in the app stayed in Steam's "recently added" list.
+- **Steam's own icon bar could disappear from the desktop library** after an app update, and a new version of the Fix button only appeared after restarting Steam.
+- **The store menu could act on the last game visited** instead of the one on screen, and a late answer could show another game's state.
+- **Tab got stuck in store dialogs** in Big Picture.
+- **The game library could stop loading names and covers until a restart** after a failed or limited lookup. A damaged file no longer blocks a game for good, and the name list is asked for again when it fails.
+- **Add page showed the result of an earlier search** when two overlapped.
+- **`luatools://` links could be lost** when several were opened together or while the app was starting. Links with an impossible AppID are ignored.
+- **Closing the app left downloads running or without a record**. They now stop properly and appear as interrupted. A restart from Settings waits for the old copy to finish.
+- **Download history could show a size smaller than the real one.**
+- **The "restart Steam" message could vanish without an answer**, or be answered twice.
+- **The page behind the welcome screen could be used with the keyboard.**
+- **Big Picture game page buttons** had their text off center and touched the Play button.
+- **Steam could come back in desktop mode instead of Big Picture** after our files were installed or removed.
+- **Ryuu's name in the list of sources was in English in every language.**
+- **With two Steam folders, or Steam moved, the Steam files could be patched or restored in the wrong one.**
+
+### Security
+
+- **The Ryuu key is stored encrypted**, readable only by your Windows user. An existing key is converted on the first start, in the backup copy too. After going back to an older version, the key has to be typed again.
 
 ### Added
 

@@ -171,9 +171,26 @@ public class CefInjectorService : IHostedService
     internal static string AliveCheck(string build) =>
         "(function(){var w=window,m=w.__LuaToolsBpm,s=m&&m.state;" +
         "if(w.__LuaToolsBpmReady!==true)return 'false';" +
-        $"if(w.__LuaToolsBpmBuild==='{build}')return 'true';" +
+        $"if(m&&m.build==='{build}')return 'true';" +
         "if(s&&(s.modal||s.revertFlow||(s.addFlow&&!s.addFlow.finished)||(s.fixFlow&&!s.fixFlow.done)))return 'true';" +
-        "try{m.destroy();}catch(e){}w.__LuaToolsBpmReady=false;return 'false';})()";
+        // Versions up to 1.1 kept Steam's own icon bar here, and destroy() removes whatever this names.
+        "try{if(s.rowEl&&s.rowEl.id!=='ltbpm-row')s.rowEl=null;m.destroy();}catch(e){}w.__LuaToolsBpmReady=false;return 'false';})()";
+
+    /// <summary>The script plus the mark <see cref="AliveCheck"/> looks for. The mark goes on the instance
+    /// this very run created: the script does nothing when another one is alive, and marking that one would
+    /// pass an old build off as the new one until Steam restarts.</summary>
+    internal static string WithBuildMark(string bpmJs, string build) =>
+        "window.__LuaToolsBpmBefore = window.__LuaToolsBpm;\n" + bpmJs +
+        "\n;if (window.__LuaToolsBpm && window.__LuaToolsBpm !== window.__LuaToolsBpmBefore) " +
+        $"window.__LuaToolsBpm.build = '{build}';\ndelete window.__LuaToolsBpmBefore;";
+
+    /// <summary>Make sure the window runs the current luatools-bpm.js, or none if it was removed.</summary>
+    private async Task KeepBpmScriptAsync(CefTabInfo tab, string script, string aliveCheck, CancellationToken ct)
+    {
+        // Only a clear "false" is a reason to inject; no answer (a busy page, a lost socket) is not.
+        if (await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, aliveCheck, ct) == "false" && script.Length > 0)
+            await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
+    }
 
     // Loop cadence: tick fast (drain queued RPCs every tick so the page's calls resolve in ~150ms rather
     // than the old ~1s), but only refresh the tab list + re-inject on every Nth tick (~1s). Injection
@@ -214,9 +231,11 @@ public class CefInjectorService : IHostedService
                         // Steam language is picked up on the next page load/reinject.
                         var langJs = SteamUiLanguage.JsAssignment();
                         var script = langJs + "\n" + _polyfillJs + "\n" + _luatoolsJs;
-                        var bpmScript = _bpmJs.Length > 0 ? langJs + "\n" + _polyfillJs + "\n" + _bpmJs : "";
-                        string bpmAlive = AliveCheck(_bpmBuild);
-                        if (bpmScript.Length > 0) bpmScript += $"\n;window.__LuaToolsBpmBuild = '{_bpmBuild}';";
+                        var bpmScript = _bpmJs.Length > 0
+                            ? langJs + "\n" + _polyfillJs + "\n" + WithBuildMark(_bpmJs, _bpmBuild) : "";
+                        // Without a script the check still runs once one was seen: it takes the old one out.
+                        string bpmAlive = AliveCheck(_bpmJs.Length > 0 ? _bpmBuild : "none");
+                        bool keepBpm = _bpmBuild.Length > 0;
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -230,24 +249,21 @@ public class CefInjectorService : IHostedService
                             // Big Picture mod: inject luatools-bpm.js (library game page UI) into the
                             // GamepadUI main window target. Desktop pages and the store webview never
                             // match IsBpmMainTarget, and the BPM shell is never store.steampowered.com.
-                            if (bpmScript.Length > 0 && IsBpmMainTarget(tab))
+                            if (keepBpm && IsBpmMainTarget(tab))
                             {
                                 seen.Add(tab.Id!);
-                                var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmAlive, ct);
-                                if (aliveBpm != "true")
-                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmScript, ct);
+                                await KeepBpmScriptAsync(tab, bpmScript, bpmAlive, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }
 
                             // Same script in the desktop window: it adds the Fix button to the library's
                             // game page. The flag must be set before the script reads it.
-                            if (bpmScript.Length > 0 && IsDesktopLibraryTarget(tab.Url))
+                            if (keepBpm && IsDesktopLibraryTarget(tab.Url))
                             {
                                 seen.Add(tab.Id!);
-                                var aliveDesk = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmAlive, ct);
-                                if (aliveDesk != "true")
-                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, ct);
+                                await KeepBpmScriptAsync(tab, bpmScript.Length == 0 ? "" :
+                                    "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, bpmAlive, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }
@@ -267,7 +283,7 @@ public class CefInjectorService : IHostedService
                                 // the raw response text) for a JSON boolean, so stringify explicitly rather
                                 // than returning a bare boolean expression.
                                 var alive = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsReady === true)", ct);
-                                if (alive != "true")
+                                if (alive == "false" && _luatoolsJs.Length > 0)
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
 
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
@@ -633,7 +649,8 @@ public class CefInjectorService : IHostedService
         url is not null
         && url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)
         && url.Contains("useragent=Valve%20Steam%20Client", StringComparison.OrdinalIgnoreCase)
-        && url.Contains("browserType=4", StringComparison.OrdinalIgnoreCase)
+        && System.Text.RegularExpressions.Regex.IsMatch(url, "[?&]browserType=4(?![0-9])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
         && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
 
     private string? FindPolyfillJs()

@@ -32,7 +32,8 @@ param(
     [int]$MaxFixes = 4,
     [int]$AiMinutes = 40,
     [switch]$CheckOnly,
-    [switch]$ReleaseNow
+    [switch]$ReleaseNow,
+    [ValidatePattern('^(\d+\.\d+\.\d+)?$')][string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -363,14 +364,15 @@ $notesText = [regex]::Match($review, '(?s)VERDICT:\W*APPROVED.*?NOTES:\s*(.*?)\s
 if ($notesText.Length -gt 3000) { $notesText = $notesText.Substring(0, 3000) }
 
 # -- Release package ----------------------------------------------------------------------------------------
-# Our tags are mixed with the ones inherited from LuaTools, so count from our releases and skip taken numbers.
-$last = Get-GitHub "$Repository/releases?per_page=100" | ForEach-Object { $_ } | Where-Object { $_.tag_name -match '^v\d+\.\d+\.\d+$' } |
-    ForEach-Object { [version]$_.tag_name.Substring(1) } | Sort-Object | Select-Object -Last 1
+# Plain v1.0.x tags are mixed with the ones inherited from LuaTools, so ours are named btl-v1.0.x.
+$last = Get-GitHub "$Repository/releases?per_page=100" | ForEach-Object { $_ } | Where-Object { $_.tag_name -match '^(btl-)?v\d+\.\d+\.\d+$' } |
+    ForEach-Object { [version]($_.tag_name -replace '^(btl-)?v', '') } | Sort-Object | Select-Object -Last 1
 if (-not $last) { throw 'Nao achei a nossa ultima versao.' }
 $taken = (Invoke-Native 'git' @('ls-remote', '--tags', '--refs', "https://github.com/$Repository.git")).Lines | ForEach-Object { $_ -replace '^.*refs/tags/', '' }
 $next = $last.Build + 1
-while ($taken -contains "v$($last.Major).$($last.Minor).$next") { $next++ }
-$version = "$($last.Major).$($last.Minor).$next"
+while ($taken -contains "btl-v$($last.Major).$($last.Minor).$next") { $next++ }
+if (-not $Version) { $Version = "$($last.Major).$($last.Minor).$next" }
+if ([version]$Version -le $last) { throw "A versao $Version nao e maior que a ultima, $last." }
 
 # What was waiting under "Unreleased" goes out in this version too.
 $changelog = Join-Path $repo 'CHANGELOG.md'

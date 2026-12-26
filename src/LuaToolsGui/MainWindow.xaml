@@ -45,6 +45,8 @@
                                         <BlurEffect KernelType="Gaussian" Radius="28" RenderingBias="Performance" />
                                     </Setter.Value>
                                 </Setter>
+                                <!-- Behind the overlay: Tab, Enter and screen readers must not reach it either. -->
+                                <Setter Property="IsEnabled" Value="False" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>

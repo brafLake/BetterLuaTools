@@ -9,6 +9,9 @@
       %APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original (persistent across app updates;
       used by restore-steam.ps1 on uninstall).
     - If a file did not exist in Steam, records an .absent marker so uninstall removes our copy.
+    - Moves the xinput1_4.dll of another unlocker (SteamTools) to the same backup: two of them in one
+      Steam do not work. The one that comes with BetterSteamTools starts our DLL and stays.
+    - Never touches config\stplug-in, depotcache or the [lua] paths of an existing opensteamtool.toml.
     - Preserves the Steam launch mode (Big Picture vs desktop) when relaunching after the patch.
     Exit codes: 0 ok/already patched, 3 a game is running, 4 Steam not found, 1 other error.
 #>
@@ -16,11 +19,14 @@
 param(
     [Parameter(Mandatory = $true)][string]$PayloadDir,
     [string]$SteamDir = '',
+    # The user's LuaToolsGui folder: with an administrator's password, APPDATA here is that account's.
+    [string]$DataDir = '',
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
-$logPath = Join-Path $env:APPDATA 'LuaToolsGui\betterluatools.log'
+if (-not $DataDir) { $DataDir = Join-Path $env:APPDATA 'LuaToolsGui' }
+$logPath = Join-Path $DataDir 'betterluatools.log'
 
 function Write-Log([string]$Message) {
     try {
@@ -51,6 +57,10 @@ function Resolve-SteamInstallDir([string]$Explicit) {
         $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
         if ($p) { $candidates.Add($p) }
     } catch { }
+    try {
+        $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
+        if ($p) { $candidates.Add($p) }
+    } catch { }
     $candidates.Add('C:\Program Files (x86)\Steam')
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath (Join-Path $c 'steam.exe') -PathType Leaf)) { return $c.TrimEnd('\') }
@@ -67,10 +77,15 @@ function Get-RunningSteamAppId {
 }
 
 function Get-SteamBigPictureMode {
+    # Its window, as Steam itself lists it. The command line only tells how Steam was started.
+    try {
+        $pages = (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/json' -UseBasicParsing -TimeoutSec 3).Content
+        if ($pages -match 'SharedJSContext') { return ($pages -match 'Valve(%20| )Steam(%20| )Gamepad') }
+    } catch { }
     try {
         $procs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='steam.exe'" -ErrorAction Stop)
         foreach ($p in $procs) {
-            if ($p.CommandLine -and $p.CommandLine -match '(?i)-gamepadui|-bigpicture|-tenfoot') { return $true }
+            if ($p.CommandLine -and $p.CommandLine -match '(?i)-gamepadui|-bigpicture|-tenfoot|open/bigpicture') { return $true }
         }
     } catch { }
     return $false
@@ -190,6 +205,11 @@ function Test-BstUpdateDisabled([string]$TomlPath) {
     return $false
 }
 
+function Test-FileText([string]$Path, [string]$Text) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
+}
+
 try {
     $payload = $PayloadDir.TrimEnd('\')
     $bstNames = @('OpenSteamTool.dll', 'dwmapi.dll')
@@ -206,9 +226,28 @@ try {
         exit 4
     }
 
-    $backupRoot = Join-Path $env:APPDATA 'LuaToolsGui\betterluatools-backup'
+    $backupRoot = Join-Path $DataDir 'betterluatools-backup'
     $bstBackupDir = Join-Path $backupRoot 'steam-bst-original'
     if (Test-ReparsePoint $backupRoot) { Write-Log "backup e link/reparse point: $backupRoot"; exit 1 }
+
+    # The originals go back only to the folder they came from. Backups from before this was recorded are
+    # from the folder Windows has registered, the only one the app patched at the time.
+    $originFile = Join-Path $bstBackupDir 'steam-dir.txt'
+    if (Test-Path -LiteralPath $bstBackupDir -PathType Container) {
+        $origin = ''
+        if (Test-Path -LiteralPath $originFile -PathType Leaf) { $origin = [IO.File]::ReadAllText($originFile).Trim() }
+        if (-not $origin) { $origin = Resolve-SteamInstallDir -Explicit '' }
+        $moved = $origin -and -not (Test-Path -LiteralPath (Join-Path $origin 'steam.exe') -PathType Leaf)
+        if ($moved) {
+            # That Steam is gone, so it was moved here, our DLLs with it: the originals still belong to it.
+            [IO.File]::WriteAllText($originFile, $steamRoot)
+        } elseif ($origin -and ([IO.Path]::GetFullPath($origin) -ine [IO.Path]::GetFullPath($steamRoot))) {
+            [IO.File]::WriteAllText($originFile, $origin)
+            $aside = 'steam-bst-original-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+            Rename-Item -LiteralPath $bstBackupDir -NewName $aside
+            Write-Log "o backup existente e de outra Steam ($origin); guardado em $aside"
+        }
+    }
 
     $tomlDst = Join-Path $steamRoot 'opensteamtool.toml'
     $needWork = $false
@@ -238,6 +277,9 @@ try {
         }
     }
     if (-not (Test-BstUpdateDisabled $tomlDst)) { $needWork = $true }
+    $otherLoader = Join-Path $steamRoot 'xinput1_4.dll'
+    $hasOther = (Test-Path -LiteralPath $otherLoader -PathType Leaf) -and -not (Test-FileText $otherLoader 'OpenSteamTool')
+    if ($hasOther) { $needWork = $true }
 
     if (-not $needWork) {
         Write-Log 'BetterSteamTools ja esta atualizado na Steam; nada a fazer.'
@@ -245,6 +287,24 @@ try {
     }
 
     New-Item -ItemType Directory -Force -Path $bstBackupDir | Out-Null
+    [IO.File]::WriteAllText($originFile, $steamRoot)
+
+    # The original LuaTools may have put a newer official build in since the backup: that one is what an
+    # uninstall has to bring back.
+    $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
+    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')
+    if ($official) {
+        foreach ($name in $bstNames) {
+            $dst = Join-Path $steamRoot $name
+            $bak = Join-Path $bstBackupDir $name
+            if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or -not (Test-Path -LiteralPath $bak -PathType Leaf)) { continue }
+            $bakHash = (Get-FileHash -LiteralPath $bak -Algorithm SHA256).Hash
+            if ($bakHash -eq (Get-FileHash -LiteralPath $dst -Algorithm SHA256).Hash) { continue }
+            Move-Item -LiteralPath $bak -Destination (Join-Path $bstBackupDir ($name + '.preinstall-' + $bakHash)) -Force
+            Copy-Item -LiteralPath $dst -Destination $bak -Force
+            Write-Log "backup de $name atualizado para a versao oficial mais nova"
+        }
+    }
 
     # Back up originals (or record that the file was absent) BEFORE touching Steam.
     foreach ($name in $bstNames) {
@@ -305,11 +365,17 @@ try {
         foreach ($name in $bstNames) {
             Copy-Item -LiteralPath (Join-Path $payload $name) -Destination (Join-Path $steamRoot $name) -Force
         }
+        if ($hasOther) {
+            $aside = Join-Path $bstBackupDir 'xinput1_4.dll'
+            if (Test-Path -LiteralPath $aside -PathType Leaf) { Remove-Item -LiteralPath $otherLoader -Force }
+            else { Move-Item -LiteralPath $otherLoader -Destination $aside }
+            Write-Log 'xinput1_4.dll de outro desbloqueador (SteamTools) guardado no backup'
+        }
         $createdNow = Set-BstUpdateDisabled -TomlPath $tomlDst
         if ($createdNow) {
             [IO.File]::WriteAllText($tomlCreatedMarker, "created by BetterLuaTools`r`n")
         }
-        foreach ($name in ($bstNames + @('opensteamtool.toml'))) {
+        foreach ($name in $bstNames) {
             Get-ChildItem -LiteralPath $steamRoot -Filter ($name + '.old*') -File -Force -ErrorAction SilentlyContinue |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
         }

@@ -199,31 +199,8 @@
       return;
     }
 
-    // Only scan elements INSIDE the active overlay
-    const selectors = [
-      "button:not([disabled])",
-      "a[href]:not([disabled])",
-      "input:not([disabled])",
-      "select:not([disabled])",
-      "textarea:not([disabled])",
-      '[tabindex="0"]',
-      '[tabindex]:not([tabindex="-1"])',
-      ".focusable:not([disabled])",
-    ].join(", ");
-
     const previous = state.focusableElements[state.currentFocusIndex];
-    const elements = Array.from(overlay.querySelectorAll(selectors));
-    state.focusableElements = elements.filter(function (el) {
-      const rect = el.getBoundingClientRect();
-      const style = window.getComputedStyle(el);
-      return (
-        rect.width > 0 &&
-        rect.height > 0 &&
-        style.display !== "none" &&
-        style.visibility !== "hidden" &&
-        style.opacity !== "0"
-      );
-    });
+    state.focusableElements = focusableIn(overlay);
 
     // Menus fill in their rows after they open, so a rescan has to keep the user on the same
     // control instead of snapping back to the first one.
@@ -238,6 +215,48 @@
     if (state.focusableElements.length > 0) {
       focusElement(0);
     }
+  }
+
+  // Only elements INSIDE the given overlay
+  function focusableIn(overlay) {
+    const selectors = [
+      "button:not([disabled])",
+      "a[href]:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      '[tabindex="0"]',
+      '[tabindex]:not([tabindex="-1"])',
+      ".focusable:not([disabled])",
+    ].join(", ");
+
+    return Array.from(overlay.querySelectorAll(selectors)).filter(function (el) {
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        style.opacity !== "0"
+      );
+    });
+  }
+
+  // Tab is kept from Steam like the other keys, so a keyboard next to the controller needs its step
+  // made here. It goes round inside the popup.
+  function stepFocus(back) {
+    const overlay = activeOverlay();
+    const list = overlay ? focusableIn(overlay) : [];
+    if (!list.length) return;
+    const at = list.indexOf(document.activeElement);
+    const next = at < 0 ? (back ? list.length - 1 : 0) : (at + (back ? -1 : 1) + list.length) % list.length;
+    overlay.querySelectorAll(".active-focus").forEach(function (el) {
+      el.classList.remove("active-focus");
+    });
+    state.focusableElements = list;
+    state.currentFocusIndex = next;
+    focusElement(next);
   }
 
   function focusElement(index) {
@@ -506,11 +525,12 @@
       const target = event.target;
       const typing =
         target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ""));
-      if (typing && event.key !== "Escape") return;
+      if (typing && event.key !== "Escape" && event.key !== "Tab") return;
       if (navKeys.includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation();
+        if (event.key === "Tab" && event.type === "keydown") stepFocus(event.shiftKey);
         console.log("[Gamepad] Blocked Steam navigation key:", event.key);
         return false;
       }
@@ -2155,16 +2175,7 @@
           fixesMenuBtn.addEventListener("click", function (e) {
             e.preventDefault();
             try {
-              const match =
-                window.location.href.match(
-                  /https:\/\/store\.steampowered\.com\/(?:gamepad\/)?app\/(\d+)/,
-                ) ||
-                window.location.href.match(
-                  /https:\/\/steamcommunity\.com\/app\/(\d+)/,
-                );
-              const appid = match
-                ? parseInt(match[1], 10)
-                : window.__LuaToolsCurrentAppId || NaN;
+              const appid = getStoreAppId();
               try {
                 overlay.remove();
               } catch (_) {}
@@ -2186,16 +2197,8 @@
         }
 
         try {
-          const match =
-            window.location.href.match(
-              /https:\/\/store\.steampowered\.com\/(?:gamepad\/)?app\/(\d+)/,
-            ) ||
-            window.location.href.match(
-              /https:\/\/steamcommunity\.com\/app\/(\d+)/,
-            );
-          const appid = match
-            ? parseInt(match[1], 10)
-            : window.__LuaToolsCurrentAppId || NaN;
+          // The game of this very page. The last one visited is not what the user is looking at.
+          const appid = getStoreAppId();
           if (
             !isNaN(appid) &&
             typeof Millennium !== "undefined" &&
@@ -2213,11 +2216,10 @@
                   payload.exists === true
                 );
                 if (exists) {
-                  // The store can move to another game while this menu is open. Never act on a game
-                  // other than the one on screen.
+                  // The store can move on while this menu is open. Never act on a game other than the
+                  // one on screen, nor on any once its page is gone.
                   const pageMoved = function () {
-                    const now = getStoreAppId();
-                    return !isNaN(now) && now !== appid;
+                    return getStoreAppId() !== appid;
                   };
                   const doDelete = function () {
                     if (pageMoved()) {
@@ -3227,7 +3229,6 @@
             window.__LuaToolsPresenceCheckInFlight = true;
             window.__LuaToolsPresenceCheckAt = Date.now();
             window.__LuaToolsPresenceCheckAppId = appid;
-            window.__LuaToolsCurrentAppId = appid;
             Millennium.callServerMethod("luatools", "HasLuaToolsForApp", {
               appid,
             })
@@ -3634,6 +3635,7 @@
 
   function confirmRemoveViaLuaToolsBpm(appid) {
     showBpmConfirm("BetterLuaTools", lt("Remove via LuaTools for this game?"), function () {
+      if (getStoreAppId() !== appid) return; // the store moved on behind the question
       try {
         window.Millennium.callServerMethod("luatools", "DeleteLuaToolsForApp", {
           appid: appid,
@@ -4622,12 +4624,12 @@
             window.__LuaToolsPresenceCheckInFlight = true;
             window.__LuaToolsPresenceCheckAt = Date.now();
             window.__LuaToolsPresenceCheckAppId = appid;
-            window.__LuaToolsCurrentAppId = appid;
             window.Millennium.callServerMethod("luatools", "HasLuaToolsForApp", { appid })
               .then(function (payload) {
                 return typeof payload === "string" ? JSON.parse(payload) : payload;
               })
               .then(function (payload) {
+              if (getStoreAppId() !== appid) return; // late answer about the previous game
               try {
                 // Already added → don't show the store-page button at all (removal
                 // lives in the LuaTools menu). Only show "Add via LuaTools" when the
@@ -4675,6 +4677,7 @@
               }
             })
             .catch(function () {
+              if (getStoreAppId() !== appid) return;
               if (
                 !document.querySelector(".luatools-button") &&
                 !window.__LuaToolsButtonInserted
@@ -4727,17 +4730,7 @@
 
       // status pills — only run once per appid
       try {
-        const match =
-          window.location.href.match(
-            /https:\/\/store\.steampowered\.com\/app\/(\d+)/,
-          ) ||
-          window.location.href.match(
-            /https:\/\/steamcommunity\.com\/app\/(\d+)/,
-          );
-        const appid = match
-          ? parseInt(match[1], 10)
-          : window.__LuaToolsCurrentAppId || NaN;
-
+        const appid = getStoreAppId();
         if (!isNaN(appid)) {
           const pillBtn = steamdbContainer.querySelector(".luatools-button");
           if (pillBtn) {

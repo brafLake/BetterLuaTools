@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -45,6 +47,10 @@ public class AppSettings
     // Optional: the user's own Ryuu's Manifest auth_key (generator.ryuu.lol). Used only as a fallback
     // when the lua.tools manifest/lua download fails (e.g. daily limit) and the local luavault has no
     // copy. Stored locally; the app calls generator.ryuu.lol directly with the key. Null = not set.
+    // Encrypted for this Windows account (DPAPI, base64), like the lua.tools session in auth.dat.
+    public string? RyuuAuthKeyProtected { get; set; }
+
+    // Where versions up to 1.1 kept that key, readable by anyone. Only read, to encrypt it on first start.
     public string? RyuuAuthKey { get; set; }
 
     // How the Ryuu's Manifest provider is used: "fallback" (default: lua.tools first, Ryuu when
@@ -81,13 +87,20 @@ public class AppSettings
 
 public class SettingsService
 {
-    private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
-    private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    private readonly string _filePath;
+    private string BakPath => _filePath + ".bak";
 
     private AppSettings _settings = new();
 
-    public SettingsService() => Load();
+    public SettingsService() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui")) { }
+
+    internal SettingsService(string dir)
+    {
+        _filePath = Path.Combine(dir, "settings.json");
+        Load();
+        LoadRyuuKey();
+    }
 
     /// <summary>User-chosen Steam folder. Null = auto-detect from registry. Persisted only when set.</summary>
     public string? SteamPathOverride
@@ -161,8 +174,38 @@ public class SettingsService
     /// Optional network fallback for the lua.tools daily limit; see ManifestJobFactory.</summary>
     public string? RyuuAuthKey
     {
-        get => _settings.RyuuAuthKey;
-        set { _settings.RyuuAuthKey = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Save(); }
+        get => _ryuuKey;
+        set { SetRyuuKey(value); Save(); }
+    }
+
+    private string? _ryuuKey;
+
+    private void SetRyuuKey(string? value)
+    {
+        _ryuuKey = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        _settings.RyuuAuthKeyProtected = _ryuuKey is null ? null : Convert.ToBase64String(
+            ProtectedData.Protect(Encoding.UTF8.GetBytes(_ryuuKey), null, DataProtectionScope.CurrentUser));
+        _settings.RyuuAuthKey = null;
+    }
+
+    private void LoadRyuuKey()
+    {
+        try
+        {
+            if (_settings.RyuuAuthKey is { } readable)
+            {
+                _ryuuKey = readable; // works even if the encryption below does not
+                SetRyuuKey(readable);
+                Save();
+                Save(); // the first one left the readable copy in the .bak
+            }
+            else if (_settings.RyuuAuthKeyProtected is { } secret)
+            {
+                _ryuuKey = Encoding.UTF8.GetString(ProtectedData.Unprotect(
+                    Convert.FromBase64String(secret), null, DataProtectionScope.CurrentUser));
+            }
+        }
+        catch { /* settings copied from another PC or account: the key has to be entered again */ }
     }
 
     /// <summary>"fallback" (default), "primary" or "off": how Ryuu's Manifest is used relative to lua.tools.</summary>
@@ -219,33 +262,32 @@ public class SettingsService
         set { _settings.DnsMode = value; Save(); }
     }
 
-    private static readonly string TmpPath = FilePath + ".tmp";
-    private static readonly string BakPath = FilePath + ".bak";
 
     private void Load()
     {
         // Prefer the primary file; fall back to the last-good .bak. Crucially, NEVER silently reset a
         // corrupt-but-present file to defaults (a later Save would then overwrite it and lose real data).
         // Move it aside to .corrupt so it's preserved and can't be clobbered.
-        if (TryLoad(FilePath)) return;
-        PreserveCorrupt(FilePath);
+        if (TryLoad(_filePath)) return;
+        PreserveCorrupt(_filePath);
         if (TryLoad(BakPath)) return;
         _settings = new AppSettings();
     }
 
     private bool TryLoad(string path)
     {
-        try
+        for (int attempt = 0; ; attempt++)
         {
-            if (!File.Exists(path)) return false;
-            if (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) is { } loaded)
+            try
             {
+                if (!File.Exists(path)) return false;
+                if (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) is not { } loaded) return false;
                 _settings = loaded;
                 return true;
             }
+            catch (IOException) when (attempt < 5) { Thread.Sleep(60); } // locked for a moment (antivirus, backup)
+            catch { return false; } // truncated / invalid JSON → caller falls through
         }
-        catch { /* missing / truncated / invalid JSON → caller falls through */ }
-        return false;
     }
 
     /// <summary>A present-but-unparseable settings file is moved aside (not deleted) so its contents survive
@@ -277,6 +319,7 @@ public class SettingsService
             && _settings.Language is null
             && _settings.HubcapApiKey is null
             && _settings.RyuuAuthKey is null
+            && _settings.RyuuAuthKeyProtected is null
             && _settings.RyuuMode is null
             && _settings.RyuuIntroSeen is null
             && _settings.StartWithWindows is null
@@ -285,20 +328,18 @@ public class SettingsService
             && (_settings.Extra is null || _settings.Extra.Count == 0);
         if (empty)
         {
-            foreach (var p in new[] { FilePath, BakPath, TmpPath })
+            foreach (var p in new[] { _filePath, BakPath })
                 try { if (File.Exists(p)) File.Delete(p); } catch { /* best effort */ }
             return;
         }
 
-        Directory.CreateDirectory(Dir);
         string json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });
 
         // Atomic write: fill a temp file, then rename it over the target. A crash/kill mid-write can only
         // ever truncate the .tmp. The live settings.json is replaced by an atomic move (same-volume rename)
         // and is therefore never left half-written. (This class of loss is exactly what a forced kill during
         // a plain WriteAllText caused.) A .bak of the last good file is kept as a second recovery source.
-        File.WriteAllText(TmpPath, json);
-        try { if (File.Exists(FilePath)) File.Copy(FilePath, BakPath, overwrite: true); } catch { /* best effort */ }
-        File.Move(TmpPath, FilePath, overwrite: true);
+        try { if (File.Exists(_filePath)) File.Copy(_filePath, BakPath, overwrite: true); } catch { /* best effort */ }
+        AtomicFile.WriteAllText(_filePath, json);
     }
 }
