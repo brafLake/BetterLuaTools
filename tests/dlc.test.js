@@ -16,7 +16,7 @@ function makeDom() {
   class Element {
     constructor(tag) {
       this.tagName = tag.toUpperCase(); this.children = []; this.parentElement = null;
-      this.attrs = {}; this.listeners = {}; this.className = ''; this.textContent = '';
+      this.attrs = {}; this.style = {}; this.listeners = {}; this.className = ''; this.textContent = '';
       const has = c => this.className.split(' ').includes(c);
       this.classList = {
         add: (...xs) => xs.forEach(x => { if (!has(x)) this.className += ' ' + x; }),
@@ -95,6 +95,7 @@ function load(desktop) {
     findDesktopSlots = function () { return window.slots; };
     window.t = { state: state, mountRow: mountRow, setAdded: setAdded, handleAddStatus: handleAddStatus,
       tickDesktop: tickDesktop, resetPage: resetPage };
+    window.t.checkPresence = checkAdded;
     var api = {`), { window, document, navigator: { language: 'en' }, console,
     Date: { now: () => now }, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
   const t = window.t;
@@ -331,4 +332,45 @@ test('the store update popup calls UpdateGameDlc and reports the result', async 
     assert.equal(elements['.luatools-status'].textContent, text);
     assert.equal(context.runState.inProgress, false);
   }
+});
+
+const INCLUDED = { success: true, exists: false, includedIn: 5 };
+
+test('a DLC of an added base game is shown as included, not as Add', async () => {
+  const f = gamePage();
+  f.t.state.added = null;
+  f.t.checkPresence(10);
+  await f.answer('HasLuaToolsForApp', INCLUDED);
+  const button = f.button('add');
+  assert.equal(button.getAttribute('aria-label'), 'Included in the base game');
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.ok(!f.button('remove'));
+  button.focus();
+  f.press(button);
+  assert.equal(f.count('StartLuaToolsAdd'), 0);
+  assert.equal(f.t.state.modal, null);
+  assert.equal(f.document.activeElement, button);
+});
+
+test('without includedIn the DLC page offers Add as before', async () => {
+  const f = gamePage();
+  f.t.state.added = null;
+  f.t.checkPresence(10);
+  await f.answer('HasLuaToolsForApp', { success: true, exists: false });
+  assert.equal(f.button('add').getAttribute('aria-label'), 'Add via BetterLuaTools');
+});
+
+test('the store remembers an included DLC per app id and marks its button', () => {
+  const f = storePage(false);
+  const context = { window: {}, lt: s => s };
+  vm.runInNewContext(store.slice(store.indexOf('  function noteIncluded('),
+    store.indexOf('  window.__ltBpmOnGameAdded = function')) + 'globalThis.api = { noteIncluded, markIncluded };', context);
+  context.api.noteIncluded(10, INCLUDED);
+  assert.equal(context.window.__LuaToolsIncludedApp, 10);
+  context.api.noteIncluded(10, { success: true, exists: false });
+  assert.equal(context.window.__LuaToolsIncludedApp, 0);
+  const button = new f.Element('button');
+  context.api.markIncluded(button);
+  assert.equal(button.title, 'Included in the base game');
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
 });
