@@ -930,7 +930,7 @@
     if (runState.inProgress) return;
     runState.inProgress = true;
     runState.appid = appid;
-    const operation = {};
+    const operation = { appid, sent: false, cancelled: false, startPromise: null };
     runState.operation = operation;
     showTestPopup();
 
@@ -1098,14 +1098,12 @@
             clearInterval(timer);
             if (runState.pollTimer === timer) runState.pollTimer = null;
             if (runState.operation === operation) {
-              if (!finished) {
-                try {
-                  ltRpc("CancelAddViaLuaTools", { appid }, 5000).catch(function () {});
-                } catch (_) {}
+              if (!finished) cancelOperation(operation);
+              else {
+                runState.inProgress = false;
+                runState.appid = null;
+                runState.operation = null;
               }
-              runState.inProgress = false;
-              runState.appid = null;
-              runState.operation = null;
             }
             return;
           }
@@ -1299,20 +1297,27 @@
       const hide = q(".luatools-hide-btn");
       if (hide) hide.textContent = lt("Close");
     }
-    ltRpc("StartLuaToolsAdd", {
-        appid,
-        name: getPageGameName(),
-      }, 10000).then(function (res) {
-        if (runState.operation !== operation) return;
-        let result = null;
-        try {
-          result = typeof res === "string" ? JSON.parse(res) : res;
-        } catch (_) {
-          result = null;
-        }
-        if (!result || result.success !== true) throw new Error((result && result.error) || "Request failed");
-        started = true;
-      }).catch(startFailed);
+    const name = getPageGameName();
+    function sendStart() {
+      if (operation.cancelled) return null;
+      operation.sent = true;
+      return ltRpc("StartLuaToolsAdd", { appid, name }, 10000);
+    }
+    const previousCancellation = addCancellationBarrier(appid);
+    operation.startPromise = previousCancellation
+      ? previousCancellation.then(sendStart)
+      : sendStart();
+    Promise.resolve(operation.startPromise).then(function (res) {
+      if (runState.operation !== operation) return;
+      let result = null;
+      try {
+        result = typeof res === "string" ? JSON.parse(res) : res;
+      } catch (_) {
+        result = null;
+      }
+      if (!result || result.success !== true) throw new Error((result && result.error) || "Request failed");
+      started = true;
+    }).catch(startFailed);
   }
 
   backendLog("LuaTools script loaded");
@@ -1324,6 +1329,47 @@
   const logState = {
     missingOnce: false,
   };
+  // A Cancel must follow the corresponding Start. Keep later starts for the
+  // same app behind that cancellation until the backend acknowledges it.
+  const addCancellations = new Map();
+  function sendAddCancellation(appid) {
+    return ltRpc("CancelAddViaLuaTools", { appid }, 5000).then(function (raw) {
+      const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!result || result.success !== true) throw new Error("Could not cancel the previous add");
+    });
+  }
+  function rememberAddCancellation(appid, promise) {
+    const key = String(appid);
+    const entry = { promise, failed: false };
+    addCancellations.set(key, entry);
+    promise.then(function () {
+      if (addCancellations.get(key) === entry) addCancellations.delete(key);
+    }, function () { entry.failed = true; });
+    return promise;
+  }
+  function addCancellationBarrier(appid) {
+    const entry = addCancellations.get(String(appid));
+    if (!entry) return null;
+    // Retry an unconfirmed cancellation before allowing another add.
+    return entry.failed
+      ? rememberAddCancellation(appid, sendAddCancellation(appid))
+      : entry.promise;
+  }
+  function cancelOperation(operation) {
+    if (!operation || runState.operation !== operation) return;
+    operation.cancelled = true;
+    if (operation.sent) {
+      const cancel = Promise.resolve(operation.startPromise).then(
+        function () { return sendAddCancellation(operation.appid); },
+        function () { return sendAddCancellation(operation.appid); },
+      );
+      rememberAddCancellation(operation.appid, cancel);
+    }
+    runState.inProgress = false;
+    runState.appid = null;
+    runState.operation = null;
+  }
+
   // click/run debounce state
   const runState = {
     inProgress: false,
@@ -2437,6 +2483,7 @@
 
   // Helper: show a Steam-style popup with a 10s loading bar (custom UI)
   function showTestPopup() {
+    const operation = runState.operation;
     // Avoid duplicates
     if (document.querySelector(".luatools-overlay")) return;
     // Close settings popup if open so modals don't overlap
@@ -2522,7 +2569,7 @@
       e.preventDefault();
       // If the add already finished, the label is "Close" → just dismiss. Otherwise cancel it.
       var label = (hideBtn.textContent || "").trim().toLowerCase();
-      if (label !== lt("Close").trim().toLowerCase()) cancelOperation();
+      if (label !== lt("Close").trim().toLowerCase()) cancelOperation(operation);
       cleanup();
     };
     btnRow.appendChild(hideBtn);
@@ -2548,28 +2595,6 @@
       // cancel/close can reach it. Skipping this leaks the timer and floods the CDP bridge (picker hangs).
       if (runState.pollTimer) { clearInterval(runState.pollTimer); runState.pollTimer = null; }
       overlay.remove();
-    }
-
-    // Tell the backend to stop the in-flight add. The caller (the button) closes the popup
-    // right after, so there's no UI to update here.
-    function cancelOperation() {
-      try {
-        // The page may have navigated, and GamepadUI URLs include /gamepad/.
-        const appid = runState.appid;
-        if (
-          appid &&
-          typeof Millennium !== "undefined" &&
-          typeof Millennium.callServerMethod === "function"
-        ) {
-          Millennium.callServerMethod("luatools", "CancelAddViaLuaTools", {
-            appid,
-            contentScriptQuery: "",
-          });
-        }
-      } catch (_) {}
-      runState.inProgress = false;
-      runState.appid = null;
-      runState.operation = null;
     }
   }
 
