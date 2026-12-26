@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Store (Big Picture): an added game keeps its Remove button when the page address changes, such as after following a link to the reviews.
 - Big Picture: cancelling an add that had just finished shows Remove right away instead of Add.
 - When the app does not answer, our windows in Steam say so and what to do, in your language, instead of showing an internal error.
 - Store: a failed Steam restart is now reported instead of doing nothing.

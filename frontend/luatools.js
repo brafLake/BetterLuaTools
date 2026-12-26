@@ -4486,7 +4486,9 @@
       // Page changed - reset button insertion flag and update translations
       window.__LuaToolsLastUrl = currentUrl;
       window.__LuaToolsButtonInserted = false;
-      window.__LuaToolsGameAdded = false;
+      // Big Picture's row resets this itself when the game changes; the same game's address also
+      // changes (anchors), and it must not turn back into "Add".
+      if (!window.__LUATOOLS_IS_BIG_PICTURE__) window.__LuaToolsGameAdded = false;
       window.__LuaToolsRestartInserted = false;
       window.__LuaToolsIconInserted = false;
       window.__LuaToolsPresenceCheckInFlight = false;
@@ -5184,7 +5186,9 @@
       lastUrl = currentUrl;
       // URL changed - reset flags and update buttons
       window.__LuaToolsButtonInserted = false;
-      window.__LuaToolsGameAdded = false;
+      // Big Picture: ask the app again, but keep showing what was last known for this game.
+      if (window.__LUATOOLS_IS_BIG_PICTURE__) resetBpmStorePresence();
+      else window.__LuaToolsGameAdded = false;
       window.__LuaToolsRestartInserted = false;
       window.__LuaToolsIconInserted = false;
 
