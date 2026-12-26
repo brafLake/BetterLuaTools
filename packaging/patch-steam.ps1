@@ -77,6 +77,11 @@ function Get-RunningSteamAppId {
 }
 
 function Get-SteamBigPictureMode {
+    # Its window, as Steam itself lists it. The command line only tells how Steam was started.
+    try {
+        $pages = (Invoke-WebRequest -Uri 'http://127.0.0.1:8080/json' -UseBasicParsing -TimeoutSec 3).Content
+        if ($pages -match 'SharedJSContext') { return ($pages -match 'Valve(%20| )Steam(%20| )Gamepad') }
+    } catch { }
     try {
         $procs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='steam.exe'" -ErrorAction Stop)
         foreach ($p in $procs) {

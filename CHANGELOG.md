@@ -64,7 +64,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 - **The "restart Steam" message could vanish without an answer**, or be answered twice.
 - **The page behind the welcome screen could be used with the keyboard.**
 - **Big Picture game page buttons** had their text off center and touched the Play button.
-- **Steam opened through a Big Picture link came back in desktop mode** after our files were installed.
+- **Steam could come back in desktop mode instead of Big Picture** after our files were installed or removed.
 - **Ryuu's name in the list of sources was in English in every language.**
 - **With two Steam folders, or Steam moved, the Steam files could be patched or restored in the wrong one.**
 
