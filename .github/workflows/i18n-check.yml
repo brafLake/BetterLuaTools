@@ -7,13 +7,13 @@ on:
   pull_request:
     paths:
       - 'src/LuaToolsGui/Resources/Strings*.resx'
-      - 'frontend/*.js'
+      - 'frontend/**'
       - 'scripts/check-i18n.py'
   push:
     branches: [betterluatools, master, main]
     paths:
       - 'src/LuaToolsGui/Resources/Strings*.resx'
-      - 'frontend/*.js'
+      - 'frontend/**'
       - 'scripts/check-i18n.py'
 
 jobs:

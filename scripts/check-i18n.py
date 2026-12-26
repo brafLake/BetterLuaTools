@@ -18,10 +18,11 @@ import xml.etree.ElementTree as ET
 RES_DIR = os.path.join("src", "LuaToolsGui", "Resources")
 ENGLISH = os.path.join(RES_DIR, "Strings.resx")
 
-DATA_RE = re.compile(r'<data name="([^"]+)" xml:space="preserve"><value>(.*?)</value></data>', re.S)
-EXPECTED_LANGUAGES = 29
+EXPECTED_LANGUAGES = set(
+    "ar bg cs da de el es es-419 fi fr hu id it ja ko nb nl pl pt-BR pt-PT ro ru sv th tr uk vi zh-Hans zh-Hant".split())
 
-PLACEHOLDER_RE = re.compile(r'\{(\d+)\}')
+# {0} and {0:N1}, but not the escaped {{0}}.
+PLACEHOLDER_RE = re.compile(r'(?<!\{)(?:\{\{)*\{(\d+)(?:[,:][^{}]*)?\}')
 
 # Keys that are DELIBERATELY English-only for now: the feature's UI is still settling, so translating
 # it would just be rework. They're exempt from the "missing key" check (the app falls back to English
@@ -39,9 +40,7 @@ PENDING_TRANSLATION: set[str] = set()
 
 def parse(path):
     """Return {key: value} for a RESX file (also raises if XML is malformed)."""
-    text = open(path, encoding="utf-8").read()
-    ET.fromstring(text)  # well-formedness check
-    return dict(DATA_RE.findall(text))
+    return {d.get("name"): d.findtext("value") or "" for d in ET.parse(path).getroot().iter("data")}
 
 
 def placeholders(value):
@@ -68,10 +67,10 @@ def main():
     base_keys = set(en)
     problems = check_frontends()
 
-    # A deleted translation has no file to fail on, so count them.
-    found = len(glob.glob(os.path.join(RES_DIR, "Strings.*.resx")))
-    if found < EXPECTED_LANGUAGES:
-        problems.append(f"only {found} of {EXPECTED_LANGUAGES} translation files found")
+    # A deleted or renamed translation has no file to fail on, so compare the names.
+    found = {os.path.basename(p)[len("Strings."):-len(".resx")] for p in glob.glob(os.path.join(RES_DIR, "Strings.*.resx"))}
+    if found != EXPECTED_LANGUAGES:
+        problems.append(f"translation files: missing {sorted(EXPECTED_LANGUAGES - found)}, unexpected {sorted(found - EXPECTED_LANGUAGES)}")
 
     for path in sorted(glob.glob(os.path.join(RES_DIR, "Strings.*.resx"))):
         name = os.path.basename(path)
