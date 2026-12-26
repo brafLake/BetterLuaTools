@@ -165,6 +165,10 @@ public class DownloadQueue : IHostedService
         return items;
     });
 
+    /// <summary>True while something queued for this game would still write its lua or its files.</summary>
+    public bool HasActiveWriter(long appId) => Dispatcher.Invoke(() => Items.Any(i => i.IsActive
+        && i.Job.AppId == appId && i.Job.Kind is not (DownloadKind.Depot or DownloadKind.Tool)));
+
     public void Cancel(DownloadItem item) => Dispatcher.Invoke(() =>
     {
         if (!item.IsActive) return;

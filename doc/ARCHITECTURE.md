@@ -95,6 +95,8 @@ Modified/added files (all in `src/LuaToolsGui/`, diff against upstream v1.3.4 is
 | GET | `/download-status/{appid}` | Legacy popup status contract (`state: {status, bytesRead, totalBytes, currentApi, error, ...}`). |
 | POST | `/cancel/{appid}` | Cancels `PluginAddService` check AND active `manifest:{appid}` queue item. |
 | POST | `/remove/{appid}` | Cancels in-flight add/check for the appid and waits up to 4 s for an install that is already writing, then `LuaInstaller.Remove` (also used by the Manage page): LoadedAppIds entry, `<appid>.lua` and `.disabled`. Its `Removed` event refreshes Manage, Builds and Home. |
+| GET | `/new-dlc/{appid}` | `{success, dlc:[{appid,name}]}`: released DLCs the game's lua lacks (`DlcUpdateService`, one Steam check per game per day, cached in `newdlc.json`). |
+| POST | `/update-dlc/{appid}` | Starts the add pipeline in DLC-update mode: `{success, code?}` (`fix`, `busy`, `notAdded`). Progress and cancel as for an add; `/add-status` ends with `dlcAdded` (0 = the source does not have them yet). The lua is only rewritten when the download brings a missing DLC; old lines are kept. |
 | GET | `/fixes/{appid}` | Fixes list: `{success, appid, name, headerImage, installed, fixes:[{id,title,description,tags,hasManifest,hasFix,manifestFilename,fixFilename,applied,canApply,canRevert,active}]}`; `success:false,error` when the API lookup fails (distinct from "no fixes"). |
 | POST | `/fixes/{appid}/apply` | Body `{fix,title?,gameName?}`. Validates (files require install dir; not already applied), creates tracker atomically, enqueues manifest (and chains the fix slot) or the fix slot directly. |
 | | (apply, continued) | If the `fix` slot fails or is cancelled after the pinned lua was installed, `FixPinGuard` puts the previous lua back. |
@@ -155,6 +157,7 @@ Scripts are read at startup from `%APPDATA%\LuaToolsGui\bpm-mod\` with fallback 
 | `StartLuaToolsAdd` | POST `/add/{appid}` |
 | `GetLuaToolsAddStatus` | GET `/add-status/{appid}` |
 | `PickLuaToolsAddSource` | POST `/add-source/{appid}` |
+| `GetNewDlc` / `UpdateGameDlc` | GET `/new-dlc/{appid}` / POST `/update-dlc/{appid}` |
 | `OpenSettings` / `OpenFix` | POST `/open/settings` / `/open/fix/{appid}` |
 | `RestartSteam` / `RestartSteamBigPicture` | POST `/restart-steam` / `/restart-steam-bigpicture` |
 | `OpenSteamAppPage` | POST `/open-app/{appid}` |

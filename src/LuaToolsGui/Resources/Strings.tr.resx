@@ -688,4 +688,18 @@ Hayır - durdur ama dosyaları koru
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Discord ile bağlan ve auth_key'i kopyala</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Ayarları aç</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Anladım</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 yeni DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} yeni DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC'leri güncelle</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>{0} için yeni liste indirilsin mi?
+
+{1}
+
+Bu, bugünkü indirmelerden birini kullanır.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>{0} oyununa eklenen DLC'ler: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Kaynakta {0} için yeni DLC henüz yok. Hiçbir şey değişmedi.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Yeni liste indirilemedi. Hiçbir şey değişmedi.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Uygulanmış bir düzeltme oyunun sürümünü sabitliyor. DLC'leri güncellemek için düzeltmeyi geri alın.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Bu oyun için zaten bir indirme sürüyor.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>DLC güncellemesinden önce ({0})</value></data>
 </root>

@@ -54,6 +54,9 @@ public class PluginAddService(
         public bool InstallFailed;
         public string? Error;
         public bool Busy; // a download+install is running
+        /// <summary>Set when this is a DLC update of an added game rather than an add.</summary>
+        public DlcUpdateRun? Dlc;
+        public int? DlcAdded; // once a DLC update ended: 0 = the source does not have them yet
         // Set when the user cancels this add or starts a newer one for the same appid. In-flight
         // source checks must stop (no publish, no auto-download) once this is set; otherwise a slow
         // check that finishes after Cancel would silently start a download anyway.
@@ -97,7 +100,14 @@ public class PluginAddService(
 
     /// <summary>Begin a headless add: check sources (+ Hubcap synth + gating + usage) and, if FastFetch
     /// is on, auto-download the best source. FastFetch off leaves the sources for the plugin to pick.</summary>
-    public void Start(long appId, string? gameName = null)
+    public void Start(long appId, string? gameName = null) => Start(appId, gameName, null, false);
+
+    /// <summary>The same pipeline for a DLC update (<see cref="DlcUpdateService"/>). False when an add for
+    /// the game is already under way.</summary>
+    internal bool StartDlcUpdate(long appId, string? gameName, DlcUpdateRun run, bool autoPick) =>
+        Start(appId, gameName, run, autoPick);
+
+    private bool Start(long appId, string? gameName, DlcUpdateRun? dlc, bool autoPick)
     {
         // A newer add replaces any older one for the same app: mark the old state cancelled so a
         // still-running source check cannot publish or auto-download later. If a download+install is
@@ -107,10 +117,10 @@ public class PluginAddService(
         {
             if (_states.TryGetValue(appId, out var previous))
             {
-                if (previous.Busy)
+                if (previous.Busy || (dlc is not null && previous.Checking))
                 {
                     PluginLog.Log($"PluginAdd.Start appid={appId} ignored: download already running");
-                    return;
+                    return false;
                 }
                 previous.Cancelled = true;
             }
@@ -118,15 +128,24 @@ public class PluginAddService(
             {
                 AppId = appId,
                 Checking = true,
-                FastFetch = settings.FastFetch,
+                FastFetch = autoPick || settings.FastFetch,
+                Dlc = dlc,
                 // The store page usually passes the name it already shows, letting CheckAsync skip a
                 // lua.tools /details round-trip. Null/blank → CheckAsync fetches it as a fallback.
                 GameName = string.IsNullOrWhiteSpace(gameName) ? null : gameName.Trim(),
             };
+            if (dlc is { Missing.Count: 0 }) // nothing to fetch: no download is spent
+            {
+                state.Checking = false;
+                state.InstallStatus = dlc.NothingMessage;
+                state.DlcAdded = 0;
+            }
             _states[appId] = state;
         }
-        PluginLog.Log($"PluginAdd.Start appid={appId} fastFetch={state.FastFetch} guest={auth.IsGuest}");
+        if (dlc is { Missing.Count: 0 }) return true;
+        PluginLog.Log($"PluginAdd.Start appid={appId} fastFetch={state.FastFetch} guest={auth?.IsGuest}");
         _ = Task.Run(() => CheckAsync(appId, state));
+        return true;
     }
 
     private bool IsActive(long appId, AddState state) =>
@@ -473,13 +492,16 @@ public class PluginAddService(
         state.InstallStatus = null;
         state.InstallProvider = null;
         state.InstallFailed = false;
+        state.DlcAdded = null;
+        if (state.Dlc is { } before) (before.Ran, before.Added) = (false, 0);
         row.Downloading = true;
         row.Indeterminate = true;
         row.Progress = 0;
 
         try
         {
-            var job = jobs.CreateManifestJob(appId, state.GameName, row.Name, row.NeedsKey);
+            var job = jobs.CreateManifestJob(appId, state.GameName, row.Name, row.NeedsKey,
+                install: state.Dlc?.Install);
             var item = await EnqueueIfActiveAsync(appId, state, job);
             if (item is null) return;
 
@@ -517,7 +539,7 @@ public class PluginAddService(
                     // lua.tools daily quota exhausted (25/day) or the source is unreachable: if a
                     // previously downloaded copy of this app's lua is in the local luavault, apply it
                     // instead of failing the add. This makes no server request.
-                    if (!row.NeedsKey && await ApplyVaultIfActiveAsync(appId, state))
+                    if (!row.NeedsKey && state.Dlc is null && await ApplyVaultIfActiveAsync(appId, state))
                     {
                         PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' failed ({failure}) -> used local luavault copy");
                     }
@@ -528,8 +550,15 @@ public class PluginAddService(
                         PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' FAILED: {state.Error}");
                     }
                 }
+                else if (state.Dlc is { Ran: false })
+                {
+                    // The queue handed back another download of this game: nothing was updated.
+                    state.Error = Resources.Strings.Dlc_Err_Busy;
+                    state.InstallFailed = true;
+                }
                 else
                 {
+                    state.DlcAdded = state.Dlc?.Added;
                     // "· via {source}" mirrors the GUI's FastFetch suffix, naming the source this add used.
                     // "via {source}" mirrors the GUI's FastFetch suffix, naming the source/provider that
                     // actually served this add (e.g. "Ryuu's Manifest" when lua.tools failed over to it).

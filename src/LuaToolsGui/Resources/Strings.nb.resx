@@ -688,4 +688,18 @@ Avbryt - fortsett nedlastingen</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Koble til Discord og kopier auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Åpne innstillinger</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Forstått</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ny DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nye DLC-er</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Oppdater DLC-er</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Laste ned den nye listen for {0}?
+
+{1}
+
+Dette bruker én av dagens nedlastinger.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC-er lagt til i {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Kilden har ikke den nye DLC-en for {0} ennå. Ingenting er endret.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Kunne ikke laste ned den nye listen. Ingenting er endret.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>En brukt fiks låser spillets versjon. Angre fiksen for å oppdatere DLC-ene.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Det pågår allerede en nedlasting for dette spillet.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Før DLC-oppdateringen ({0})</value></data>
 </root>

@@ -67,6 +67,7 @@ public partial class App : Application
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
                 // Hook loader infrastructure
                 services.AddSingleton<PluginAddService>();
+                services.AddSingleton<DlcUpdateService>();
                 services.AddSingleton<HttpServerService>();
                 services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
                 // Also resolvable as a plain singleton (not just IHostedService) so PluginInstallerService

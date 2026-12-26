@@ -197,6 +197,9 @@ public class HttpServerService : IHostedService
                 var p when MatchGet(req.HttpMethod, p, "/download-status/{appid}", out var id) => HandleStatus(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/cancel/{appid}", out var id) => HandleCancel(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/remove/{appid}", out var id) => await HandleRemove(AppIdOf(id)),
+                // DLCs released after the game was added.
+                var p when MatchGet(req.HttpMethod, p, "/new-dlc/{appid}", out var id) => await HandleGetNewDlc(AppIdOf(id)),
+                var p when MatchPost(req.HttpMethod, p, "/update-dlc/{appid}", out var id) => await HandleUpdateDlc(AppIdOf(id)),
                 // Big Picture mod: LuaTools fixes (Denuvo/OnlineFix/Rockstar/generic) for the game page.
                 var p when MatchGet(req.HttpMethod, p, "/fixes/{appid}", out var id) => await HandleGetFixes(AppIdOf(id)),
                 var p when MatchPost(req.HttpMethod, p, "/fixes/{appid}/apply", out var id) => await HandleApplyFix(AppIdOf(id), req),
@@ -362,10 +365,27 @@ public class HttpServerService : IHostedService
             installFailed = st.InstallFailed,
             error = st.Error,
             installed = completed,
+            // Only for a DLC update: how many were added; 0 = the source does not have them yet.
+            dlcAdded = st.DlcAdded,
             busy = st.Busy,
             luaOnDisk = onDisk,
             stateAvailable = true,
         }));
+    }
+
+    // The page gives up after 20 s; a check still running then shows up on the next visit.
+    private static readonly TimeSpan NewDlcPatience = TimeSpan.FromSeconds(8);
+
+    private async Task<(int, string)> HandleGetNewDlc(long appId)
+    {
+        var found = await _services.GetRequiredService<DlcUpdateService>().GetAsync(appId, NewDlcPatience);
+        return (200, Json(new { success = true, dlc = found.Select(d => new { appid = d.AppId, name = d.Name }) }));
+    }
+
+    private async Task<(int, string)> HandleUpdateDlc(long appId)
+    {
+        string? code = await _services.GetRequiredService<DlcUpdateService>().StartAsync(appId);
+        return (200, code is null ? Json(new { success = true }) : Json(new { success = false, code }));
     }
 
     /// <summary>Plugin picked a source by name (FastFetch-off path) → download+install it headlessly.</summary>

@@ -688,4 +688,18 @@ Mégse - letöltés folytatása</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Kapcsolódás Discorddal és auth_key másolása</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Beállítások megnyitása</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Értem</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 új DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} új DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC-k frissítése</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Letöltöd a(z) {0} új listáját?
+
+{1}
+
+Ez elhasznál egyet a mai letöltésekből.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>A(z) {0} játékhoz adott DLC-k: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>A forrásban még nincs meg a(z) {0} új DLC-je. Semmi sem változott.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Az új listát nem sikerült letölteni. Semmi sem változott.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Egy alkalmazott javítás rögzíti a játék verzióját. A DLC-k frissítéséhez vond vissza a javítást.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Ehhez a játékhoz már fut egy letöltés.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>A DLC-frissítés előtt ({0})</value></data>
 </root>

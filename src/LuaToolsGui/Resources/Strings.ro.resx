@@ -688,4 +688,18 @@ Anulare - continuă descărcarea</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Conectează-te cu Discord și copiază auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Deschide setările</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Am înțeles</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC nou</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>DLC-uri noi: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Actualizează DLC-urile</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Descarci lista nouă pentru {0}?
+
+{1}
+
+Se folosește una dintre descărcările de azi.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC-uri adăugate la {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Sursa nu are încă DLC-ul nou pentru {0}. Nu s-a schimbat nimic.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Lista nouă nu a putut fi descărcată. Nu s-a schimbat nimic.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>O corecție aplicată blochează versiunea jocului. Anulează corecția pentru a actualiza DLC-urile.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Acest joc are deja o descărcare în curs.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Înainte de actualizarea DLC-urilor ({0})</value></data>
 </root>

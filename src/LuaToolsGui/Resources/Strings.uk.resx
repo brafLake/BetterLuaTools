@@ -688,4 +688,18 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Підключити Discord і скопіювати auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Відкрити налаштування</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Зрозуміло</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 нове DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Нових DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Оновити DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Завантажити новий список для {0}?
+
+{1}
+
+Буде використано одне із сьогоднішніх завантажень.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC, додані до {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>У джерелі ще немає нового DLC для {0}. Нічого не змінено.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Не вдалося завантажити новий список. Нічого не змінено.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Застосоване виправлення закріплює версію гри. Скасуйте його, щоб оновити DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Для цієї гри вже триває завантаження.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Перед оновленням DLC ({0})</value></data>
 </root>

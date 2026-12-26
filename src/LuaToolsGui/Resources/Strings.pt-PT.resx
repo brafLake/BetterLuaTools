@@ -688,4 +688,18 @@ Cancelar - continuar a transferir</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Ligar com o Discord e copiar auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Abrir Definições</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Entendi</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC novo</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLC novos</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Atualizar DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Transferir a lista nova de {0}?
+
+{1}
+
+Isto usa uma transferência de hoje.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC adicionados a {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>A fonte ainda não tem o DLC novo de {0}. Nada mudou.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Não foi possível transferir a lista nova. Nada mudou.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Uma correção aplicada fixa a versão deste jogo. Reverta a correção para atualizar os DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Este jogo já tem uma transferência em curso.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Antes de atualizar os DLC ({0})</value></data>
 </root>

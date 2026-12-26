@@ -413,6 +413,9 @@ public class CefInjectorService : IHostedService
             ["StartLuaToolsAdd"] = ("POST", "/add/{appid}"),
             ["GetLuaToolsAddStatus"] = ("GET", "/add-status/{appid}"),
             ["PickLuaToolsAddSource"] = ("POST", "/add-source/{appid}"),
+            // DLCs released after the game was added: what is new, and add them (then poll add-status).
+            ["GetNewDlc"] = ("GET", "/new-dlc/{appid}"),
+            ["UpdateGameDlc"] = ("POST", "/update-dlc/{appid}"),
             // Menu actions (Settings, Fixes, Restart Steam). Same mixed-content problem, same fix.
             ["OpenSettings"] = ("POST", "/open/settings"),
             ["OpenFix"] = ("POST", "/open/fix/{appid}"),

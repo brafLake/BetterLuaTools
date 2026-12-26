@@ -36,7 +36,8 @@ public class ManifestJobFactory(
         long appId, string? gameName, string sourceName, bool needsKey,
         Func<DownloadedFile, DownloadItem, CancellationToken, Task<bool>>? confirm = null,
         Action<DownloadItem, JobResult?>? onFinished = null,
-        Action? onReveal = null)
+        Action? onReveal = null,
+        Func<DownloadedFile, CancellationToken, JobResult>? install = null)
     {
         string title = gameName ?? appId.ToString();
         return new DownloadJob(
@@ -49,7 +50,12 @@ public class ManifestJobFactory(
             (_, progress, ct) => needsKey
                 ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
                 : DownloadManifestWithFallbackAsync(appId, sourceName, gameName, progress, ct),
-            (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
+            (file, _, ct) =>
+            {
+                if (install is null) return Task.FromResult(InstallManifest(file, appId, title));
+                try { return Task.FromResult(install(file, ct)); }
+                finally { DeleteStaged(file.FilePath); }
+            },
             confirm,
             onFinished,
             onReveal);
@@ -181,6 +187,25 @@ public class ManifestJobFactory(
         if (record?.LuaPath is { } lua) return File.Exists(lua) && FileHash.Matches(lua, record.LuaHash);
         // Older markers did not note the lua: only a game with no lua at all is certainly not applied.
         return luaDir is null || File.Exists(Path.Combine(luaDir, $"{appId}.lua"));
+    }
+
+    /// <summary>
+    /// True when an applied fix holds this game's version, so its lua must not be refreshed: the fix's own
+    /// lua is still the live one, or the fix's files are in the game and the lua pins depots.
+    /// </summary>
+    internal static bool FixPinsVersion(long appId, string? installDir, string luaPath, string stateRoot)
+    {
+        string dir = Path.Combine(stateRoot, "fixstate", appId.ToString());
+        try
+        {
+            if (Directory.Exists(dir))
+                foreach (string marker in Directory.GetFiles(dir, "*.json"))
+                    try { if (MarkerStillHolds(marker, appId, Path.GetDirectoryName(luaPath))) return true; }
+                    catch (System.Text.Json.JsonException) { /* a damaged marker says nothing */ }
+        }
+        catch { return true; } // cannot tell: leave the game alone
+        return RecordedFixes(appId, installDir).Count > 0
+            && LuaFileParser.Parse(luaPath, appId)?.HasActivePins != false;
     }
 
     /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or

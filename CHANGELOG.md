@@ -4,6 +4,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Added
+
+- DLCs released after you added a game are now noticed, and one button adds them without removing the game.
+
 ### Fixed
 
 - The app no longer closes Steam behind your back while a game is running: it asks you to close the game.

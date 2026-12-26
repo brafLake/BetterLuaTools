@@ -314,6 +314,14 @@
                                     Foreground="#4b5563"
                                     Text="{Binding AddedReleaseLabel}"
                                     TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="#c4b5fd"
+                                    Text="{Binding NewDlcLabel}"
+                                    TextTrimming="CharacterEllipsis"
+                                    Visibility="{Binding HasNewDlc, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -716,6 +724,22 @@
                             Maximum="100"
                             Value="{Binding DataContext.Progress, ElementName=Root}"
                             Visibility="{Binding DataContext.IsBusy, ElementName=Root, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock
+                            Margin="0,0,0,8"
+                            FontSize="12"
+                            Foreground="#c4b5fd"
+                            Text="{Binding NewDlcLabel}"
+                            Visibility="{Binding HasNewDlc, Converter={StaticResource BoolToVis}}" />
+                        <ui:Button
+                            Margin="0,0,0,8"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding DataContext.UpdateDlcCommand, ElementName=Root}"
+                            CommandParameter="{Binding}"
+                            Content="{x:Static res:Strings.Manage_Action_UpdateDlc}"
+                            Icon="{ui:SymbolIcon PuzzlePiece24}"
+                            IsEnabled="{Binding NotUpdatingDlc}"
+                            Visibility="{Binding HasNewDlc, Converter={StaticResource BoolToVis}}" />
 
                         <ui:Button
                             HorizontalAlignment="Stretch"

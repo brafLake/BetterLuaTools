@@ -688,4 +688,18 @@ Peruuta - jatka lataamista</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Yhdistä Discordiin ja kopioi auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Avaa asetukset</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Selvä</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 uusi DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} uutta DLC:tä</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Päivitä DLC:t</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Ladataanko pelin {0} uusi luettelo?
+
+{1}
+
+Tämä käyttää yhden tämän päivän latauksista.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>Peliin {0} lisätyt DLC:t: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Lähteessä ei vielä ole pelin {0} uutta DLC:tä. Mitään ei muutettu.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Uutta luetteloa ei voitu ladata. Mitään ei muutettu.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Käytössä oleva korjaus lukitsee pelin version. Peru korjaus, jotta DLC:t voidaan päivittää.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Tällä pelillä on jo lataus käynnissä.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Ennen DLC-päivitystä ({0})</value></data>
 </root>

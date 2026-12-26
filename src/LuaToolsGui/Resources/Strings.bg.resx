@@ -688,4 +688,18 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Свързване с Discord и копиране на auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Отваряне на настройките</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Разбрах</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ново DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Нови DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Актуализиране на DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Да се изтегли ли новият списък за {0}?
+
+{1}
+
+Това използва едно от изтеглянията за днес.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>Добавени DLC към {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Източникът още няма новото DLC за {0}. Нищо не е променено.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Новият списък не можа да бъде изтеглен. Нищо не е променено.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Приложена поправка фиксира версията на играта. Отменете я, за да актуализирате DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>За тази игра вече тече изтегляне.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Преди актуализацията на DLC ({0})</value></data>
 </root>

@@ -688,4 +688,18 @@ Zrušit - pokračovat ve stahování</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Připojit Discord a zkopírovat auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Otevřít nastavení</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Rozumím</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nové DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Nová DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Aktualizovat DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Stáhnout nový seznam pro {0}?
+
+{1}
+
+Spotřebuje se jedno z dnešních stažení.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC přidaná do {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Zdroj zatím nové DLC pro {0} nemá. Nic se nezměnilo.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Nový seznam se nepodařilo stáhnout. Nic se nezměnilo.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Použitá oprava drží verzi této hry. Pro aktualizaci DLC opravu vraťte zpět.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Pro tuto hru už probíhá stahování.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Před aktualizací DLC ({0})</value></data>
 </root>

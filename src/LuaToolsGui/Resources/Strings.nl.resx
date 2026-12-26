@@ -688,4 +688,18 @@ Annuleren - doorgaan met downloaden</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Verbinden met Discord &amp; auth_key kopiëren</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Instellingen openen</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Begrepen</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nieuwe DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nieuwe DLC's</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC's bijwerken</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>De nieuwe lijst voor {0} downloaden?
+
+{1}
+
+Dit gebruikt een van de downloads van vandaag.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC's toegevoegd aan {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>De bron heeft de nieuwe DLC voor {0} nog niet. Er is niets veranderd.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>De nieuwe lijst kon niet worden gedownload. Er is niets veranderd.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Een toegepaste fix zet de versie van dit spel vast. Draai de fix terug om de DLC's bij te werken.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Voor dit spel loopt al een download.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Vóór de DLC-update ({0})</value></data>
 </root>

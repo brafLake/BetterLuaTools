@@ -319,6 +319,33 @@ public class LuaVault
     }
 
     /// <summary>
+    /// Keep the live lua before something adds to it. The Default slot follows the live file, so only a
+    /// preset survives the rewrite. False when it could not be stored.
+    /// </summary>
+    public bool KeepAsPreset(long appId, string label)
+    {
+        if (LivePath(appId) is not { } live || Capture(appId, live, LuaVariantKind.Preset) is not { } kept)
+            return false;
+        try
+        {
+            lock (_gate)
+            {
+                File.Copy(live, VariantPath(appId, kept.Hash), overwrite: true);
+                var index = LoadIndex(appId);
+                int i = index.Variants.FindIndex(v => v.Hash == kept.Hash);
+                if (i < 0) return false;
+                var v = index.Variants[i];
+                if (v.Kind != LuaVariantKind.Build)
+                    index.Variants[i] = v with { Kind = LuaVariantKind.Preset, Label = v.Label ?? label };
+                SaveIndex(appId, index);
+            }
+        }
+        catch { return false; }
+        VaultChanged?.Invoke(appId);
+        return true;
+    }
+
+    /// <summary>
     /// Point the Default SLOT at whatever Steam is running. Unlike builds and presets, of which there can
     /// be many, a game has exactly one Default: it's the working copy. The live lua when that lua isn't
     /// one of the saved ones.

@@ -688,4 +688,18 @@ Cancelar - continuar baixando</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Conectar com Discord e copiar auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Abrir Configurações</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Entendi</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC nova</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLCs novas</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Atualizar DLCs</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Baixar a lista nova de {0}?
+
+{1}
+
+Isso usa um download do dia.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLCs adicionadas em {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>A fonte ainda não tem a DLC nova de {0}. Nada mudou.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Não foi possível baixar a lista nova. Nada mudou.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Uma correção aplicada fixa a versão deste jogo. Reverta a correção para atualizar as DLCs.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Este jogo já tem um download em andamento.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Antes de atualizar as DLCs ({0})</value></data>
 </root>

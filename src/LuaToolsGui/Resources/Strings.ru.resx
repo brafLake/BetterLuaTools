@@ -688,4 +688,18 @@
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Подключить Discord и скопировать auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Открыть настройки</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Понятно</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 новое DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Новых DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Обновить DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Скачать новый список для {0}?
+
+{1}
+
+Будет потрачена одна загрузка из дневного лимита.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC, добавленные в {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>В источнике пока нет нового DLC для {0}. Ничего не изменено.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Не удалось скачать новый список. Ничего не изменено.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Применённое исправление закрепляет версию игры. Отмените его, чтобы обновить DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Для этой игры уже идёт загрузка.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>До обновления DLC ({0})</value></data>
 </root>

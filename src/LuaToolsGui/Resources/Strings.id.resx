@@ -688,4 +688,18 @@ Batal - lanjutkan mengunduh</value></data>
   <data name="RyuuIntro_Connect" xml:space="preserve"><value>Hubungkan dengan Discord dan salin auth_key</value></data>
   <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Buka Pengaturan</value></data>
   <data name="RyuuIntro_Close" xml:space="preserve"><value>Mengerti</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC baru</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLC baru</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Perbarui DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Unduh daftar baru untuk {0}?
+
+{1}
+
+Ini memakai satu jatah unduhan hari ini.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC ditambahkan ke {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Sumber belum memiliki DLC baru untuk {0}. Tidak ada yang berubah.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Daftar baru tidak dapat diunduh. Tidak ada yang berubah.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Perbaikan yang diterapkan mengunci versi game ini. Batalkan perbaikan untuk memperbarui DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Game ini sudah memiliki unduhan yang berjalan.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Sebelum pembaruan DLC ({0})</value></data>
 </root>
