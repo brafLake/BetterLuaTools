@@ -341,6 +341,7 @@ public class DownloadQueue : IHostedService
             // chunk (~25,000 for a 2 GB zip) and posting each one would flood the UI thread.
             long lastPostTicks = 0;
             DownloadProgress? latest = null;
+            bool finalApplied = false; // dispatcher thread only
             var sink = new ProgressRelay<DownloadProgress>(p =>
             {
                 latest = p;
@@ -348,9 +349,10 @@ public class DownloadQueue : IHostedService
                 bool done = p.TotalBytes is > 0 && p.BytesRead >= p.TotalBytes.Value;
                 if (!done && now - lastPostTicks < TimeSpan.TicksPerMillisecond * 100) return;
                 lastPostTicks = now;
-                // Low priority, so it can arrive late: a reading must not land on a row that moved on.
+                // Low priority, so it can arrive late: a reading must not land on a row that moved on,
+                // nor undo the final one.
                 _ = Dispatcher.InvokeAsync(
-                    () => { if (item.IsRunning) item.ApplySample(p.BytesRead, p.TotalBytes); },
+                    () => { if (item.IsRunning && !finalApplied) item.ApplySample(p.BytesRead, p.TotalBytes); },
                     DispatcherPriority.Background);
             });
 
@@ -358,7 +360,7 @@ public class DownloadQueue : IHostedService
 
             // The last reading may still be waiting its turn; the history records the size from the item.
             if (latest is { } final)
-                await Dispatcher.InvokeAsync(() => item.ApplySample(final.BytesRead, final.TotalBytes));
+                await Dispatcher.InvokeAsync(() => { finalApplied = true; item.ApplySample(final.BytesRead, final.TotalBytes); });
 
             // ── 2. Optional confirmation gate ────────────────────────
             if (item.Job.ConfirmAsync is { } confirm)
