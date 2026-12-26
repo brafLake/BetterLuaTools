@@ -12,10 +12,18 @@ namespace LuaToolsGui.Services;
 
 public class AuthService
 {
-    private static readonly string AuthFile = Path.Combine(
+    private readonly string AuthFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "auth.dat");
 
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
+
+    public AuthService() { }
+
+    internal AuthService(string authFile, HttpMessageHandler handler)
+    {
+        AuthFile = authFile;
+        _http = new HttpClient(handler);
+    }
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     private string? _accessToken;
@@ -69,11 +77,18 @@ public class AuthService
             AuthStateChanged?.Invoke();
             return true;
         }
-        catch
+        catch (AuthException ex) when (ex.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             ClearSession(); // revoked/expired. Fall back to guest
             AuthStateChanged?.Invoke();
             return false;
+        }
+        catch
+        {
+            // No network yet, a timeout or a server error says nothing about the session: keep it,
+            // the next call that needs a token refreshes again.
+            AuthStateChanged?.Invoke();
+            return true;
         }
     }
 
@@ -266,7 +281,8 @@ public class AuthService
         var res = await _http.SendAsync(req);
         string body = await res.Content.ReadAsStringAsync();
         if (!res.IsSuccessStatusCode)
-            throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode));
+            throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode))
+            { Status = res.StatusCode };
 
         var session = JsonSerializer.Deserialize<SupabaseSession>(body)
                       ?? throw new AuthException(Resources.Strings.Auth_Err_RefreshEmpty);
@@ -316,7 +332,7 @@ public class AuthService
         try { File.Delete(AuthFile); } catch { /* best effort */ }
     }
 
-    private static StoredAuth? LoadStored()
+    private StoredAuth? LoadStored()
     {
         try
         {
@@ -330,7 +346,7 @@ public class AuthService
         }
     }
 
-    private static void SaveStored(StoredAuth auth)
+    private void SaveStored(StoredAuth auth)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
         byte[] enc = ProtectedData.Protect(
@@ -384,4 +400,8 @@ public class AuthService
         """;
 }
 
-public class AuthException(string message) : Exception(message);
+public class AuthException(string message) : Exception(message)
+{
+    /// <summary>The server's answer, when there was one.</summary>
+    public HttpStatusCode? Status { get; init; }
+}
