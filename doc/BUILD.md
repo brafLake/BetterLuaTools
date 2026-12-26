@@ -296,9 +296,9 @@ What no step can see: a logged-in Steam account, so a game showing up in the lib
   *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
 - `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
 - Stop it: Actions > Upstream bot > Disable workflow.
-- The server: `bash watch-upstream.sh install` asks for a fine-grained GitHub key (this repository only, *Actions: Read
-  and write*) and adds the hourly cron line. `~/.betterluatools-watch/log` has what it saw; the key expires on the date
-  chosen on GitHub, and then `install` has to be run again.
+- The server: `bash watch-upstream.sh install` signs in to GitHub with a code in the browser and adds the hourly cron
+  line. `~/.betterluatools-watch/log` has what it saw. To undo: `crontab -e`, delete that folder and revoke *GitHub CLI*
+  in the account's authorized applications.
 - Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
   prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 

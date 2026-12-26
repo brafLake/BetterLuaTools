@@ -11,7 +11,7 @@ const { execFile, spawnSync } = require('node:child_process');
 const bash = ['C:/Program Files/Git/bin/bash.exe', '/bin/bash'].find(p => fs.existsSync(p));
 const ours = 'a'.repeat(40), fresh = 'b'.repeat(40), dll = 'c'.repeat(40);
 
-async function run({ app = ours, compare = [200, 'ahead'], dllCommit = dll, dispatch = 204, down = false, times = 1, key = true } = {}) {
+async function run({ app = ours, compare = [200, 'ahead'], dllCommit = dll, dispatch = 204, down = false, times = 1, signedIn = true } = {}) {
   const starts = [], leaked = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -36,7 +36,8 @@ async function run({ app = ours, compare = [200, 'ahead'], dllCommit = dll, disp
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'btl-watch-'));
-  if (key) fs.writeFileSync(path.join(dir, 'key'), 'Authorization: Bearer test-value');
+  const gh = path.join(dir, 'gh').replace(/\\/g, '/');
+  fs.writeFileSync(gh, signedIn ? '#!/bin/bash\n[ "$1 $2" = "auth token" ] && echo test-value\n' : '#!/bin/bash\nexit 1\n', { mode: 0o755 });
   let out = '';
   try {
     for (let i = 0; i < times; i++) {
@@ -45,8 +46,8 @@ async function run({ app = ours, compare = [200, 'ahead'], dllCommit = dll, disp
         (error, stdout, stderr) => done(stdout + stderr)));
     }
   } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
-  assert.deepEqual(leaked, [], 'the key goes only with the start request');
-  assert.ok(!out.includes('test-value'), 'the key is never printed');
+  assert.deepEqual(leaked, [], 'the login goes only with the start request');
+  assert.ok(!out.includes('test-value'), 'the login is never printed');
   return { starts, out };
 }
 
@@ -78,11 +79,11 @@ test('GitHub down is not a new version', async () => {
   assert.equal((await run({ compare: [500, ''] })).starts.length, 0);
 });
 
-test('a refused key says so and is tried again the next hour', async () => {
+test('a refused login says so and is tried again the next hour', async () => {
   const { starts, out } = await run({ app: fresh, compare: [404, ''], dispatch: 403, times: 2 });
   assert.equal(starts.length, 2);
-  assert.match(out, /refused the key/);
-  assert.match((await run({ app: fresh, compare: [404, ''], key: false })).out, /no key yet/);
+  assert.match(out, /refused the login/);
+  assert.match((await run({ app: fresh, compare: [404, ''], signedIn: false })).out, /not signed in/);
 });
 
 test('the script is valid and has Unix line endings', () => {

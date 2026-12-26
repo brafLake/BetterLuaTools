@@ -3,21 +3,22 @@
 # Once an hour it looks whether LuaTools or BetterSteamTools released a version that ours does not have yet, and
 # only then starts the "Upstream bot" workflow, which adapts, tests and publishes the update on GitHub's machines.
 #
-#   watch-upstream.sh install   ask for the GitHub key, save it for this user only and check every hour
+#   watch-upstream.sh install   sign in to GitHub with a code in the browser and check every hour
 #   watch-upstream.sh check     look now (what cron runs)
 #   watch-upstream.sh test      start the bot even with nothing new; it then ends by itself, publishing nothing
 #
-# The key: a fine-grained token for brafLake/BetterLuaTools alone, with "Actions: Read and write" and nothing else.
+# The login is kept apart from any other on the server, in ~/.betterluatools-watch, readable by this user only.
 set -uo pipefail
 repo=brafLake/BetterLuaTools
 branch=betterluatools
 api=${BTL_API:-https://api.github.com}
 dir=${BTL_DIR:-$HOME/.betterluatools-watch}
-key=$dir/key
+gh=${BTL_GH:-$dir/gh}
+export GH_CONFIG_DIR=$dir/login
 
 say() { echo "$(date -u +%FT%TZ) $*"; }
 
-# get PATH: the answer goes to $body and the HTTP status to $code. Public data, so the key is not sent.
+# get PATH: the answer goes to $body and the HTTP status to $code. Public data, so the login is not sent.
 get() {
   local out
   out=$(curl -sS -m 30 -H 'Accept: application/vnd.github+json' -w '\n%{http_code}' "$api/repos/$1") || { code=000; body=; return; }
@@ -35,14 +36,14 @@ release() {
 }
 
 start_bot() {
-  local status
-  [ -s "$key" ] || { say "no key yet: run '$0 install'"; exit 1; }
-  # The key is read from the file, so it never shows in the process list.
-  status=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST -H @"$key" -H 'Accept: application/vnd.github+json' \
+  local token status
+  token=$("$gh" auth token 2>/dev/null) || { say "not signed in: run '$0 install'"; exit 1; }
+  # Through a pipe, so the login never shows in the process list.
+  status=$(printf 'Authorization: Bearer %s' "$token" | curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST -H @- -H 'Accept: application/vnd.github+json' \
     "$api/repos/$repo/actions/workflows/upstream-bot.yml/dispatches" -d "{\"ref\":\"$branch\"}") || status=000
   case $status in
     20?) say "bot started: $1" ;;
-    401|403|404) say "GitHub refused the key ($status): it expired or lacks 'Actions: Read and write' on $repo"; exit 1 ;;
+    401|403|404) say "GitHub refused the login ($status): run '$0 install' again"; exit 1 ;;
     *) say "the bot did not start ($status); trying again in an hour"; exit 1 ;;
   esac
 }
@@ -70,18 +71,36 @@ check() {
   echo "$today" > "$dir/last"
 }
 
+# GitHub's own program, from its release page, for this user only: no root needed.
+get_gh() {
+  local cpu version name tmp
+  case $(uname -m) in x86_64|amd64) cpu=amd64 ;; aarch64|arm64) cpu=arm64 ;; *) echo "Processador sem suporte: $(uname -m)"; exit 1 ;; esac
+  get cli/cli/releases/latest; need cli/cli; version=$(field tag_name); version=${version#v}
+  name=gh_${version}_linux_$cpu
+  tmp=$(mktemp -d)
+  for file in "$name.tar.gz" "gh_${version}_checksums.txt"; do
+    curl -fsSL -m 300 -o "$tmp/$file" "https://github.com/cli/cli/releases/download/v$version/$file" || { echo 'Nao consegui baixar o programa do GitHub.'; exit 1; }
+  done
+  (cd "$tmp" && grep " $name.tar.gz\$" "gh_${version}_checksums.txt" | sha256sum -c --quiet -) || { echo 'O programa do GitHub veio diferente do original.'; exit 1; }
+  tar -xzf "$tmp/$name.tar.gz" -C "$tmp" && mv "$tmp/$name/bin/gh" "$gh"
+  rm -rf "$tmp"
+}
+
 install() {
-  local token self
-  read -rsp 'Cole a chave do GitHub (ela nao aparece na tela) e aperte Enter: ' token; echo
-  [[ $token =~ ^github_pat_[A-Za-z0-9_]+$ ]] || { echo 'Isso nao parece uma chave "fine-grained" do GitHub (comeca com github_pat_).'; exit 1; }
+  local self=$dir/watch-upstream.sh
   umask 077
-  printf 'Authorization: Bearer %s' "$token" > "$key"
-  self=$dir/watch-upstream.sh
+  command -v crontab >/dev/null || { echo 'O cron nao esta instalado neste servidor.'; exit 1; }
+  [ -x "$gh" ] || get_gh
+  if ! "$gh" auth token >/dev/null 2>&1; then
+    echo 'Abra o endereco abaixo em qualquer navegador, digite o codigo e autorize:'
+    # Kept in a file only this user can read: cron cannot open a desktop keyring.
+    "$gh" auth login --hostname github.com --git-protocol https --web --insecure-storage </dev/null || { echo 'O login nao terminou. Rode de novo.'; exit 1; }
+  fi
   [ "$(readlink -f "$0")" = "$(readlink -f "$self")" ] || cp "$0" "$self"
-  { crontab -l 2>/dev/null | grep -v watch-upstream.sh; echo "23 * * * * bash $self check >> $dir/log 2>&1"; } | crontab - ||
-    { echo 'O cron nao esta instalado neste servidor.'; exit 1; }
-  echo 'Pronto: olha de hora em hora. Olhando agora:'
+  { crontab -l 2>/dev/null | grep -v watch-upstream.sh; echo "23 * * * * bash $self check >> $dir/log 2>&1"; } | crontab - || exit 1
+  start_bot 'test, it ends by itself when there is nothing new'
   check
+  echo 'PRONTO: este servidor olha de hora em hora.'
 }
 
 mkdir -p "$dir" && chmod 700 "$dir"
