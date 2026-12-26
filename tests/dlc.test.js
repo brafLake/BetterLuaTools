@@ -8,7 +8,9 @@ const read = name => fs.readFileSync(path.join(__dirname, '../frontend/' + name)
 const bpm = read('luatools-bpm.js');
 const store = read('luatools.js');
 const settle = () => new Promise(resolve => setImmediate(resolve));
-const DLC = [{ appid: 11, name: 'Expansion' }, { appid: 12, name: 'Soundtrack' }];
+const DLC = [{ appid: 11, name: 'Expansion', state: 'missing' }, { appid: 12, name: 'Soundtrack', state: 'off' },
+  { appid: 13, name: 'Artbook', state: 'included' }];
+const REPLY = { success: true, dlc: [DLC[0]], all: DLC, cost: 1 };
 
 // A DOM just large enough for our row, our dialogs and Steam's desktop icon bar.
 function makeDom() {
@@ -124,35 +126,38 @@ function gamePage() {
   Object.assign(f.t.state, { appid: 10, playNode: new Nav(tree, wrapper), playBtn: play, nativeWrap: wrap });
   f.button = kind => f.t.state.rowEl?.querySelector('[data-ltbpm-kind="' + kind + '"]');
   f.text = () => f.t.state.modal.dialog.children[1].textContent;
+  f.option = label => f.t.state.modal.btns.find(b => b.textContent.includes(label));
   return f;
 }
 async function withDlc(f) {
   f.t.setAdded(true);
-  await f.answer('GetNewDlc', { success: true, dlc: DLC });
+  await f.answer('GetNewDlc', REPLY);
 }
 async function startUpdate(f) {
   await withDlc(f);
   f.button('dlc').focus();
   f.press(f.button('dlc'));
-  f.press(f.t.state.modal.btns[0]);
+  f.press(f.option('Install'));
   await f.answer('UpdateGameDlc', { success: true });
 }
 
-test('the button shows only for an added game with new DLC, and is asked once per page', async () => {
+test('the button shows for bought and added games with DLC, asked once per state', async () => {
   const f = gamePage();
   f.t.setAdded(false);
-  assert.equal(f.count('GetNewDlc'), 0);
-  f.t.setAdded(true);
-  assert.ok(f.button('remove'), 'the other buttons do not wait for the DLC answer');
+  assert.ok(f.button('add'), 'the other buttons do not wait for the DLC answer');
   assert.ok(!f.button('dlc'));
-  await f.answer('GetNewDlc', { success: true, dlc: DLC });
-  assert.equal(f.button('dlc').getAttribute('aria-label'), 'Update DLCs (2)');
-  f.t.setAdded(true);
+  await f.answer('GetNewDlc', REPLY);
+  assert.equal(f.button('dlc').getAttribute('aria-label'), 'Install DLCs (1)');
+  f.t.setAdded(false);
   assert.equal(f.count('GetNewDlc'), 1);
+  f.t.setAdded(true);
+  assert.equal(f.count('GetNewDlc'), 2);
+  await f.answer('GetNewDlc', { success: true, dlc: [], all: [DLC[2]], cost: 0 });
+  assert.equal(f.button('dlc').getAttribute('aria-label'), 'Install DLCs');
 });
 
 for (const [name, reply] of [
-  ['app 1.0.4', { success: true }], ['an empty list', { success: true, dlc: [] }],
+  ['app 1.0.4', { success: true }], ['an empty list', { success: true, dlc: [], all: [] }],
   ['a failure', { success: false, error: 'boom' }], ['bad JSON', '{'],
 ]) {
   test(name + ' shows no button and no error', async () => {
@@ -168,32 +173,62 @@ test('a late DLC answer of another game is ignored', async () => {
   const f = gamePage();
   f.t.setAdded(true);
   f.t.state.appid = 20;
-  await f.answer('GetNewDlc', { success: true, dlc: DLC });
-  assert.equal(f.t.state.newDlc.length, 0);
+  await f.answer('GetNewDlc', REPLY);
+  assert.equal(f.t.state.dlcList.length, 0);
 });
 
-test('the dialog names the DLC and B leaves it without updating, focus back on the button', async () => {
+test('the dialog lists every DLC, ticks only what can be chosen, and B leaves it', async () => {
   const f = gamePage();
   await withDlc(f);
   f.button('dlc').focus();
   f.press(f.button('dlc'));
-  assert.match(f.text(), /Expansion\nSoundtrack[\s\S]*today's downloads/);
-  assert.equal(f.t.state.modal.btns.map(b => b.textContent).join(), 'Update,Cancel');
+  assert.match(f.text(), /uses 1 of today's downloads/);
+  assert.equal(f.t.state.modal.btns.map(b => b.textContent).join('|'),
+    '☑ Expansion — Missing|☐ Soundtrack — Turned off|✓ Artbook — Unlocked|Install|Cancel');
+  f.press(f.option('Artbook'));
+  f.press(f.option('Soundtrack'));
+  assert.equal(f.option('Soundtrack').textContent, '☑ Soundtrack — Turned off');
+  assert.equal(f.option('Artbook').textContent, '✓ Artbook — Unlocked');
   f.back(f.t.state.modal.btns[0]);
   assert.equal(f.count('UpdateGameDlc'), 0);
   assert.equal(f.document.activeElement, f.button('dlc'));
 });
 
-for (const [added, message, stays] of [
-  [2, 'DLCs added: 2', false], [0, 'The source does not have this DLC yet.', true],
+test('only the ticked DLC are sent, and nothing ticked sends nothing', async () => {
+  const f = gamePage();
+  await withDlc(f);
+  f.press(f.button('dlc'));
+  f.press(f.option('Expansion'));
+  f.press(f.option('Install'));
+  assert.equal(f.count('UpdateGameDlc'), 0);
+  f.press(f.option('Soundtrack'));
+  f.press(f.option('Install'));
+  await settle();
+  assert.equal(f.calls.find(c => c.method === 'UpdateGameDlc').args.dlc.join(), '12');
+});
+
+test('when nothing is left to install the dialog says so', async () => {
+  const f = gamePage();
+  f.t.setAdded(true);
+  await f.answer('GetNewDlc', { success: true, dlc: [], all: [DLC[2]], cost: 0 });
+  f.press(f.button('dlc'));
+  assert.match(f.text(), /already unlocked/);
+  assert.equal(f.t.state.modal.btns.map(b => b.textContent).join('|'), '✓ Artbook — Unlocked|OK');
+});
+
+for (const [state, message, asked] of [
+  [{ dlcAdded: 1 }, 'DLCs added: 1\nSteam will download the content.', [11]],
+  [{ dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }, 'The source does not have: Expansion', []],
+  [{ dlcAdded: 0 }, 'The source does not have this DLC yet.', []],
 ]) {
-  test('an update ending with ' + added + ' says so and asks again', async () => {
-    const f = gamePage();
+  test('an install ending with ' + JSON.stringify(state) + ' says so and asks again', async () => {
+    const f = gamePage(), enabled = [];
+    f.window.SteamClient = { Apps: { SetDLCEnabled: (app, id, on) => enabled.push(id) } };
     await startUpdate(f);
-    await f.answer('GetLuaToolsAddStatus', { success: true, installed: true, dlcAdded: added });
+    await f.answer('GetLuaToolsAddStatus', { success: true, installed: true, ...state });
     assert.equal(f.text(), message);
-    await f.answer('GetNewDlc', { success: true, dlc: stays ? DLC : [] });
-    assert.equal(!!f.button('dlc'), stays);
+    assert.equal(enabled.join(), asked.join());
+    await f.answer('GetNewDlc', REPLY);
     f.press(f.t.state.modal.btns[0]);
     assert.ok(f.t.state.rowEl.contains(f.document.activeElement), 'focus stays in our row');
   });
@@ -212,36 +247,33 @@ for (const [code, message] of [
   ['fix', 'Revert the fix first, then update the DLCs.'],
   ['busy', 'Another operation is running for this game. Try again in a moment.'],
   ['notAdded', 'Could not update the DLCs.'],
+  ['login', 'Sign in to your account in the app first.'],
 ]) {
   test('a refusal with code ' + code + ' is explained', async () => {
     const f = gamePage();
     await withDlc(f);
     f.press(f.button('dlc'));
-    f.press(f.t.state.modal.btns[0]);
+    f.press(f.option('Install'));
     await f.answer('UpdateGameDlc', { success: false, code });
     assert.equal(f.text().split('\n')[0], message);
     assert.equal(f.count('GetLuaToolsAddStatus'), 0);
   });
 }
 
-test('the desktop library adds the button beside the gear only for an added game', async () => {
-  for (const exists of [true, false]) {
-    const f = load(true);
-    const bar = new f.Element('div'); f.document.body.appendChild(bar);
-    const group = new f.Element('div'); bar.appendChild(group);
-    f.document.body.getBoundingClientRect = group.getBoundingClientRect = bar.getBoundingClientRect = () => ({ width: 1200, height: 32 });
-    const gear = new f.Element('div'); group.appendChild(gear);
-    f.window.slots = [{ gear, before: gear, group, overview: { appid: 10 } }];
-    f.t.tickDesktop();
-    await f.answer('HasLuaToolsForApp', { success: true, exists });
-    if (!exists) { assert.equal(f.count('GetNewDlc'), 0); continue; }
-    await f.answer('GetNewDlc', { success: true, dlc: DLC });
-    await f.answer('GetGameFixes', { success: true, fixes: [{ id: 'f' }] });
-    f.t.tickDesktop();
-    assert.deepEqual(group.children.map(c => c.getAttribute('data-ltbpm-kind')), ['dlc', 'fix', null]);
-    f.press(group.children[0]);
-    assert.match(f.t.state.modal.dialog.children[1].textContent, /Expansion/);
-  }
+test('the desktop library adds the button beside the gear, also for a bought game', async () => {
+  const f = load(true);
+  const bar = new f.Element('div'); f.document.body.appendChild(bar);
+  const group = new f.Element('div'); bar.appendChild(group);
+  f.document.body.getBoundingClientRect = group.getBoundingClientRect = bar.getBoundingClientRect = () => ({ width: 1200, height: 32 });
+  const gear = new f.Element('div'); group.appendChild(gear);
+  f.window.slots = [{ gear, before: gear, group, overview: { appid: 10 } }];
+  f.t.tickDesktop();
+  await f.answer('GetNewDlc', REPLY);
+  await f.answer('GetGameFixes', { success: true, fixes: [{ id: 'f' }] });
+  f.t.tickDesktop();
+  assert.equal(group.children.map(c => c.getAttribute('data-ltbpm-kind')).join(), 'dlc,fix,');
+  f.press(group.children[0]);
+  assert.match(f.t.state.modal.btns[0].textContent, /Expansion/);
 });
 
 function storePage(bigPicture) {
@@ -251,6 +283,7 @@ function storePage(bigPicture) {
   const row = new Element('div');
   const context = {
     window: { __LUATOOLS_IS_BIG_PICTURE__: bigPicture, __LuaToolsGameAdded: true },
+    ensureLuaToolsStyles() {}, closeSettingsOverlay() {}, getThemeColors: () => ({}), setTimeout() {},
     document: Object.assign(document, { getElementById: () => row }),
     appid: 10, getStoreAppId: () => context.appid,
     lt: s => s, ltRpc: (method, args) => new Promise((resolve, reject) => calls.push({ method, args, resolve, reject })),
@@ -265,7 +298,7 @@ function storePage(bigPicture) {
   return { context, calls, confirms, added, document, Element, api: context.api, mounted: () => mounted };
 }
 
-test('the desktop store puts the button before Restart and asks before updating', async () => {
+test('the desktop store puts the button before Restart and installs what is ticked', async () => {
   const f = storePage(false);
   const stack = new f.Element('div'); f.document.body.appendChild(stack);
   const restart = new f.Element('button'); restart.className = 'btn luatools-restart-button';
@@ -273,24 +306,26 @@ test('the desktop store puts the button before Restart and asks before updating'
   f.api.ensureStoreDlc();
   f.api.ensureStoreDlc();
   assert.equal(f.calls.length, 1);
-  f.calls[0].resolve({ success: true, dlc: DLC });
+  f.calls[0].resolve(REPLY);
   await settle();
   const button = stack.children[0];
   assert.equal(button.className, 'btn luatools-dlc-button');
-  assert.equal(button.firstChild.textContent, 'Update DLCs (2)');
+  assert.equal(button.firstChild.textContent, 'Install DLCs ({n})'.replace('{n}', 1));
   button.dispatch('click');
-  assert.match(f.confirms[0].message, /Expansion\nSoundtrack/);
-  assert.equal(f.confirms[0].label, 'Update');
-  assert.equal(f.added.length, 0);
-  f.confirms[0].onConfirm();
-  assert.deepEqual(f.added[0], [10, null, true]);
+  const buttons = f.document.body.querySelector('.luatools-dlc-overlay').querySelectorAll('button');
+  assert.equal(buttons.map(b => b.textContent).join('|'),
+    '☑ Expansion — Not added|☐ Soundtrack — Turned off|✓ Artbook — Unlocked|Install|Cancel');
+  buttons[1].dispatch('click');
+  buttons[3].dispatch('click');
+  assert.equal(f.added[0][2].map(d => d.appid).join(), '11,12');
+  assert.ok(!f.document.body.querySelector('.luatools-dlc-overlay'));
 });
 
 test('the store ignores a late DLC answer and shows nothing for app 1.0.4', async () => {
   const f = storePage(true);
   f.api.ensureStoreDlc();
   f.context.appid = 20;
-  f.calls[0].resolve({ success: true, dlc: DLC });
+  f.calls[0].resolve(REPLY);
   await settle();
   assert.equal(f.api.list().length, 0);
   f.api.ensureStoreDlc();
@@ -314,12 +349,12 @@ test('the store update popup calls UpdateGameDlc and reports the result', async 
       document: { querySelector: s => (s === '.luatools-overlay' ? overlay : null) },
       setTimeout: () => 1, clearTimeout() {}, setInterval: fn => { tick = fn; return 1; }, clearInterval() {},
       showTestPopup() {}, getPageGameName: () => 'x', lt: s => s, ltErrorText: s => s,
-      addCancellationBarrier: () => null, askStoreDlcAgain: () => askedAgain++,
+      addCancellationBarrier: () => null, askStoreDlcAgain: () => askedAgain++, storeDlcResult: (id, picked, st) => 'DLCs added: ' + st.dlcAdded,
       runState: { inProgress: false, operation: null, pollTimer: null },
     };
     vm.runInNewContext(section('  function ltRpc(', '  // Store-page button') +
       section('  function startLuaToolsAdd(', '  backendLog("LuaTools script loaded")') +
-      'startLuaToolsAdd(10, null, true);', context);
+      'startLuaToolsAdd(10, null, [{ appid: 11 }]);', context);
     assert.equal(calls[0].method, 'UpdateGameDlc');
     calls[0].resolve(reply);
     await settle();
@@ -373,4 +408,17 @@ test('the store remembers an included DLC per app id and marks its button', () =
   context.api.markIncluded(button);
   assert.equal(button.title, 'Included in the base game');
   assert.equal(button.getAttribute('aria-disabled'), 'true');
+});
+
+test('the store result names what the source lacks and never claims an install', () => {
+  const enabled = [];
+  const context = {
+    window: { SteamClient: { Apps: { SetDLCEnabled: (app, id) => enabled.push(id) } } }, lt: s => s,
+  };
+  vm.runInNewContext(store.slice(store.indexOf('  function storeDlcResult('),
+    store.indexOf('  function storeDlcMissing(')) + 'globalThis.api = storeDlcResult;', context);
+  const picked = [{ appid: 11, state: 'missing' }, { appid: 12, state: 'off' }];
+  assert.equal(context.api(10, picked, { dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }),
+    'The source does not have: Expansion\nSteam will download the content.');
+  assert.equal(enabled.join(), '12');
 });

@@ -6,7 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Added
 
-- When an added game gets new DLC, an "Update DLCs" button appears on its page in Big Picture, the desktop library and the store. It adds them without removing the game, and uses one of the day's downloads.
+- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library and the store. It lists each DLC and you tick the ones you want.
 
 ### Fixed
 
