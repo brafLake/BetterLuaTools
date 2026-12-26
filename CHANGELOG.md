@@ -4,6 +4,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.0.4 - 2026-12-26
+
 Bug-fix audit of the fork.
 
 ### Coming from the original LuaTools
