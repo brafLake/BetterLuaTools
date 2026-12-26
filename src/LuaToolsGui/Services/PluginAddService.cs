@@ -1,5 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.IO;
+using System.Windows;
+using System.Windows.Threading;
 using LuaToolsGui.Models;
 using LuaToolsGui.Services.Downloads;
 
@@ -56,11 +58,40 @@ public class PluginAddService(
         // source checks must stop (no publish, no auto-download) once this is set; otherwise a slow
         // check that finishes after Cancel would silently start a download anyway.
         public volatile bool Cancelled;
+        internal DownloadItem? QueueItem;
+        // Vault.Apply can synchronously notify UI subscribers. Never wait for this gate on the UI thread.
+        internal readonly object VaultGate = new();
     }
 
     private readonly ConcurrentDictionary<long, AddState> _states = new();
     // Serializes Start/Cancel/Pick state transitions (check-then-act on Busy/_states used to race).
     private readonly object _stateGate = new();
+    private readonly Dispatcher _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
+    internal Action<string> WriteLog { get; init; } = PluginLog.Log;
+
+    internal Task<DownloadItem?> EnqueueIfActiveAsync(long appId, AddState state, DownloadJob job) =>
+        _dispatcher.InvokeAsync<DownloadItem?>(() =>
+        {
+            DownloadItem? item;
+            lock (_stateGate)
+            {
+                if (!IsActive(appId, state)) return null;
+                // This callback is on the queue's dispatcher, so Enqueue cannot wait on the UI
+                // while holding _stateGate. Register before Cancel can observe the state.
+                item = queue.Enqueue(job);
+                state.QueueItem = item;
+                if (IsActive(appId, state)) return item;
+            }
+            // A synchronous queue notification can re-enter Cancel during Enqueue.
+            queue.Cancel(item);
+            return null;
+        }).Task;
+
+    internal Task<bool> ApplyVaultIfActiveAsync(long appId, AddState state) => Task.Run(() =>
+    {
+        lock (state.VaultGate)
+            return IsActive(appId, state) && TryApplyVaultLua(appId, state);
+    });
 
     public AddState? GetState(long appId) => _states.TryGetValue(appId, out var s) ? s : null;
 
@@ -101,19 +132,26 @@ public class PluginAddService(
     private bool IsActive(long appId, AddState state) =>
         !state.Cancelled && _states.TryGetValue(appId, out var current) && ReferenceEquals(current, state);
 
-    /// <summary>Abort an in-flight source check for this app and forget its state. The queue item (if
-    /// a download already started) is cancelled separately by the HTTP /cancel handler.</summary>
+    /// <summary>Abort this add and cancel its registered queue item. The HTTP handler also cancels
+    /// matching legacy queue work that did not originate from this service.</summary>
     public void Cancel(long appId)
     {
+        AddState? cancelled = null;
         lock (_stateGate)
         {
             if (_states.TryRemove(appId, out var state))
             {
                 state.Cancelled = true;
                 state.Checking = false;
-                PluginLog.Log($"PluginAdd.Cancel appid={appId} source check aborted");
+                cancelled = state;
+                WriteLog($"PluginAdd.Cancel appid={appId} source check aborted");
             }
         }
+        if (cancelled is null) return;
+        // The HTTP caller can wait for a vault write already in progress. UI callers must remain
+        // responsive because VaultChanged can synchronously marshal back to the dispatcher.
+        if (!_dispatcher.CheckAccess()) lock (cancelled.VaultGate) { }
+        if (cancelled.QueueItem is { } item) queue.Cancel(item);
     }
 
     /// <summary>Offline fallback for a failed lua download (e.g. lua.tools "Daily limit reached (25/day)"):
@@ -138,12 +176,12 @@ public class PluginAddService(
             state.InstallStatus = string.Format(Resources.Strings.Add_Status_AddedFetch, name);
             state.Error = null;
             state.InstallFailed = false;
-            PluginLog.Log($"PluginAdd.Vault appid={appId} applied cached lua variant kind={pick.Kind} hash={pick.Hash}");
+            WriteLog($"PluginAdd.Vault appid={appId} applied cached lua variant kind={pick.Kind} hash={pick.Hash}");
             return true;
         }
         catch (Exception ex)
         {
-            PluginLog.Log($"PluginAdd.Vault appid={appId} fallback failed: {ex.Message}");
+            WriteLog($"PluginAdd.Vault appid={appId} fallback failed: {ex.Message}");
             return false;
         }
     }
@@ -413,7 +451,7 @@ public class PluginAddService(
     /// serialized to JSON on each poll, so it only needs to hold the latest values.
     ///
     /// Routing through the queue also makes the popup's Cancel button work for the first time: it posts
-    /// to /cancel/{appid}, which now resolves the same queue item this method enqueued.
+    /// to /cancel/{appid}, which cancels the item registered with this add.
     /// </remarks>
     private async Task DownloadAsync(long appId, AddState state, SourceRow row, bool busyClaimed = false)
     {
@@ -442,7 +480,8 @@ public class PluginAddService(
         try
         {
             var job = jobs.CreateManifestJob(appId, state.GameName, row.Name, row.NeedsKey);
-            var item = queue.Enqueue(job);
+            var item = await EnqueueIfActiveAsync(appId, state, job);
+            if (item is null) return;
 
             void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
             {
@@ -478,7 +517,7 @@ public class PluginAddService(
                     // lua.tools daily quota exhausted (25/day) or the source is unreachable: if a
                     // previously downloaded copy of this app's lua is in the local luavault, apply it
                     // instead of failing the add. This makes no server request.
-                    if (!row.NeedsKey && TryApplyVaultLua(appId, state))
+                    if (!row.NeedsKey && await ApplyVaultIfActiveAsync(appId, state))
                     {
                         PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' failed ({failure}) -> used local luavault copy");
                     }

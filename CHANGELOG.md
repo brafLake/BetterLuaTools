@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- Cancelling an add before it reaches the queue or the local cache now prevents that pending operation from installing files later.
 - Ryuu stays selectable during temporary source lookup failures in Steam and on desktop when configured. Desktop also respects its primary priority.
 - After a cancelled fix, reverting now uses only confirmed changes even if the final record was locked. Files created later are left alone.
 - Big Picture keeps focus on the same action when Steam rebuilds the Play button area.
