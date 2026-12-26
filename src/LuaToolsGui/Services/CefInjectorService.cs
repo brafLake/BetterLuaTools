@@ -66,6 +66,7 @@ public class CefInjectorService : IHostedService
     private string _polyfillJs = "";
     // Big Picture mod: script injected into the GamepadUI shell window (library game pages).
     private string _bpmJs = "";
+    private string _bpmBuild = ""; // identifies the script text, see AliveCheck
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
 
     // Persistent CDP WebSocket per tab (keyed by tab id), reused across calls so the fast RPC-drain
@@ -144,6 +145,7 @@ public class CefInjectorService : IHostedService
         if (bpmPath is not null && File.Exists(bpmPath))
         {
             _bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
+            _bpmBuild = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_bpmJs)))[..12];
             _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", _bpmJs.Length);
         }
         else
@@ -160,6 +162,18 @@ public class CefInjectorService : IHostedService
         _sockets.Clear();
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// "true" when this exact build of luatools-bpm.js runs in the page. The library window lives as long as
+    /// Steam does, so without the comparison an app update would leave the previous script there until Steam
+    /// restarts. An older one is torn down first, but not while one of its dialogs or jobs is open.
+    /// </summary>
+    internal static string AliveCheck(string build) =>
+        "(function(){var w=window,m=w.__LuaToolsBpm,s=m&&m.state;" +
+        "if(w.__LuaToolsBpmReady!==true)return 'false';" +
+        $"if(w.__LuaToolsBpmBuild==='{build}')return 'true';" +
+        "if(s&&(s.modal||s.revertFlow||(s.addFlow&&!s.addFlow.finished)||(s.fixFlow&&!s.fixFlow.done)))return 'true';" +
+        "try{m.destroy();}catch(e){}w.__LuaToolsBpmReady=false;return 'false';})()";
 
     // Loop cadence: tick fast (drain queued RPCs every tick so the page's calls resolve in ~150ms rather
     // than the old ~1s), but only refresh the tab list + re-inject on every Nth tick (~1s). Injection
@@ -201,6 +215,8 @@ public class CefInjectorService : IHostedService
                         var langJs = SteamUiLanguage.JsAssignment();
                         var script = langJs + "\n" + _polyfillJs + "\n" + _luatoolsJs;
                         var bpmScript = _bpmJs.Length > 0 ? langJs + "\n" + _polyfillJs + "\n" + _bpmJs : "";
+                        string bpmAlive = AliveCheck(_bpmBuild);
+                        if (bpmScript.Length > 0) bpmScript += $"\n;window.__LuaToolsBpmBuild = '{_bpmBuild}';";
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -217,7 +233,7 @@ public class CefInjectorService : IHostedService
                             if (bpmScript.Length > 0 && IsBpmMainTarget(tab))
                             {
                                 seen.Add(tab.Id!);
-                                var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
+                                var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmAlive, ct);
                                 if (aliveBpm != "true")
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmScript, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
@@ -229,7 +245,7 @@ public class CefInjectorService : IHostedService
                             if (bpmScript.Length > 0 && IsDesktopLibraryTarget(tab.Url))
                             {
                                 seen.Add(tab.Id!);
-                                var aliveDesk = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
+                                var aliveDesk = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmAlive, ct);
                                 if (aliveDesk != "true")
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
