@@ -85,7 +85,17 @@ if (-not $OpenCode) {
     $OpenCode = Get-ChildItem -Path (Join-Path $env:APPDATA 'rune-opencode.stable\cli\*\opencode-cli.exe') -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
-if (-not $OpenCode -or -not (Test-Path -LiteralPath $OpenCode)) { throw 'App do opencode nao encontrado. Instale-o ou informe -OpenCode <opencode-cli.exe>.' }
+if (-not $OpenCode) {
+    # GitHub Actions: installed with npm, key in OPENROUTER_API_KEY.
+    $OpenCode = Get-Command opencode.cmd, opencode -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+}
+if (-not $OpenCode -or -not (Test-Path -LiteralPath $OpenCode)) { throw 'opencode nao encontrado. Instale o app ou informe -OpenCode <opencode-cli.exe>.' }
+$openCodeV1 = ((& $OpenCode --version | Out-String) -match '(?m)(?:^|v)1\.\d+\.\d+')
+
+# Only the AI gets the key. Upstream's build scripts run in this same session and must not see it.
+$aiKey = $env:OPENROUTER_API_KEY
+Remove-Item Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+Remove-Item -Path (Join-Path $work 'result.*') -Force -ErrorAction SilentlyContinue
 
 # -- Something new? ---------------------------------------------------------------------------------
 $repoUrl = "https://github.com/$Repository.git"
@@ -167,17 +177,22 @@ Rules:
     $config = '{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","list":"allow","edit":"allow","bash":"deny","webfetch":"deny","websearch":"deny","task":"deny","external_directory":"deny"}}'
     $files = @($promptFile, $patchLf, $changes)
     if (Test-Path -LiteralPath $buildErrors) { $files += $buildErrors }
-    $arguments = @('run', '--standalone', '--archived', '-m', "$Model#$Reasoning", '--title', "BetterSteamTools $short")
+    $arguments = if ($openCodeV1) { @('run', '--pure', '-m', $Model, '--variant', $Reasoning) }
+                 else { @('run', '--standalone', '--archived', '-m', "$Model#$Reasoning") }
+    $arguments += @('--title', "BetterSteamTools $short")
     foreach ($f in $files) { $arguments += @('-f', $f) }
+    if ($openCodeV1) { $arguments += '--' }
     $arguments += 'Do the task described in the attached task.md.'
     Write-Step "[..] Chamando $Model ($Reasoning)..."
     $job = Start-Job -ScriptBlock {
-        param($exe, $a, $cfg, $dir)
+        param($exe, $a, $cfg, $dir, $key)
+        if ($key) { $env:OPENROUTER_API_KEY = $key }
         Set-Location -LiteralPath $dir
         $env:OPENCODE_CONFIG_CONTENT = $cfg
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
         $out = & $exe @a 2>&1 | ForEach-Object { "$_" }
-        [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($out -join "`n") }
-    } -ArgumentList $OpenCode, $arguments, $config, $src
+        [pscustomobject]@{ Code = $LASTEXITCODE; Text = (($out -join "`n") -replace "$([char]27)\[[0-9;]*m", '') }
+    } -ArgumentList $OpenCode, $arguments, $config, $src, $aiKey
     try {
         if (-not (Wait-Job $job -Timeout ($AiMinutes * 60))) { Stop-Job $job; throw "A IA nao terminou em $AiMinutes minutos." }
         $result = Receive-Job $job
@@ -233,10 +248,16 @@ Write-Step "[ok] Compilou: $dll ($sha)"
 # -- Branch + pull request ----------------------------------------------------------------------------
 [void](Invoke-Native 'git' @('-C', $repo, 'checkout', '-q', '-B', $branch))
 [void](Invoke-Native 'git' @('-C', $repo, 'add', '--', 'bst/btl-hotadd.patch', 'bst/build-bst-release.ps1'))
-[void](Invoke-Native 'git' @('-C', $repo, 'commit', '-q', '-m', "Update BetterSteamTools to $short"))
-if ($NoPush) { Write-Step "[ok] Pronto na branch $branch em $repo (nada foi enviado)."; return }
-
-[void](Invoke-Native 'git' @('-C', $repo, 'push', '-q', 'origin', "HEAD:refs/heads/$branch"))
+# A fresh clone has no author: use the one of the checkout this script runs from.
+$author = @{}
+foreach ($key in @('user.name', 'user.email')) {
+    $author[$key] = (Invoke-Native 'git' @('-C', $PSScriptRoot, 'config', '--get', $key) -AllowFail).Text.Trim()
+}
+if (-not $author['user.name'] -or -not $author['user.email']) {
+    $author = @{ 'user.name' = 'github-actions[bot]'; 'user.email' = '41898282+github-actions[bot]@users.noreply.github.com' }
+}
+[void](Invoke-Native 'git' @('-C', $repo, '-c', "user.name=$($author['user.name'])", '-c', "user.email=$($author['user.email'])",
+    'commit', '-q', '-m', "Update BetterSteamTools to $short"))
 $summary = if ($answer.Length -gt 6000) { $answer.Substring($answer.Length - 6000) } else { $answer }
 $body = Join-Path $work 'pr.md'
 [IO.File]::WriteAllText($body, @"
@@ -253,6 +274,14 @@ O BetterSteamTools mudou de ``$($pinned.Substring(0,7))`` para ``$short``. O nos
 $summary
 ``````
 "@, $utf8)
+if ($NoPush) {
+    # Everything another job needs to send it: the commit, the branch name and the pull request text.
+    [void](Invoke-Native 'git' @('-C', $repo, 'bundle', 'create', (Join-Path $work 'result.bundle'), 'HEAD', "^origin/$BaseBranch"))
+    [IO.File]::WriteAllText((Join-Path $work 'result.txt'), $branch, $utf8)
+    Write-Step "[ok] Pronto na branch $branch em $repo (nada foi enviado)."
+    return
+}
+[void](Invoke-Native 'git' @('-C', $repo, 'push', '-q', 'origin', "HEAD:refs/heads/$branch"))
 $pr = Invoke-Native 'gh' @('pr', 'create', '--repo', $Repository, '--base', $BaseBranch, '--head', $branch,
     '--title', "Update BetterSteamTools to $short", '--body-file', $body)
 Write-Step "[ok] PR aberto: $($pr.Text)"

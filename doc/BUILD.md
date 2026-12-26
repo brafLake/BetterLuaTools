@@ -274,7 +274,8 @@ hot-add changes are compiled into it. That is why the updater is built out of ou
 new it merges the patch, has an AI (through the opencode desktop app and its account, `-Model`/`-Reasoning`) resolve conflicts
 and review the result, compiles, and opens a pull request from `bot/bst-<commit>`. The AI can only edit the
 source copy: no commands and no network. It never merges or releases. Requires `gh` (signed in), the opencode app and the C++
-tools from section 1. `-CheckOnly` only reports, `-NoPush` stops before GitHub, `-Install` runs it daily.
+tools from section 1. `-CheckOnly` only reports, `-NoPush` stops before GitHub, `-Install` runs it daily on this PC. It also runs
+on GitHub Actions (opencode from npm, key in `OPENROUTER_API_KEY`), so no PC has to be on.
 The log and the AI's answer are in `%TEMP%\betterluatools-bot`.
 
 ## 8. What is in each patch
