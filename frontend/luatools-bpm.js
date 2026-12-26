@@ -55,6 +55,9 @@
     // DLC of the game on screen (ours or bought), asked once per page.
     dlcList: [],
     dlcCost: 0,
+    dlcPerDlc: false,
+    dlcRetries: 0,
+    dlcRetry: null,
     dlcAsked: null,
     dlcRequest: null,
   };
@@ -1739,6 +1742,10 @@
     state.dlcCost = 0;
     state.dlcAsked = null;
     state.dlcRequest = null;
+    state.dlcPerDlc = false;
+    state.dlcRetries = 0;
+    if (state.dlcRetry) clearTimeout(state.dlcRetry);
+    state.dlcRetry = null;
   }
 
   function refreshDlcButtons() {
@@ -1773,7 +1780,18 @@
         var ok = p && p.success === true && Array.isArray(p.all);
         state.dlcList = ok ? p.all : [];
         state.dlcCost = ok ? Number(p.cost) || 0 : 0;
+        state.dlcPerDlc = ok && p.perDlc === true;
         refreshDlcButtons();
+        // Steam had not answered the app yet: ask again shortly, a few times at most.
+        if (ok && p.pending === true && state.dlcRetries < 5) {
+          state.dlcRetries++;
+          state.dlcRetry = setTimeout(function () {
+            state.dlcRetry = null;
+            if (state.appid !== appid || state.dlcRequest !== request) return;
+            state.dlcAsked = null;
+            askDlc(appid);
+          }, 4000);
+        }
       },
       function () {},
     );
@@ -1813,15 +1831,22 @@
           if (!can) return;
           picked[d.appid] = !picked[d.appid];
           btn.textContent = (picked[d.appid] ? "☑ " : "☐ ") + text;
+          if (state.modal) state.modal.setMessage(message());
         },
       };
     });
-    var message = T("dlcList");
+    // Only missing ones use downloads: one each, or one price for all of them.
+    var message = function () {
+      if (!choosable.length) return T("dlcList") + "\n" + T("dlcAll");
+      var n = choosable.filter(function (d) {
+        return picked[d.appid] && d.state === "missing";
+      }).length;
+      var cost = state.dlcPerDlc ? n : n ? state.dlcCost : 0;
+      return T("dlcList") + (cost > 0 ? "\n" + Tfmt("dlcCost", { n: cost }) : "");
+    };
     if (!choosable.length) {
-      message += "\n" + T("dlcAll");
       buttons.push({ label: T("ok"), kind: "primary" });
     } else {
-      if (state.dlcCost > 0) message += "\n" + Tfmt("dlcCost", { n: state.dlcCost });
       var confirm = function () {
         var chosen = choosable.filter(function (d) {
           return picked[d.appid];
@@ -1833,25 +1858,13 @@
       buttons.push({ label: T("dlcConfirm"), kind: "primary", stay: true, action: confirm });
       buttons.push({ label: T("cancel") });
     }
-    var modal = openModal({ title: "BetterLuaTools", message: message, stacked: true, buttons: buttons });
+    var modal = openModal({ title: "BetterLuaTools", message: message(), stacked: true, buttons: buttons });
     var included = list.length;
     for (var i = 0; modal && i < included; i++) {
       if (list[i].state !== "missing" && list[i].state !== "off") {
         modal.btns[i].setAttribute("aria-disabled", "true");
       }
     }
-  }
-
-  // Asks Steam to fetch the content, only where it offers a way to; never an error if it does not.
-  function enableDlc(appid, ids) {
-    try {
-      var apps = window.SteamClient && window.SteamClient.Apps;
-      if (!apps || typeof apps.SetDLCEnabled !== "function") return;
-      ids.forEach(function (id) {
-        var r = apps.SetDLCEnabled(appid, Number(id), true);
-        if (r && r.catch) r.catch(function () {});
-      });
-    } catch (_) {}
   }
 
   function completeDlcFlow(flow, st) {
@@ -1875,14 +1888,19 @@
     });
     var lines = [];
     if (added > 0) lines.push(Tfmt("dlcAdded", { n: added }));
-    if (missing.length) lines.push(Tfmt("dlcNotInSource", { names: missing.map(dlcName).join(", ") }));
+    // A DLC that was only switched off and stayed off is not something the source lacks.
+    var stayedOff = missing.filter(function (m) {
+      return flow.dlc.some(function (d) {
+        return d.appid === m.appid && d.state === "off";
+      });
+    });
+    var lacking = missing.filter(function (m) {
+      return stayedOff.indexOf(m) === -1;
+    });
+    if (lacking.length) lines.push(Tfmt("dlcNotInSource", { names: lacking.map(dlcName).join(", ") }));
+    if (stayedOff.length) lines.push(T("dlcFail") + " " + stayedOff.map(dlcName).join(", "));
     if (unlocked.length) {
       lines.push(T("dlcDownload"));
-      if (!state.overview || state.overview.installed !== false) {
-        enableDlc(flow.appid, unlocked.map(function (d) {
-          return d.appid;
-        }));
-      }
     }
     openAlert(lines.join("\n") || T("dlcNotYet"));
   }
