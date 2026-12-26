@@ -374,6 +374,22 @@ while ($taken -contains "btl-v$($last.Major).$($last.Minor).$next") { $next++ }
 if (-not $Version) { $Version = "$($last.Major).$($last.Minor).$next" }
 if ([version]$Version -le $last) { throw "A versao $Version nao e maior que a ultima, $last." }
 
+# Building the same source twice gives different bytes, and every different DLL costs people a Steam restart:
+# while bst\ is what the last release was built from, its DLLs go out again.
+$lastTag = "btl-v$last"
+$mark = Invoke-Git $repo @('fetch', '-q', '--depth', '1', "https://github.com/$Repository.git", "refs/tags/${lastTag}:refs/tags/$lastTag") -AllowFail
+if ($mark.Code -eq 0 -and (Invoke-Git $repo @('diff', '--quiet', $lastTag, '--', 'bst') -AllowFail).Code -eq 0) {
+    $old = Join-Path $work 'last-release.zip'
+    $oldDir = Join-Path $work 'last-release'
+    if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force }
+    Invoke-WebRequest -Uri "https://github.com/$Repository/releases/download/$lastTag/BetterLuaTools-$last-full.nupkg" -OutFile $old -UseBasicParsing
+    Expand-Archive -LiteralPath $old -DestinationPath $oldDir
+    foreach ($dll in 'OpenSteamTool.dll', 'dwmapi.dll') {
+        Copy-Item -LiteralPath (Join-Path $oldDir "lib\app\btl\bst\$dll") -Destination (Join-Path $repo "build\bst\$dll") -Force
+    }
+    Write-Step "[ok] A DLL da Steam nao mudou: vai a mesma da $last."
+}
+
 # What was waiting under "Unreleased" goes out in this version too.
 $changelog = Join-Path $repo 'CHANGELOG.md'
 $heading = [regex]'(?m)^## Unreleased[ \t]*\r?$'

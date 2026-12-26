@@ -67,6 +67,22 @@ public static class BetterLuaToolsBootstrap
     /// <summary>The bundled DLL is newer than the one in Steam, but replacing it was put off.</summary>
     public static bool SteamPatchPending { get; private set; }
 
+    /// <summary>True when Steam was opened after this program, so it has only just started. A Steam that was
+    /// already open when an update restarted us is in use: replacing its DLL waits.</summary>
+    public static bool SteamJustOpened()
+    {
+        try
+        {
+            using var self = Process.GetCurrentProcess();
+            var steam = Process.GetProcessesByName("steam");
+            try { return steam.Length > 0 && OpenedAfter(self.StartTime, steam.Select(p => p.StartTime)); }
+            finally { foreach (var p in steam) p.Dispose(); }
+        }
+        catch { return false; } // its start time cannot be read: leave Steam alone
+    }
+
+    internal static bool OpenedAfter(DateTime self, IEnumerable<DateTime> steam) => steam.All(t => t > self);
+
     /// <summary>Finish what a background start put off. Closes and reopens Steam, and asks for permission
     /// (UAC). The helper refuses while a game is running, and then it stays pending.</summary>
     public static void ApplyPendingSteamPatch(bool askedByUser)

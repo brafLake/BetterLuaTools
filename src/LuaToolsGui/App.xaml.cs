@@ -270,8 +270,9 @@ public partial class App : Application
             }
             catch { /* offline / feed error: keep running the current app */ }
 
-            // The DLL of an update that arrived in the background waits for Steam to be opened again.
-            if (BetterLuaToolsBootstrap.SteamPatchPending)
+            // The DLL of an update that arrived in the background waits for Steam to be opened again. This
+            // flow also runs with a Steam that never closed, and that one must not be restarted.
+            if (BetterLuaToolsBootstrap.SteamPatchPending && BetterLuaToolsBootstrap.SteamJustOpened())
                 await Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: false));
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.

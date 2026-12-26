@@ -4,13 +4,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.0.5 - 2026-12-26
+
 ### Added
 
-- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library, the store and, for added games, the app's Manage page. It lists each DLC and you tick the ones you want.
+- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library, the store and, for added games, the app's Manage page. It appears when a DLC is missing or switched off, and you tick the ones you want.
 - DLCs released after you added a game are now noticed, and one button adds them without removing the game.
 
 ### Fixed
 
+- An update of the app no longer restarts a Steam that is already open; a new Steam DLL waits for your click or for the next time you open Steam.
+- Home shows how many games you have right away, instead of 0 until the list of names is downloaded.
 - With a game open, the first-run welcome waits for it to close instead of skipping your choices.
 - A DLC the base game already unlocks is reported as included, so it is not added a second time.
 - Adding a DLC from its Steam store page now unlocks it instead of ending in "No source available".
