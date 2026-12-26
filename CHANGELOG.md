@@ -6,9 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Added
 
-- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library and the store. It lists each DLC and you tick the ones you want.
+- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library, the store and, for added games, the app's Manage page. It lists each DLC and you tick the ones you want.
 - DLCs released after you added a game are now noticed, and one button adds them without removing the game.
-- "Install DLCs" lists a game's DLCs and adds the ones you choose, also for games you bought.
 
 ### Fixed
 
