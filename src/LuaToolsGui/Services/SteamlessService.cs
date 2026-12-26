@@ -134,6 +134,7 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
             return new SteamlessResult(0, 0, 0, "no-exe");
 
         int patched = 0, unchanged = 0;
+        string? writeError = null;
         foreach (string exe in exes)
         {
             ct.ThrowIfCancellationRequested();
@@ -144,12 +145,16 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
                 string unpacked = exe + ".unpacked.exe";
                 if (File.Exists(unpacked))
                 {
-                    // Back the original up (only once, never clobber a known-good .bak), then swap in.
-                    string bak = exe + ".bak";
-                    if (!File.Exists(bak)) File.Copy(exe, bak);
-                    File.Delete(exe);
-                    File.Move(unpacked, exe);
-                    patched++;
+                    try
+                    {
+                        SwapIn(exe, unpacked);
+                        patched++;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        writeError = ex.Message; // the person has to know: nothing was removed
+                        throw;
+                    }
                 }
                 else
                 {
@@ -163,7 +168,16 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
                 try { File.Delete(exe + ".unpacked.exe"); } catch { /* stray partial */ }
             }
         }
-        return new SteamlessResult(patched, unchanged, exes.Count, null);
+        return new SteamlessResult(patched, unchanged, exes.Count, writeError);
+    }
+
+    /// <summary>Put the unpacked exe in place of the original in one step, so a failure leaves the game with
+    /// its exe. The original is backed up first (only once, never clobbering a known-good .bak).</summary>
+    internal static void SwapIn(string exe, string unpacked)
+    {
+        string bak = exe + ".bak";
+        if (!File.Exists(bak)) File.Copy(exe, bak);
+        File.Move(unpacked, exe, overwrite: true);
     }
 
     /// <summary>The exe(s) to patch: precise from Steam's launch config, else a filtered folder scan.</summary>

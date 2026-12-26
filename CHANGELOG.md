@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- A failed Remove DRM no longer deletes the game's .exe, and it now says it failed.
 - A read-only Steam DLL no longer stops the install, and an older or newer version of our DLL is never taken for the official one.
 - A launch option you restored no longer comes back when the app is opened again.
 - The app's Fixes page lists an applied fix that no source offers any more, so it can still be reverted.
