@@ -229,22 +229,16 @@ public class PluginAddService(
                 // Hubcap is out of daily quota → fall through and let a lua.tools source take over.
             }
 
-            var statuses = await CheckSourcesWithTimeoutAsync(appId);
+            var statuses = await RyuuSourceProbe.CheckAsync(() => CheckSourcesWithTimeoutAsync(appId), settings);
             // The add may have been cancelled (or restarted) while the check was in flight: stop here
             // so a stale check can neither publish its sources nor auto-download anything.
             if (!IsActive(appId, state)) return;
 
-            // Ryuu's Manifest is wired through generator.ryuu.lol with the user's own auth_key
-            // (ManifestJobFactory). The upstream probe checks a legacy Ryuu endpoint and reports
-            // "error 403" even when the configured provider works, so show the real state: available
-            // when a key is configured and the provider mode is not "off". In "primary" mode the Ryuu
-            // row is moved ahead of the other standard sources so FastFetch picks it first.
+            // In primary mode, move the configured Ryuu row ahead of the standard sources so
+            // FastFetch picks it first. RyuuSourceProbe handles the legacy probe's incorrect status.
             string ryuuMode = settings.RyuuMode;
             bool ryuuConfigured = !string.IsNullOrWhiteSpace(settings.RyuuAuthKey) &&
                 !string.Equals(ryuuMode, "off", StringComparison.OrdinalIgnoreCase);
-            // Show the real provider state instead of the legacy probe's "error 403"; without a
-            // configured key it is unavailable (configure it in Settings > Ryuu's Manifest).
-            statuses["Ryuu"] = ryuuConfigured ? "available" : "unavailable";
 
             // Synthesize the Hubcap/Sadie row from the availability already checked above (or "unknown"
             // when no key is set, so it shows locked with the "needs a key" hint).

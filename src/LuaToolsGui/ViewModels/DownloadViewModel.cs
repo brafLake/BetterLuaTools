@@ -532,7 +532,9 @@ public partial class DownloadViewModel : ObservableObject
             }
             else
             {
-                var statuses = await _api.CheckSourcesAsync(details.AppId.ToString());
+                var statuses = await RyuuSourceProbe.CheckAsync(
+                    () => _api.CheckSourcesAsync(details.AppId.ToString()), _settings);
+                if (!Current()) return;
 
                 // The manifest backend no longer reports the Hubcap/Morrenus source. Synthesize it
                 // ourselves from a direct Hubcap status check (or show it locked if no key is set).
@@ -540,7 +542,8 @@ public partial class DownloadViewModel : ObservableObject
                 if (!Current()) return;
 
                 // Premium (key-gated) sources first, like the website
-                foreach (var (name, status) in statuses.OrderByDescending(kv => SourceMeta.Get(kv.Key).RequiresUserKey ? 1 : 0))
+                foreach (var (name, status) in statuses.OrderByDescending(kv => SourceMeta.Get(kv.Key).RequiresUserKey)
+                    .ThenByDescending(kv => _settings.RyuuMode == "primary" && kv.Key == "Ryuu"))
                     Sources.Add(new SourceRowViewModel(this, name, status));
 
                 await ApplyHubcapStateAsync();

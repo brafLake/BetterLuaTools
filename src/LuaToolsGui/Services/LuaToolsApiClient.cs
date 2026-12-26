@@ -120,7 +120,7 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         // A non-2xx here is a backend error (429/500/401), not "this game has no sources". Returning []
         // made the add flow report "no source available" instead of retrying / surfacing the failure.
         if (!res.IsSuccessStatusCode)
-            throw new HttpRequestException($"Check sources failed ({(int)res.StatusCode})");
+            throw new HttpRequestException($"Check sources failed ({(int)res.StatusCode})", null, res.StatusCode);
         return await ReadJsonAsync<Dictionary<string, string>>(res, ct) ?? [];
     }
 
