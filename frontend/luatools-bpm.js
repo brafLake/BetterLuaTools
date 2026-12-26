@@ -160,9 +160,9 @@
     style.id = STYLE_ID;
     style.textContent = [
       "/* LuaTools BPM mod: library game page row + modals */",
-      "#" + ROW_ID + " { display: flex; flex-direction: column; gap: 8px; width: 100%; }",
+      "#" + ROW_ID + " { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 8px; }",
       "#" + ROW_ID + " .ltbpm-wrap { width: 100%; }",
-      "#" + ROW_ID + " .ltbpm-btn { width: 100% !important; min-height: 38px !important; height: 38px !important; padding: 0 10px !important; box-sizing: border-box; cursor: pointer; }",
+      "#" + ROW_ID + " .ltbpm-btn { width: 100% !important; min-height: 38px !important; height: auto !important; align-self: stretch; padding: 0 10px !important; box-sizing: border-box; cursor: pointer; }",
       "#" + ROW_ID + " .ltbpm-label { font-size: 13px !important; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
       "#" + ROW_ID + " .ltbpm-btn.gpfocus, #" + ROW_ID + " .ltbpm-btn:focus { outline: 3px solid #fff !important; outline-offset: 2px; box-shadow: 0 0 18px rgba(255,255,255,.35); }",
       "." + DESK_CLASS + " { width: auto !important; min-width: 32px; height: 32px; box-sizing: border-box; padding: 0 10px; margin: 0 10px 0 0 !important; display: flex; align-items: center; justify-content: center; gap: 7px; flex: 0 0 auto; border-radius: 4px; background: rgba(172,178,201,.14); color: #dcdedf; font-family: 'Motiva Sans', Arial, sans-serif; font-size: 13px; line-height: 1; white-space: nowrap; cursor: pointer; user-select: none; outline: none; }",

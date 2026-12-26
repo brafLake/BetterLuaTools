@@ -76,7 +76,7 @@ function Get-SteamBigPictureMode {
     try {
         $procs = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='steam.exe'" -ErrorAction Stop)
         foreach ($p in $procs) {
-            if ($p.CommandLine -and $p.CommandLine -match '(?i)-gamepadui|-bigpicture|-tenfoot') { return $true }
+            if ($p.CommandLine -and $p.CommandLine -match '(?i)-gamepadui|-bigpicture|-tenfoot|open/bigpicture') { return $true }
         }
     } catch { }
     return $false

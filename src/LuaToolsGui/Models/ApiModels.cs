@@ -174,7 +174,7 @@ public static class SourceMeta
 
     public static readonly Dictionary<string, Meta> All = new()
     {
-        ["Ryuu"] = new(DisplayName: "Ryuu's Manifest (+50 free downloads/day, optional fallback)", DiscordUrl: "https://discord.gg/manifests"),
+        ["Ryuu"] = new(DisplayName: Resources.Strings.Settings_Section_Ryuu, DiscordUrl: "https://discord.gg/manifests"),
         ["TwentyTwo Cloud"] = new(DiscordUrl: "https://discord.gg/RrukXPyv5b"),
         ["Sushi"] = new(DiscordUrl: "https://discord.gg/hMdv5dQhcN"),
         ["Skyflare"] = new(DiscordUrl: "https://discord.gg/luatools"),
