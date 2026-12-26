@@ -1722,6 +1722,9 @@
     pendingCancels[appid] = cancel;
     cancel.then(function () {
       if (pendingCancels[appid] === cancel) delete pendingCancels[appid];
+      // The download may have finished before the cancel reached it: ask again instead of showing
+      // "Add" on an added game until the next refresh.
+      if (state.appid === appid && !state.addFlow) state.lastPresenceAt = 0;
     });
   }
 

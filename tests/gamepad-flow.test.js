@@ -306,3 +306,13 @@ test('alerts replace internal reasons with what to do', () => {
   f.api.openAlert('Could not add the game.\nDaily limit reached');
   assert.equal(f.api.state.modal.dialog.children[1].textContent, 'Could not add the game.\nDaily limit reached');
 });
+
+test('after a cancel is answered the game page asks again whether the game was added', async () => {
+  const f = fixture();
+  f.api.onAddClick(10);
+  await new Promise(resolve => setImmediate(resolve));
+  f.api.state.lastPresenceAt = 10000;
+  f.advance(500); f.press(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.api.state.lastPresenceAt, 0);
+});
