@@ -360,8 +360,12 @@ try {
                     [IO.File]::WriteAllText($modMarker, "file already matched the mod before BetterLuaTools patch`r`n")
                 }
             } elseif (-not (Test-Path -LiteralPath $bak -PathType Leaf)) {
-                Copy-Item -LiteralPath $dst -Destination $bak -Force
-                Write-Log "backup de $name original salvo em $bak"
+                # After an update the DLL here is our previous one: what was there before us is already on record.
+                $recorded = (Test-Path -LiteralPath $absentMarker) -or (Test-Path -LiteralPath $modMarker)
+                if (-not ($recorded -and (Test-FileText $dst 'v1.1.1-btl'))) {
+                    Copy-Item -LiteralPath $dst -Destination $bak -Force
+                    Write-Log "backup de $name original salvo em $bak"
+                }
             } else {
                 $bakHash = (Get-FileHash -LiteralPath $bak -Algorithm SHA256).Hash
                 if ($dstHash -ne $bakHash) {
@@ -400,6 +404,13 @@ try {
             Write-Log 'fechando a Steam para aplicar o BetterSteamTools...'
             Stop-SteamProcesses -SteamRoot $steamRoot
             $stopped = $true
+        }
+        # Both DLLs or neither: one held by an antivirus must not leave a mixed pair in Steam.
+        foreach ($name in $bstNames) {
+            $dst = Join-Path $steamRoot $name
+            if (Test-Path -LiteralPath $dst -PathType Leaf) {
+                [IO.File]::Open($dst, 'Open', 'ReadWrite', 'None').Dispose()
+            }
         }
         foreach ($name in $bstNames) {
             Copy-Item -LiteralPath (Join-Path $payload $name) -Destination (Join-Path $steamRoot $name) -Force

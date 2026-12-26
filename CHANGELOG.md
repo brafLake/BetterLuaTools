@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- If one Steam DLL is locked during installation, neither is replaced, so Steam is not left with a mixed pair.
+- Uninstalling after an update no longer leaves our DLLs behind in Steam.
 - If restoring the original launch options fails, the saved originals are kept so you can try again.
 - A damaged build index is now recovered from its backup, so your saved builds and presets are no longer lost.
 - Opening the app without internet, or while the login server is failing, no longer signs you out.

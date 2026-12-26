@@ -219,7 +219,9 @@ try {
             $dst = Join-Path $steamRoot $name
             $bak = Join-Path $BackupDir $name
             $absent = Join-Path $BackupDir ($name + '.absent')
-            if (Test-Path -LiteralPath $bak -PathType Leaf) {
+            # Up to 1.0.4 an update saved our own previous DLL as "the original" of a file that never existed.
+            $ownCopy = (Test-Path -LiteralPath $absent -PathType Leaf) -and (Test-FileText $bak 'v1.1.1-btl')
+            if ((Test-Path -LiteralPath $bak -PathType Leaf) -and -not $ownCopy) {
                 Copy-Item -LiteralPath $bak -Destination $dst -Force
                 Write-Log "$name original restaurado."
             } elseif (Test-Path -LiteralPath $absent -PathType Leaf) {
