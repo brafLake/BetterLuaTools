@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Bladeren als gast</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Aangemeld</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam nu herstarten? Dit sluit Steam en alle actieve games en start het daarna opnieuw.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Er draait een game. Sluit die en probeer het opnieuw.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Instellingen</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>ACCOUNT</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALGEMEEN</value></data>

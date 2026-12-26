@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>게스트로 탐색 중</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>로그인됨</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>지금 Steam을 재시작할까요? Steam과 실행 중인 모든 게임을 종료한 후 다시 시작합니다.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>게임이 실행 중입니다. 게임을 종료하고 다시 시도하세요.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>설정</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>계정</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>일반</value></data>

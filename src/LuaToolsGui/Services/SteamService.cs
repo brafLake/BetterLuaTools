@@ -159,7 +159,20 @@ public class SteamService(SettingsService settings)
         finally { foreach (var p in procs) p.Dispose(); }
     }
 
+    /// <summary>Close Steam on the app's own initiative (to write files it holds). Throws while a game is
+    /// running: Steam takes it down with itself, unsaved progress included.</summary>
     public void StopSteam()
+    {
+        if (IsSteamRunning()) RefuseWhileAGameRuns(AppUpdateWatcher.GameRunning());
+        KillSteam();
+    }
+
+    internal static void RefuseWhileAGameRuns(bool gameRunning)
+    {
+        if (gameRunning) throw new InvalidOperationException(Resources.Strings.Steam_GameRunning);
+    }
+
+    private static void KillSteam()
     {
         foreach (var proc in Process.GetProcessesByName("steam"))
         {
@@ -202,7 +215,7 @@ public class SteamService(SettingsService settings)
     /// <summary>Kill Steam and relaunch it with the given steam.exe arguments.</summary>
     public bool RestartSteam(string? arguments)
     {
-        StopSteam();
+        KillSteam(); // the person asked for it, and was told games close too
         return StartSteam(arguments);
     }
 
@@ -213,7 +226,7 @@ public class SteamService(SettingsService settings)
     /// </summary>
     public bool RestartSteamBigPicture(long refreshAppId = 0)
     {
-        StopSteam();
+        KillSteam();
         ClearStaleStartupOverride();
         // Big Picture mod: when the restart is for a specific app (add -> "Reiniciar e abrir", or the
         // row's "Reiniciar Steam"), drop its cached appinfo shard now that Steam is stopped so the

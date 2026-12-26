@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>访客浏览中</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>已登录</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>立即重启 Steam？这将关闭 Steam 及所有正在运行的游戏，然后重新启动它。</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>有游戏正在运行。请关闭游戏后重试。</value></data>
 
   <!-- ── 设置 ── -->
   <data name="Settings_Title" xml:space="preserve"><value>设置</value></data>

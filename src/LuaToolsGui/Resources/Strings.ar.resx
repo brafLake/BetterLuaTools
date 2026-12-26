@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>تتصفح كضيف</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>تم تسجيل الدخول</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>إعادة تشغيل Steam الآن؟ سيؤدي ذلك إلى إغلاق Steam وأي ألعاب قيد التشغيل ثم إعادة تشغيله.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>هناك لعبة قيد التشغيل. أغلقها وحاول مرة أخرى.</value></data>
 
   <!-- ── Settings ── -->
   <data name="Settings_Title" xml:space="preserve"><value>الإعدادات</value></data>

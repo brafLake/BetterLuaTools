@@ -240,7 +240,8 @@ public class GameStatsService
             if (!_isSteamRunning()) return SaveToFile(appId, edit);
             return await Task.Run(() =>
             {
-                _stopSteam();
+                try { _stopSteam(); }
+                catch (InvalidOperationException ex) { return new StatsSaveResult(StatsSaveOutcome.Failed, ex.Message); }
                 try { return SaveToFile(appId, edit); }
                 finally { _startSteam(); }
             }, ct);

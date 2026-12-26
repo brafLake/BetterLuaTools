@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- The app no longer closes Steam behind your back while a game is running: it asks you to close the game.
 - A download cut off halfway is no longer taken as an installed tool.
 - A failed write no longer destroys the game's lua: the old one stays.
 - A failed Remove DRM no longer deletes the game's .exe, and it now says it failed.
