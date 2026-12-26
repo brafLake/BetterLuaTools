@@ -65,8 +65,9 @@ public class CefInjectorService : IHostedService
     private string _luatoolsJs = "";
     private string _polyfillJs = "";
     // Big Picture mod: script injected into the GamepadUI shell window (library game pages).
-    private string _bpmJs = "";
-    private string _bpmBuild = ""; // identifies the script text, see AliveCheck
+    // Publish the text and build together during reload. Null means the file has not been read.
+    private sealed record BpmScriptState(string Text, string Build);
+    private volatile BpmScriptState? _bpm;
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
 
     // Persistent CDP WebSocket per tab (keyed by tab id), reused across calls so the fast RPC-drain
@@ -144,13 +145,22 @@ public class CefInjectorService : IHostedService
         var bpmPath = FindBpmJs();
         if (bpmPath is not null && File.Exists(bpmPath))
         {
-            _bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
-            _bpmBuild = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_bpmJs)))[..12];
-            _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", _bpmJs.Length);
+            try
+            {
+                var bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
+                var build = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bpmJs)))[..12];
+                _bpm = new(bpmJs, build);
+                _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", bpmJs.Length);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _bpm = null;
+                _log.LogWarning(ex, "Could not read luatools-bpm.js");
+            }
         }
         else
         {
-            _bpmJs = "";
+            _bpm = new("", "");
         }
     }
 
@@ -185,11 +195,18 @@ public class CefInjectorService : IHostedService
         $"window.__LuaToolsBpm.build = '{build}';\ndelete window.__LuaToolsBpmBefore;";
 
     /// <summary>Make sure the window runs the current luatools-bpm.js, or none if it was removed.</summary>
-    private async Task KeepBpmScriptAsync(CefTabInfo tab, string script, string aliveCheck, CancellationToken ct)
+    private Task KeepBpmScriptAsync(CefTabInfo tab, string script, string? build, CancellationToken ct) =>
+        KeepBpmScriptAsync(build, script,
+            expression => EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, expression, ct),
+            expression => EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, expression, ct));
+
+    internal static async Task KeepBpmScriptAsync(string? build, string script, Func<string, Task<string>> evaluate,
+        Func<string, Task> inject)
     {
+        if (build is null) return;
         // Only a clear "false" is a reason to inject; no answer (a busy page, a lost socket) is not.
-        if (await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, aliveCheck, ct) == "false" && script.Length > 0)
-            await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
+        if (await evaluate(AliveCheck(script.Length > 0 ? build : "none")) == "false" && script.Length > 0)
+            await inject(script);
     }
 
     // Loop cadence: tick fast (drain queued RPCs every tick so the page's calls resolve in ~150ms rather
@@ -231,11 +248,10 @@ public class CefInjectorService : IHostedService
                         // Steam language is picked up on the next page load/reinject.
                         var langJs = SteamUiLanguage.JsAssignment();
                         var script = langJs + "\n" + _polyfillJs + "\n" + _luatoolsJs;
-                        var bpmScript = _bpmJs.Length > 0
-                            ? langJs + "\n" + _polyfillJs + "\n" + WithBuildMark(_bpmJs, _bpmBuild) : "";
-                        // Without a script the check still runs once one was seen: it takes the old one out.
-                        string bpmAlive = AliveCheck(_bpmJs.Length > 0 ? _bpmBuild : "none");
-                        bool keepBpm = _bpmBuild.Length > 0;
+                        var bpm = _bpm;
+                        string? bpmBuild = bpm?.Build;
+                        var bpmScript = bpm is not null && bpm.Text.Length > 0
+                            ? langJs + "\n" + _polyfillJs + "\n" + WithBuildMark(bpm.Text, bpm.Build) : "";
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -249,21 +265,21 @@ public class CefInjectorService : IHostedService
                             // Big Picture mod: inject luatools-bpm.js (library game page UI) into the
                             // GamepadUI main window target. Desktop pages and the store webview never
                             // match IsBpmMainTarget, and the BPM shell is never store.steampowered.com.
-                            if (keepBpm && IsBpmMainTarget(tab))
+                            if (IsBpmMainTarget(tab))
                             {
                                 seen.Add(tab.Id!);
-                                await KeepBpmScriptAsync(tab, bpmScript, bpmAlive, ct);
+                                await KeepBpmScriptAsync(tab, bpmScript, bpmBuild, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }
 
                             // Same script in the desktop window: it adds the Fix button to the library's
                             // game page. The flag must be set before the script reads it.
-                            if (keepBpm && IsDesktopLibraryTarget(tab.Url))
+                            if (IsDesktopLibraryTarget(tab.Url))
                             {
                                 seen.Add(tab.Id!);
                                 await KeepBpmScriptAsync(tab, bpmScript.Length == 0 ? "" :
-                                    "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, bpmAlive, ct);
+                                    "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, bpmBuild, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }

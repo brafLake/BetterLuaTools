@@ -20,6 +20,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- Restarting BetterLuaTools with the Big Picture script removed now clears its old controls from open Steam windows.
 - Invalid numeric or combined mode names now prompt for a new choice instead of silently selecting a mode during migration.
 - Changing games in the desktop library while fixes load no longer opens the previous game's menu.
 - Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
