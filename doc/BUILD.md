@@ -271,9 +271,9 @@ Letting the upstream DLL update itself is not an option: its updater replaces th
 hot-add changes are compiled into it. That is why the updater is built out of our DLL.
 
 `scripts\Update-BetterSteamTools.ps1` compares upstream with the pinned commit. When there is something
-new it merges the patch, has an AI (through your local `opencode`, `-Model`/`-Reasoning`) resolve conflicts
+new it merges the patch, has an AI (through the opencode desktop app and its account, `-Model`/`-Reasoning`) resolve conflicts
 and review the result, compiles, and opens a pull request from `bot/bst-<commit>`. The AI can only edit the
-source copy: no commands and no network. It never merges or releases. Requires `gh` (signed in), `opencode` and the C++
+source copy: no commands and no network. It never merges or releases. Requires `gh` (signed in), the opencode app and the C++
 tools from section 1. `-CheckOnly` only reports, `-NoPush` stops before GitHub, `-Install` runs it daily.
 The log and the AI's answer are in `%TEMP%\betterluatools-bot`.
 

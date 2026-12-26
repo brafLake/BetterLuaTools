@@ -53,7 +53,13 @@ public partial class TagPillVm(DenuvoTag t) : ObservableObject
 public partial class FixItemVm(DenuvoFix f) : ObservableObject
 {
     public string Id { get; } = f.Id;
-    public string Title { get; } = RyuuFixes.IsRyuu(f.Id) ? "Ryuu's Manifest \u2014 " + f.Title : f.Title;
+    public string Title { get; } = f.Title;
+
+    /// <summary>lua.tools titles a fix with its build id, Ryuu with its file name.</summary>
+    public string Heading { get; } =
+        RyuuFixes.IsRyuu(f.Id) ? "Ryuu's Manifest \u2014 " + f.Title
+        : string.IsNullOrWhiteSpace(f.Title) ? "LuaTools Fix"
+        : string.Format(Resources.Strings.Fixes_Build, f.Title);
     public string? Description { get; } = f.Description;
     public IReadOnlyList<DenuvoTag> Tags { get; } = f.Tags;
     public bool HasManifest { get; } = f.HasManifest;

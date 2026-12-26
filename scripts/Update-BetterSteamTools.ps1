@@ -22,6 +22,7 @@
 param(
     [string]$Model = 'openrouter/deepseek/deepseek-v4.1-flash-1214',
     [string]$Reasoning = 'max',
+    [string]$OpenCode = '',
     [string]$Repository = 'brafLake/BetterLuaTools',
     [string]$BaseBranch = 'betterluatools',
     [string]$Commit = '',
@@ -75,9 +76,16 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments, [switch]$AllowFail) {
 }
 function Invoke-Src([string[]]$A, [switch]$AllowFail) { Invoke-Native 'git' (@('-C', $src) + $A) -AllowFail:$AllowFail }
 
-foreach ($tool in @('git', 'gh', 'opencode')) {
+foreach ($tool in @('git', 'gh')) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool nao encontrado no PATH." }
 }
+# The desktop app brings its own command line (v2), signed in with the app's account. An older opencode
+# installed with npm has other options and its own, separate sign-in.
+if (-not $OpenCode) {
+    $OpenCode = Get-ChildItem -Path (Join-Path $env:APPDATA 'rune-opencode.stable\cli\*\opencode-cli.exe') -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $OpenCode -or -not (Test-Path -LiteralPath $OpenCode)) { throw 'App do opencode nao encontrado. Instale-o ou informe -OpenCode <opencode-cli.exe>.' }
 
 # -- Something new? ---------------------------------------------------------------------------------
 $repoUrl = "https://github.com/$Repository.git"
@@ -129,7 +137,9 @@ Write-Step ("[..] Patch aplicado, conflitos: " + $(if ($conflicts) { $conflicts 
 $changes = Join-Path $work 'upstream-changes.txt'
 $history = Invoke-Src @('log', '--stat', '--format=%h %ad %s', '--date=short', "$pinned..$Commit") -AllowFail
 $delta = Invoke-Src @('diff', "$pinned", "$Commit", '--', 'src') -AllowFail
-[IO.File]::WriteAllText($changes, ($history.Text + "`n`n" + $delta.Text), $utf8)
+$changesText = $history.Text + "`n`n" + $delta.Text
+if ($changesText.Length -gt 400000) { $changesText = $changesText.Substring(0, 400000) + "`n[cut]" }
+[IO.File]::WriteAllText($changes, $changesText, $utf8)
 
 function Get-SourceState { (Invoke-Src @('diff', '--binary')).Text + (Invoke-Src @('status', '--porcelain')).Text }
 
@@ -153,23 +163,25 @@ Rules:
 - Finish with a short summary in Brazilian Portuguese: what you changed, and what must be tested in Steam.
 "@, $utf8)
     # The AI reads code written by other people, so it gets no shell, no network and no other folder.
-    $env:OPENCODE_CONFIG_CONTENT = '{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","list":"allow","edit":"allow","bash":"deny","webfetch":"deny","websearch":"deny","task":"deny","external_directory":"deny"}}'
+    # --standalone matters: the app's background service would not see these permissions.
+    $config = '{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","list":"allow","edit":"allow","bash":"deny","webfetch":"deny","websearch":"deny","task":"deny","external_directory":"deny"}}'
     $files = @($promptFile, $patchLf, $changes)
     if (Test-Path -LiteralPath $buildErrors) { $files += $buildErrors }
-    $arguments = @('run', '--pure', '--dir', $src, '-m', $Model, '--variant', $Reasoning, '--title', "BetterSteamTools $short")
+    $arguments = @('run', '--standalone', '--archived', '-m', "$Model#$Reasoning", '--title', "BetterSteamTools $short")
     foreach ($f in $files) { $arguments += @('-f', $f) }
-    $arguments += @('--', 'Do the task described in the attached task.md.')
+    $arguments += 'Do the task described in the attached task.md.'
     Write-Step "[..] Chamando $Model ($Reasoning)..."
     $job = Start-Job -ScriptBlock {
-        param($a, $cfg)
+        param($exe, $a, $cfg, $dir)
+        Set-Location -LiteralPath $dir
         $env:OPENCODE_CONFIG_CONTENT = $cfg
-        $out = & opencode @a 2>&1 | ForEach-Object { "$_" }
+        $out = & $exe @a 2>&1 | ForEach-Object { "$_" }
         [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($out -join "`n") }
-    } -ArgumentList $arguments, $env:OPENCODE_CONFIG_CONTENT
+    } -ArgumentList $OpenCode, $arguments, $config, $src
     try {
         if (-not (Wait-Job $job -Timeout ($AiMinutes * 60))) { Stop-Job $job; throw "A IA nao terminou em $AiMinutes minutos." }
         $result = Receive-Job $job
-    } finally { Remove-Job $job -Force; Remove-Item Env:OPENCODE_CONFIG_CONTENT -ErrorAction SilentlyContinue }
+    } finally { Remove-Job $job -Force }
     [IO.File]::WriteAllText((Join-Path $work 'ai-answer.txt'), $result.Text, $utf8)
     if ($result.Code -ne 0) { throw "opencode falhou (exit $($result.Code)). Veja $work\ai-answer.txt" }
 
