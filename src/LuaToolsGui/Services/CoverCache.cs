@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 
@@ -11,8 +12,7 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public class CoverCache
 {
-    private static readonly string CoversDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "covers");
+    private readonly string _coversDir;
 
     // Reject only truncated/empty bodies. We don't gate on a size threshold: some legit covers are
     // tiny (e.g. Undertale 391540's header.jpg is ~5 KB. Mostly black, highly compressible), and a
@@ -36,12 +36,23 @@ public class CoverCache
         return hash.Equals(PlaceholderSha256, StringComparison.OrdinalIgnoreCase);
     }
 
-    private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(20));
-    private readonly SemaphoreSlim _ioGate = new(1, 1);
-    private readonly ConcurrentDictionary<long, Task<string?>> _inFlight = new();
+    private readonly HttpClient _http;
+    private readonly ConcurrentDictionary<(long AppId, string Url), Lazy<Task<string?>>> _inFlight = new();
     private readonly ConcurrentDictionary<long, byte> _noCover = new(); // appids with no usable cover (this session)
+    private readonly ConcurrentDictionary<string, byte> _noImage = new(); // urls the server answered, without a cover
 
-    private static string PathFor(long appid) => Path.Combine(CoversDir, $"{appid}.jpg");
+    public CoverCache() : this(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "covers"),
+        AppHttp.Create(TimeSpan.FromSeconds(20))) { }
+
+    /// <summary>For tests: its own folder and its own server.</summary>
+    internal CoverCache(string coversDir, HttpClient http)
+    {
+        _coversDir = coversDir;
+        _http = http;
+    }
+
+    private string PathFor(long appid) => Path.Combine(_coversDir, $"{appid}.jpg");
 
     /// <summary>True if the bytes start with the JPEG magic number (FF D8 FF).</summary>
     private static bool IsJpeg(byte[] b) => b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
@@ -74,55 +85,61 @@ public class CoverCache
     /// <summary>Remember that an appid has no cover from any source, so we stop attempting it.</summary>
     public void MarkMissing(long appid) => _noCover[appid] = 0;
 
+    /// <summary>True when the server did answer for this address and there is no cover there. False after a
+    /// timeout, a server error or a failed write: those say nothing about the cover, so try again later.</summary>
+    public bool HasNoImage(string url) => _noImage.ContainsKey(url);
+
     /// <summary>
     /// Return the cached cover path, downloading from <paramref name="remoteUrl"/> first if needed.
     /// Rejects too-small responses (placeholder / error pages). Concurrent calls share one download.
     /// </summary>
-    public Task<string?> EnsureAsync(long appid, string remoteUrl, CancellationToken ct = default)
+    public async Task<string?> EnsureAsync(long appid, string remoteUrl, CancellationToken ct = default)
     {
         string path = PathFor(appid);
-        if (File.Exists(path)) return Task.FromResult<string?>(path);
-        if (string.IsNullOrWhiteSpace(remoteUrl)) return Task.FromResult<string?>(null);
+        if (File.Exists(path)) return path;
+        if (string.IsNullOrWhiteSpace(remoteUrl) || HasNoImage(remoteUrl)) return null;
 
-        // One download per appid even if asked concurrently (prefetch + page view).
-        var task = _inFlight.GetOrAdd(appid, _ => DownloadAsync(appid, path, remoteUrl, ct));
-        // A download that ends synchronously (already cancelled) removes its entry before GetOrAdd stores
-        // it, which would hand the same dead task to every later call.
-        if (task.IsCompleted) _inFlight.TryRemove(new KeyValuePair<long, Task<string?>>(appid, task));
-        return task;
+        // One download per cover even if asked concurrently (prefetch + page view). It belongs to nobody in
+        // particular, so a caller that gives up stops waiting without taking the others down with it.
+        var key = (appid, remoteUrl);
+        var mine = new Lazy<Task<string?>>(() => DownloadAsync(path, remoteUrl));
+        var shared = _inFlight.GetOrAdd(key, mine);
+        try { return await shared.Value.WaitAsync(ct); }
+        catch (OperationCanceledException) { return null; }
+        finally
+        {
+            if (shared.Value.IsCompleted)
+                _inFlight.TryRemove(new KeyValuePair<(long, string), Lazy<Task<string?>>>(key, shared));
+        }
     }
 
-    private async Task<string?> DownloadAsync(long appid, string path, string remoteUrl, CancellationToken ct)
+    /// <summary>Never throws. Null leaves the choice of a fallback to the caller; <see cref="HasNoImage"/>
+    /// tells an absent cover from a failed download.</summary>
+    private async Task<string?> DownloadAsync(string path, string remoteUrl)
     {
         try
         {
-            byte[] bytes = await _http.GetByteArrayAsync(remoteUrl, ct);
-            // A 404 throws (caught below); a real cover is a JPEG. Reject error/HTML bodies that
-            // slip through with a 200 by checking the magic bytes, not the size.
-            if (bytes.Length < MinValidBytes || !IsJpeg(bytes)) return null;
-            // The predictable CDN URL can serve Steam's grey placeholder (a valid JPEG). Reject it so
-            // the caller falls back to the real appdetails header_image.
-            if (IsHeaderCapsulePlaceholder(bytes)) return null;
+            byte[] bytes = await _http.GetByteArrayAsync(remoteUrl).ConfigureAwait(false);
+            // A real cover is a JPEG. Reject error/HTML bodies that slip through with a 200 by checking the
+            // magic bytes, not the size. The predictable CDN URL can also serve Steam's grey placeholder (a
+            // valid JPEG): reject it so the caller falls back to the real appdetails header_image.
+            if (bytes.Length < MinValidBytes || !IsJpeg(bytes) || IsHeaderCapsulePlaceholder(bytes))
+            {
+                _noImage[remoteUrl] = 0;
+                return null;
+            }
 
-            await _ioGate.WaitAsync(ct);
-            try
-            {
-                Directory.CreateDirectory(CoversDir);
-                await File.WriteAllBytesAsync(path, bytes, ct);
-            }
-            finally
-            {
-                _ioGate.Release();
-            }
+            AtomicFile.WriteAllBytes(path, bytes);
             return path;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        {
+            _noImage[remoteUrl] = 0;
+            return null;
         }
         catch
         {
-            return null; // 404 / offline / write error: caller decides on fallback
-        }
-        finally
-        {
-            _inFlight.TryRemove(appid, out _);
+            return null; // offline / server error / write error
         }
     }
 }

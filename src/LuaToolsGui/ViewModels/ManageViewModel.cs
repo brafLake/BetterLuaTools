@@ -74,6 +74,10 @@ public partial class LuaTileViewModel : ObservableObject
         // Cover stays blank until resolved: avoids flashing Steam's "Header Capsule" placeholder.
     }
 
+    public bool IsSameFileAs(LuaTileViewModel other) =>
+        AppId == other.AppId && AddedAt == other.AddedAt
+        && string.Equals(FilePath, other.FilePath, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// For a VISIBLE tile: ensure the cover file (warming if needed), decode off-UI, show it.
     /// Retries on later views while Cover is still null (so transient failures self-heal).
@@ -132,9 +136,11 @@ public partial class LuaTileViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(info?.HeaderImage))
             local = await covers.EnsureAsync(appId, info!.HeaderImage!);
 
-        // info != null means appdetails answered (so an empty header = genuinely no cover).
-        // info == null means we couldn't reach it (rate-limited/offline). Don't give up, retry later.
-        if (local is null && info is not null) covers.MarkMissing(appId);
+        // Give up only when Steam answered: it named no cover, or the one it named is not there. Not being
+        // able to reach appdetails (info == null) or to download the image right now proves nothing.
+        if (local is null && info is not null &&
+            (string.IsNullOrWhiteSpace(info.HeaderImage) || covers.HasNoImage(info.HeaderImage!)))
+            covers.MarkMissing(appId);
         return local;
     }
 
@@ -169,6 +175,13 @@ public partial class LuaTileViewModel : ObservableObject
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.CheckAccess()) action();
         else dispatcher.Invoke(action);
+    }
+
+    /// <summary>Take the real name once the game's details are cached, so the list can be searched and
+    /// sorted by it without every tile having been scrolled into view first.</summary>
+    public void AdoptCachedName(SteamAppInfoCache appInfo)
+    {
+        if (_nameIsPlaceholder && appInfo.GetCached(AppId)?.Name is { Length: > 0 } name) SetName(name);
     }
 
     public bool Matches(string q) =>
@@ -447,17 +460,6 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             MessageBoxImage.Warning);
         if (result != MessageBoxResult.OK) return;
 
-        try
-        {
-            if (File.Exists(tile.FilePath)) File.Delete(tile.FilePath);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-
         if (!TryDeleteFile(tile.FilePath, tile.Name)) return;
         RemoveTile(tile);
     }
@@ -531,13 +533,33 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         tile.SelectionChanged = null;
         _all.Remove(tile);
         if (SelectedTile == tile) CloseDetail();
+        RecountSelection(); // it may have been one of the selected ones
         ApplyFilter(); // rebuild the (filtered) grid in one pass. Reliable virtualized refresh
     }
 
     /// <summary>Scan config\stplug-in for &lt;appid&gt;.lua files. Called when the page is shown.</summary>
-    public async Task LoadAsync()
+    /// <remarks>Asked for again while a scan is running (a game was added meanwhile), it scans once more:
+    /// the running one may already be past the new file. The returned task covers that second scan.</remarks>
+    public Task LoadAsync()
     {
-        if (IsLoading) return;
+        if (_loading is { IsCompleted: false }) { _scanAgain = true; return _loading; }
+        return _loading = ScanUntilCurrentAsync();
+    }
+
+    private Task? _loading;
+    private bool _scanAgain;
+
+    private async Task ScanUntilCurrentAsync()
+    {
+        do
+        {
+            _scanAgain = false;
+            await ScanAsync();
+        } while (_scanAgain);
+    }
+
+    private async Task ScanAsync()
+    {
         IsLoading = true;
         try
         {
@@ -576,9 +598,19 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                     .OrderByDescending(t => t.AddedAt)
                     .ToList());
 
+            // Keep the tile of a game whose file did not change: it has its cover, its name and its
+            // selection, and it may be the one open in the flyout. Adding a game must not undo any of that.
+            var known = _all.DistinctBy(t => t.AppId).ToDictionary(t => t.AppId);
+            tiles = tiles.Select(t => known.TryGetValue(t.AppId, out var old) && old.IsSameFileAs(t) ? old : t).ToList();
+
             foreach (var t in tiles) t.SelectionChanged = RecountSelection;
             _all = tiles;
-            SelectedCount = 0; // fresh scan clears any prior selection
+            RecountSelection();
+            if (SelectedTile is { } open && !tiles.Contains(open))
+            {
+                if (tiles.FirstOrDefault(t => t.AppId == open.AppId) is { } fresh) _ = OpenDetailAsync(fresh);
+                else CloseDetail();
+            }
             PopulateFilterOptions();
             ApplyFilter();
             if (_all.Count == 0) SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
@@ -665,6 +697,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         string q = SearchText.Trim();
         bool filtersActive = HasActiveFilters;
 
+        foreach (var t in _all) t.AdoptCachedName(_appInfo);
         IEnumerable<LuaTileViewModel> result = _all;
 
         // Text search (name / appid).
