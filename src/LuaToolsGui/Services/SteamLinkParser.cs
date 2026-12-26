@@ -8,26 +8,21 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public static partial class SteamLinkParser
 {
-    /// <summary>
-    /// Appids are well under this. <c>steam://rungameid/</c> encodes a COMPOSITE 64-bit id for non-Steam
-    /// shortcuts and mods, which is not an appid. Without this guard one of those would be handed to the
-    /// installer as a game id.
-    /// </summary>
-    private const long MaxAppId = 2_000_000_000;
-
     // Every pattern requires the id to sit in an "/app/" (or steam:// verb) slot. That's load-bearing:
     // steamdb.info/depot/<id> and /sub/<id> are a DEPOT and a PACKAGE id, and installing either as an
-    // appid would quietly fetch the wrong game.
-    [GeneratedRegex(@"steamdb\.info/app/(\d+)", RegexOptions.IgnoreCase)]
+    // appid would quietly fetch the wrong game. The id must also END there: "/app/220abc" names nothing.
+    private const string End = @"(?![\w-])";
+
+    [GeneratedRegex(@"steamdb\.info/app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex SteamDbRegex();
 
-    [GeneratedRegex(@"store\.steampowered\.com/(?:agecheck/)?app/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"store\.steampowered\.com/(?:agecheck/|gamepad/)?app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex StoreRegex();
 
-    [GeneratedRegex(@"steamcommunity\.com/app/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"steamcommunity\.com/app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex CommunityRegex();
 
-    [GeneratedRegex(@"steam://(?:store|install|run|rungameid)/(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"steam://(?:store|install|run|rungameid)/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex SteamProtocolRegex();
 
     /// <summary>
@@ -51,7 +46,8 @@ public static partial class SteamLinkParser
             foreach (Match match in regex.Matches(text))
             {
                 if (match.Index >= firstAt) break;
-                if (!long.TryParse(match.Groups[1].Value, out long appId) || appId <= 0 || appId >= MaxAppId) continue;
+                // SteamAppId also rejects the composite ids steam://rungameid/ uses for shortcuts and mods.
+                if (!SteamAppId.TryParse(match.Groups[1].Value, out long appId)) continue;
                 first = appId;
                 firstAt = match.Index;
                 break;

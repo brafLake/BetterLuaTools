@@ -90,7 +90,8 @@ stops the other on launch).
    Start Menu shortcuts, no Velopack update feed. Settings and caches still live in
    `%APPDATA%\LuaToolsGui`, and the **same first-launch bootstrap** runs: `bpm-mod` frontends are
    deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
-   The app also registers itself for `luatools://` links when it starts, portable or not.
+   `luatools://` links open the installed copy when there is one; the portable copy takes them only
+   when no other copy that still exists has them.
 4. To remove a portable copy, **first** restore Steam's original files. The helper lives inside the
    extracted folder, so run it (as administrator) before deleting anything:
    ```powershell

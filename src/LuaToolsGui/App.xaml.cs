@@ -317,23 +317,14 @@ public partial class App : Application
         // Turning off "Minimize to tray" while hidden in the tray → bring the window back.
         settingsVm.RequestShowWindow = () => Dispatcher.Invoke(window.RestoreFromTray);
 
-        // Relaunching the app (single-instance) signals this event → surface the existing window and
-        // check for any protocol URL a second instance wrote. AutoReset + executeOnlyOnce:false so it
-        // keeps firing for every relaunch.
+        // Relaunching the app (single-instance) signals this event → surface the existing window.
+        // AutoReset + executeOnlyOnce:false so it keeps firing for every relaunch.
         if (Program.ShowWindowSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.ShowWindowSignal,
-                (_, _) => Dispatcher.Invoke(() =>
-                {
-                    // A silent install relaunch stays headless: don't surface the window for it.
-                    string? pending = ProtocolService.TryReadPending();
-                    bool silent = pending is not null && ProtocolService.Parse(pending).Silent;
-                    if (!silent)
-                        window.RestoreFromTray();
-                    if (pending is not null)
-                        HandleProtocolUrl(pending);
-                }),
+                (_, _) => Dispatcher.Invoke(window.RestoreFromTray),
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
+
 
         // A --tray-locked relaunch (the loader) signals this → enable close-to-tray for the session even if
         // this instance was started without the flag. Idempotent; keeps firing for every relaunch.
@@ -493,14 +484,19 @@ public partial class App : Application
                 await home.RefreshLibraryAsync();
         });
 
-        // Handle a protocol URL from the command line (first launch) or from a temp file left by a
-        // second instance that exited before the signal listener was wired up.
-        string? url = Program.StartupUrl ?? ProtocolService.TryReadPending();
+        // Links to open: the one from the command line (first launch), then any left by instances that
+        // exited while this one was still starting. The listener is wired only now, so a link that
+        // arrives during startup is handled here, once everything it needs is ready.
+        var links = new List<string>();
+        if (Program.StartupUrl is { } startupUrl) links.Add(startupUrl);
+        links.AddRange(ProtocolService.TakePending());
 
         // A silent install launch (luatools://install/silent/<id>) runs headless: stay in the tray and
         // never surface the window. The window's Loaded handler (which restores auth) won't fire when we
         // skip Show(), so restore the session explicitly before the install runs.
-        bool silentStartup = (url is not null && ProtocolService.Parse(url).Silent) || Program.StartMinimized;
+        bool silentStartup = links.Count > 0
+            ? links.All(l => ProtocolService.Parse(l).Silent)
+            : Program.StartMinimized;
 
         // Auto-exit after a silent install only when this was a COLD launch for it (StartupUrl came on the
         // command line, not from an already-running second instance) AND the user doesn't keep a tray app
@@ -541,8 +537,25 @@ public partial class App : Application
             window.ScheduleRyuuIntro(main.Onboarding);
         }
 
-        if (url is not null)
-            HandleProtocolUrl(url);
+        OpenLinks(links);
+        // Links left from now on. AutoReset, and set already if one arrived in between.
+        if (Program.OpenLinkSignal is not null)
+            System.Threading.ThreadPool.RegisterWaitForSingleObject(
+                Program.OpenLinkSignal,
+                (_, _) => Dispatcher.Invoke(() =>
+                {
+                    var pending = ProtocolService.TakePending();
+                    // A silent install stays headless: don't surface the window for it.
+                    if (pending.Any(l => !ProtocolService.Parse(l).Silent))
+                        window.RestoreFromTray();
+                    OpenLinks(pending);
+                }),
+                null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
+
+        void OpenLinks(IEnumerable<string> urls)
+        {
+            foreach (string link in urls) HandleProtocolUrl(link);
+        }
 
         // Background, non-blocking Steam-open update flow (app + plugin), but ONLY in the loader context
         // (--tray-locked). A manual / protocol / silent-install launch skips it, so the app never

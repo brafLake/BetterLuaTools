@@ -396,6 +396,7 @@ public static class BetterLuaToolsBootstrap
             if (!OperatingSystem.IsWindows()) return;
             Log("uninstall hook start");
             RemoveFrontends();
+            ProtocolService.Unregister();
             LaunchSteamRestoreHelper();
             try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
             Log("uninstall hook done");
