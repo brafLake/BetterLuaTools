@@ -30,3 +30,24 @@ public sealed class GameRunningTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }
+
+public sealed class OnboardingWithAGameOpenTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("btl-welcome-").FullName;
+
+    [Fact]
+    public void TheWelcomeChoicesWaitForTheGameToBeClosed()
+    {
+        var cache = new CacheService(_root);
+        var auth = new AuthService(Path.Combine(_root, "auth.dat"), new System.Net.Http.HttpClientHandler());
+        var welcome = new LuaToolsGui.ViewModels.OnboardingViewModel(auth, cache, null!, null!, null!, null!, new ToastService())
+            { IsOpen = true, SteamCannotBeClosed = () => true };
+
+        welcome.FinishCommand.Execute(null);
+
+        Assert.True(welcome.IsOpen);
+        Assert.False(cache.OnboardingComplete);
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

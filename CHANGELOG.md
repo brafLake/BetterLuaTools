@@ -10,6 +10,9 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- With a game open, the first-run welcome waits for it to close instead of skipping your choices.
+- A DLC the base game already unlocks is reported as included, so it is not added a second time.
+- Adding a DLC from its Steam store page now unlocks it instead of ending in "No source available".
 - The app no longer closes Steam behind your back while a game is running: it asks you to close the game.
 - A download cut off halfway is no longer taken as an installed tool.
 - A failed write no longer destroys the game's lua: the old one stays.

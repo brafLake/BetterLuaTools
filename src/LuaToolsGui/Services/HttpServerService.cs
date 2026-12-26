@@ -299,7 +299,22 @@ public class HttpServerService : IHostedService
     private Task<(int, string)> HandleHas(long appId)
     {
         var exists = _installer.ReadInstalledLua(appId) != null;
-        return Task.FromResult((200, Json(new { success = true, exists })));
+        // A DLC another game's lua already unlocks needs no lua of its own.
+        return Task.FromResult((200, !exists && IncludedIn(appId) is { } includedIn
+            ? Json(new { success = true, exists, includedIn })
+            : Json(new { success = true, exists })));
+    }
+
+    private long? IncludedIn(long appId)
+    {
+        if (_steam.StPlugInDir is not { } dir || !Directory.Exists(dir)) return null;
+        foreach (string path in Directory.GetFiles(dir, "*.lua"))
+        {
+            if (!path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                || !long.TryParse(Path.GetFileNameWithoutExtension(path), out long owner) || owner == appId) continue;
+            if (LuaFileParser.Parse(path, owner)?.Entries.Any(e => e.Id == appId) == true) return owner;
+        }
+        return null;
     }
 
     // ── Steam-plugin add: drive + reflect the real DownloadViewModel ──
