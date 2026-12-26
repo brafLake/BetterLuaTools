@@ -297,3 +297,12 @@ for (const ask of ['askRestartConfirmation', 'askRestartBigPictureConfirmation']
     assert.deepEqual(f.shown, ["Could not restart Steam.\nBetterLuaTools didn't answer. Check that the app is open and try again."]);
   });
 }
+
+test('a refused add without a reason does not show English text', async () => {
+  const f = addFixture();
+  f.api.startLuaToolsAdd(10);
+  f.calls[0].resolve({ success: false });
+  await settle();
+  assert.equal(f.elements.get('.luatools-status').textContent, 'Failed: Unknown error');
+  assert.doesNotMatch(source, /Error\([^)]*"(Request failed|request failed|Could not cancel)/);
+});

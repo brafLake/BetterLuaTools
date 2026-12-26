@@ -1228,7 +1228,7 @@
                     let p = null;
                     try { p = typeof res === "string" ? JSON.parse(res) : res; } catch (_) {}
                     if (p && p.success === true) hide.click();
-                    else openFailed(new Error((p && p.error) || "request failed"));
+                    else openFailed(new Error((p && p.error) || ""));
                   },
                   openFailed,
                 );
@@ -1369,7 +1369,7 @@
       } catch (_) {
         result = null;
       }
-      if (!result || result.success !== true) throw new Error((result && result.error) || "Request failed");
+      if (!result || result.success !== true) throw new Error((result && result.error) || lt("Unknown error"));
       started = true;
     }).catch(startFailed);
   }
@@ -1389,7 +1389,7 @@
   function sendAddCancellation(appid) {
     return ltRpc("CancelAddViaLuaTools", { appid }, 5000).then(function (raw) {
       const result = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (!result || result.success !== true) throw new Error("Could not cancel the previous add");
+      if (!result || result.success !== true) throw new Error("LuaTools did not respond"); // shown translated by ltErrorText
     });
   }
   function rememberAddCancellation(appid, promise) {
