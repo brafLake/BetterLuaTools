@@ -69,9 +69,11 @@ public class CacheServiceTests
         // Open in a way that refuses deleting but allows writing the replacement once released.
         using (var held = new FileStream(dir.File("cache.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var release = Task.Run(async () => { await Task.Delay(60); held.Dispose(); });
+            // A thread of its own: on a busy machine the pool can take seconds to start a task.
+            var release = new Thread(() => { Thread.Sleep(60); held.Dispose(); });
+            release.Start();
             cache.SaveDownloadHistory([]);
-            release.Wait();
+            release.Join();
         }
         Assert.Empty(new CacheService(dir.Path).GetDownloadHistory());
     }
