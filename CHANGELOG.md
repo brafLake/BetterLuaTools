@@ -20,6 +20,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- If preferences are locked at startup, a later save now preserves existing choices and unknown fields. Each damaged file is retained separately for recovery.
 - Automatic updates now recheck open windows, games and active work immediately before restarting the app.
 - A damaged fix download or cancellation during extraction no longer leaves an existing game file empty or partially written.
 - Restarting BetterLuaTools with the Big Picture script removed now clears its old controls from open Steam windows.
