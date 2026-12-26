@@ -272,8 +272,9 @@ hot-add changes are compiled into it. That is why the updater is built out of ou
 
 ### The upstream bot
 
-`.github/workflows/upstream-bot.yml` looks every 15 minutes for a new release of LuaTools or BetterSteamTools
-and, when there is one, releases our version of it without anyone stepping in:
+`scripts/watch-upstream.sh` runs on a server of ours and looks every hour for a new release of LuaTools or
+BetterSteamTools (GitHub's own schedule never fired). When there is one it starts
+`.github/workflows/upstream-bot.yml`, which releases our version of it without anyone stepping in:
 
 1. **prepare** (`scripts/Invoke-UpstreamBot.ps1`): merges the LuaTools tag and moves `bst/btl-hotadd.patch` to the
    BetterSteamTools tag. An AI (opencode + DeepSeek) resolves conflicts and adapts our code, with
@@ -295,7 +296,9 @@ What no step can see: a logged-in Steam account, so a game showing up in the lib
   *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
 - `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
 - Stop it: Actions > Upstream bot > Disable workflow.
-- GitHub pauses scheduled workflows after 60 days without activity; the `keep-alive` job enables it again at each run.
+- The server: `bash watch-upstream.sh install` signs in to GitHub with a code in the browser and adds the hourly cron
+  line. `~/.betterluatools-watch/log` has what it saw. To undo: `crontab -e`, delete that folder and revoke *GitHub CLI*
+  in the account's authorized applications.
 - Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
   prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 
