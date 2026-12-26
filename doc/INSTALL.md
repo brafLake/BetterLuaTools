@@ -55,6 +55,7 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
      - if Steam is running: closes it, copies the patched DLLs and edits `opensteamtool.toml`, then
        relaunches Steam in the **same mode** it was running (Big Picture stays Big Picture, desktop
        stays desktop);
+     - if another unlocker's `xinput1_4.dll` is there (SteamTools), moves it to the backup;
      - if a game is running, the patch is deferred to the next launch;
      - if the UAC prompt is declined, the app still starts (without hot-add) and retries after 12 h.
    - All bootstrapping messages go to `%APPDATA%\LuaToolsGui\betterluatools.log` and the script's
@@ -74,9 +75,17 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
 | `<Steam>` | `OpenSteamTool.dll`, `dwmapi.dll`, `opensteamtool.toml` (patched) |
 | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\BetterLuaTools` | Apps & Features entry |
 
-The official LuaTools installation (`%LOCALAPPDATA%\LuaTools`) is not modified by this setup; the
-two apps share `%APPDATA%\LuaToolsGui`, so only one of them can be running at a time (BetterLuaTools
-stops the other on launch).
+### If you already have the original LuaTools
+
+Install on top; there is nothing to move. Both programs share `%APPDATA%\LuaToolsGui` and the games in
+`<Steam>\config\stplug-in` and `<Steam>\depotcache`, and no install, update or uninstall step deletes or
+rewrites them. In an existing `opensteamtool.toml` only `[update] enabled` changes and `config/stplug-in`
+is added to `[lua] paths`; your own folders and comments stay.
+
+The original (`%LOCALAPPDATA%\LuaTools`) stays installed and is not modified. Only one of the two can run
+at a time, and BetterLuaTools is the default from then on: it opens with Steam, takes the `luatools://`
+links and closes the original if both start. The original opens only if you start it yourself while
+BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to it.
 
 ---
 
@@ -90,12 +99,15 @@ stops the other on launch).
    Start Menu shortcuts, no Velopack update feed. Settings and caches still live in
    `%APPDATA%\LuaToolsGui`, and the **same first-launch bootstrap** runs: `bpm-mod` frontends are
    deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
-4. To remove a portable copy: delete the extracted folder. To restore Steam's original files
-   afterwards, run the restore helper as administrator:
+   `luatools://` links open the installed copy when there is one; the portable copy takes them only
+   when no other copy that still exists has them.
+4. To remove a portable copy, **first** restore Steam's original files. The helper lives inside the
+   extracted folder, so run it (as administrator) before deleting anything:
    ```powershell
    powershell -ExecutionPolicy Bypass -File "<extracted>\current\btl\restore-steam.ps1"
    ```
-   (or run the installed uninstaller if you also installed via Setup).
+   Then delete the extracted folder. (If you also installed via Setup, its uninstaller restores the
+   files too.)
 
 ---
 
@@ -109,18 +121,19 @@ stops the other on launch).
    - copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and launches it
      **elevated** (UAC) detached, because Velopack removes `%LOCALAPPDATA%\BetterLuaTools` right
      after the hook returns. The helper:
-     - closes Steam if it is running (deferred if a game is running - the backup stays and the log
-       says so);
-     - restores the original `OpenSteamTool.dll`, `dwmapi.dll` and `opensteamtool.toml` from backup,
-       or removes files that did not exist before BetterLuaTools (markers `.absent` /
-       `opensteamtool.toml.created`);
+     - closes Steam if it is running. With a game open it waits for the game to close, up to 4 hours;
+     - restores the original `OpenSteamTool.dll` and `dwmapi.dll` from backup, or removes them if they
+       did not exist before BetterLuaTools. If an official build was put over ours, it stays;
+     - undoes our change in `opensteamtool.toml` and keeps yours (the file goes if we created it and
+       nothing else is in it);
      - relaunches Steam in the same mode if it was running, and removes the backup folder.
 3. Velopack then removes the shortcuts, the Apps & Features entry and `%LOCALAPPDATA%\BetterLuaTools`.
-   Settings, luavault and fixcache in `%APPDATA%\LuaToolsGui` are intentionally kept.
-4. If the uninstall UAC prompt was declined (or a game was running), the Steam files stay patched.
+   Settings, luavault and fixcache in `%APPDATA%\LuaToolsGui` are intentionally kept, and so are the games.
+   `luatools://` links go back to the original LuaTools if it is installed.
+4. If the uninstall UAC prompt was declined, the Steam files stay patched.
    Run the helper manually as administrator later:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\BetterLuaTools-uninstall\restore-steam.ps1" -BackupDir "%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original"
+   powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\BetterLuaTools-uninstall\restore-steam.ps1" -BackupDir "$env:APPDATA\LuaToolsGui\betterluatools-backup\steam-bst-original"
    ```
 
 ---
@@ -133,7 +146,7 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 - **auth_key**: click *Connect with Discord and copy the auth_key* (opens
   `https://generator.ryuu.lol/login?next=/api`; Ryuu requires you to be in its Discord server), log
   in, copy the `auth_key` shown at `/api` and paste it into the field. The key is stored locally in
-  `%APPDATA%\LuaToolsGui\settings.json` and sent only to `generator.ryuu.lol` in the `X-Auth-Key`
+  `%APPDATA%\LuaToolsGui\settings.json`, encrypted for your Windows account, and sent only to `generator.ryuu.lol` in the `X-Auth-Key`
   header; it is never written to logs.
 - **Provider mode**:
   - `lua.tools first with Ryuu fallback` (default): lua.tools, then local luavault, then Ryuu;
@@ -212,8 +225,8 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 
 | Symptom | What to do |
 | --- | --- |
-| Add/Remove works but the game does not appear/install without restarting Steam | The hot-add patch is not active. Open `%APPDATA%\LuaToolsGui\betterluatools.log` (search `[patch-steam]`): usually the UAC prompt was declined, a game was running, or Steam's files changed. Restart BetterLuaTools with Steam closed (or no game running) and accept the UAC prompt, or run `current\btl\patch-steam.ps1` elevated. |
-| `betterluatools.log` says UAC declined | The app remembers the refusal for 12 h. Relaunch after that, or run `patch-steam.ps1` manually as administrator. |
+| Add/Remove works but the game does not appear/install without restarting Steam | The hot-add patch is not active. Open `%APPDATA%\LuaToolsGui\betterluatools.log` (search `[patch-steam]`): usually the UAC prompt was declined, a game was running, or Steam's files changed. Restart BetterLuaTools with Steam closed (or no game running) and accept the UAC prompt, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage) (it needs `-PayloadDir`, the `btl\bst` folder next to the app). |
+| `betterluatools.log` says UAC declined | The app remembers the refusal for 12 h. Relaunch after that, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage). |
 | Steam's window/mode changed after the patch | The helper relaunches Steam in the same mode; if it was closed, Steam is not started (it loads the DLLs next time you open it). If the mode does not match, start Steam with `steam://open/bigpicture` or from its desktop shortcut. |
 | Game installed only a tiny size / `missing executable` (e.g. GTA Vice City DE) | This was caused by the old bare `?file_type=lua` Ryuu response (commented pins, no manifests) and is fixed: remove the broken install and add the game again; BetterLuaTools now installs Ryuu's manifest ZIP (`?file_type=manifest`). |
 | `Invalid content configuration` / 0 usable depots after a hot-add | Wait up to ~90 s (self-heal) or use **Restart Steam** on the game page. |
@@ -226,7 +239,11 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 ## 8. Advanced: manual helper usage
 
 Both helper scripts are ASCII-only Windows PowerShell 5.1 scripts inside `current\btl` (installed or
-portable):
+portable). Open PowerShell as administrator in the folder that holds `current` (for the installed app,
+`cd "$env:LOCALAPPDATA\BetterLuaTools"`). `-PayloadDir` is required: it is the `bst` folder beside the
+script, with the DLLs to install. The original files are backed up together with the Steam folder they
+came from, and the restore script puts them back there. After patching a second Steam folder, the
+backup of the first one is kept as `steam-bst-original-<date>`; pass it with `-BackupDir` to restore it.
 
 ```powershell
 # Re-apply the BetterSteamTools patch (must run as Administrator; -SteamDir for custom Steam folders)

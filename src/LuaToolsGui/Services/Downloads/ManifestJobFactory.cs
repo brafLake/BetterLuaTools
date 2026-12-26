@@ -157,6 +157,31 @@ public class ManifestJobFactory(
         return false;
     }
 
+    /// <summary>See <see cref="FixPinGuard"/>. Null when Steam is not located.</summary>
+    internal FixPinGuard? GuardPin(long appId)
+    {
+        try { return installer.LuaPath(appId) is { } path ? new FixPinGuard(path) : null; }
+        catch (Exception ex) { PluginLog.Log($"fix pin guard appid={appId}: {ex.Message}"); return null; }
+    }
+
+    internal void UndoPin(FixPinGuard? pin, long appId, string fixId)
+    {
+        try
+        {
+            if (pin?.Rollback() != true) return;
+            try { File.Delete(ManifestMarkerPath(appId, fixId)); } catch { /* only a convenience marker */ }
+            installer.NotifyLuaRestored(appId);
+            PluginLog.Log($"fix {fixId} appid={appId}: files not applied, previous lua restored");
+        }
+        catch (Exception ex) { PluginLog.Log($"fix {fixId} appid={appId}: could not restore the previous lua ({ex.Message})"); }
+    }
+
+    internal void RedoPin(FixPinGuard? pin, long appId)
+    {
+        try { if (pin?.Reapply() == true) installer.NotifyLuaRestored(appId); }
+        catch (Exception ex) { PluginLog.Log($"fix appid={appId}: could not pin the build again ({ex.Message})"); }
+    }
+
     private static void SaveFixCache(string cachePath, string sourcePath)
     {
         try
@@ -176,17 +201,24 @@ public class ManifestJobFactory(
         return path;
     }
 
-    /// <summary>Local luavault text for this app: a specific pinned build when buildId is given, else
-    /// the plain "default" variant (or the newest stored one). Null when the vault has nothing.</summary>
+    /// <summary>
+    /// Which stored lua may stand in for a failed download: the exact pinned build when one is asked for,
+    /// else ONLY the plain "default" variant. A "build" or preset variant is never a substitute for a normal
+    /// add: it is version-pinned, so installing it would silently put the user on an old build. Same rule as
+    /// <c>PluginAddService.TryApplyVaultLua</c>.
+    /// </summary>
+    internal static LuaVariant? PickFallbackVariant(IReadOnlyList<LuaVariant> variants, string? buildId) =>
+        string.IsNullOrWhiteSpace(buildId)
+            ? variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default)
+            : variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Build && v.BuildId == buildId);
+
+    /// <summary>Local luavault text for this app (see <see cref="PickFallbackVariant"/>). Null when the
+    /// vault has nothing usable.</summary>
     private string? TryGetVaultLua(long appId, string? buildId = null)
     {
         try
         {
-            var variants = vault.GetVariants(appId);
-            if (variants.Count == 0) return null;
-            LuaVariant? pick = !string.IsNullOrWhiteSpace(buildId)
-                ? variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Build && v.BuildId == buildId)
-                : (variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default) ?? variants[0]);
+            LuaVariant? pick = PickFallbackVariant(vault.GetVariants(appId), buildId);
             if (pick is null) return null;
             string text = vault.ReadText(appId, pick.Hash);
             return string.IsNullOrWhiteSpace(text) ? null : text;
@@ -236,7 +268,7 @@ public class ManifestJobFactory(
             {
                 PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
                 string staged = StageTextFile($"{appId}.lua", vaultText);
-                return new DownloadedFile(staged, $"{appId}.lua") { Provider = "local cache" };
+                return new DownloadedFile(staged, $"{appId}.lua") { Provider = Resources.Strings.Provider_LocalCache };
             }
             // 2) Optional Ryuu's Manifest fallback (only when configured and not used first already).
             if (ryuuEnabled && !ryuuFirst)
@@ -251,11 +283,13 @@ public class ManifestJobFactory(
                 catch (Exception ryyuEx)
                 {
                     PluginLog.Log($"ManifestDownload appid={appId}: Ryuu's Manifest fallback failed ({ryyuEx.Message})");
+                    throw BothProvidersFailed(ex, ryyuEx.Message);
                 }
             }
             else if (ryuuFirst && !string.IsNullOrEmpty(ryuuFirstError))
             {
                 PluginLog.Log($"ManifestDownload appid={appId}: lua.tools also failed ({ex.Message}); Ryuu error was: {ryuuFirstError}");
+                throw BothProvidersFailed(ex, ryuuFirstError);
             }
             else if (!ryuuEnabled)
             {
@@ -265,6 +299,18 @@ public class ManifestJobFactory(
         }
     }
 
+    /// <summary>
+    /// Name both failures. Showing only the lua.tools one ("Daily limit reached") hides what the user can
+    /// fix: an expired Ryuu key or Ryuu's own limit.
+    /// </summary>
+    internal static ApiException BothProvidersFailed(Exception primary, string ryuuMessage)
+    {
+        const string prefix = "Ryuu's Manifest";
+        string first = primary is ApiException or AuthException ? primary.Message : Resources.Strings.Add_Err_Download;
+        string second = ryuuMessage.StartsWith(prefix, StringComparison.Ordinal) ? ryuuMessage : $"{prefix}: {ryuuMessage}";
+        return new ApiException($"{first}\n{second}", (primary as ApiException)?.Status);
+    }
+
     /// <summary>Download for a Ryuu's Manifest fix (id "ryuu:&lt;filename&gt;"): generator.ryuu.lol/fixes
     /// with the user's auth_key; falls back to the local fixcache when Ryuu fails (401/quota/network).</summary>
     private async Task<DownloadedFile> DownloadRyuuFixWithFallbackAsync(
@@ -272,7 +318,7 @@ public class ManifestJobFactory(
     {
         string cache = FixCachePath(appId, fixId, "fix", fallbackName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? fallbackName : fallbackName + ".zip");
         string fileName = fallbackName;
-        string failure = "auth_key do Ryuu's Manifest nao configurada (Configuracoes)";
+        string failure = Resources.Strings.Settings_RyuuKeyPlaceholder;
         string? ryuuKey = settings.RyuuAuthKey;
         if (!string.IsNullOrWhiteSpace(ryuuKey) && !string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
         {
@@ -1222,7 +1268,7 @@ public class ManifestJobFactory(
             try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
 
             // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
-// the UI would keep reading them as applied after a revert).
+            // the UI would keep reading them as applied after a revert).
             try { string marker = ManifestMarkerPath(appId, fixId); if (File.Exists(marker)) File.Delete(marker); } catch { }
 
             // Drop it from the index last, so the index is never emptier than the truth. If this fails the
@@ -1278,6 +1324,6 @@ public class ManifestJobFactory(
     /// <summary>Best-effort delete of a staged download once it has been consumed.</summary>
     public static void DeleteStaged(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
+        HttpFileDownloader.DeleteStaged(path);
     }
 }

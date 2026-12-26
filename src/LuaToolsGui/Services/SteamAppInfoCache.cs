@@ -65,9 +65,9 @@ public class SteamAppInfoCache
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
     // Full raw appdetails 'data' blob per appid: the single on-disk source of truth. Name + header image
     // (the fast in-RAM index below) are derived from these on demand; there is no separate appinfo.json.
-    private static readonly string DetailsDir = Path.Combine(Dir, "details");
+    private readonly string _detailsDir;
 
-    private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(15));
+    private readonly HttpClient _http;
     // In-memory fast path for name/header-image. Populated by network resolves, and lazily rehydrated from
     // the /details blobs on a GetCached miss. A null value means "looked, no usable details" (negative
     // cache) so we don't re-read a missing/empty blob on every grid render.
@@ -88,7 +88,13 @@ public class SteamAppInfoCache
     private readonly ILogger<SteamAppInfoCache> _log;
 
     public SteamAppInfoCache(CacheService cache, ILogger<SteamAppInfoCache> log)
+        : this(cache, log, Path.Combine(Dir, "details"), AppHttp.Create(TimeSpan.FromSeconds(15))) { }
+
+    /// <summary>For tests: its own folder and its own server.</summary>
+    internal SteamAppInfoCache(CacheService cache, ILogger<SteamAppInfoCache> log, string detailsDir, HttpClient http)
     {
+        _detailsDir = detailsDir;
+        _http = http;
         _cache2 = cache;
         _log = log;
         // Restore the rolling window from a previous run so we don't burst fresh into a counting window.
@@ -120,7 +126,7 @@ public class SteamAppInfoCache
 
     /// <summary>Derive name + header image from the cached /details blob, or null if it's absent, empty
     /// (the delisted "{}" marker), or unparseable.</summary>
-    private static SteamAppInfo? ReadInfoFromDetails(long appid)
+    private SteamAppInfo? ReadInfoFromDetails(long appid)
     {
         try
         {
@@ -198,77 +204,57 @@ public class SteamAppInfoCache
         data.TryGetProperty("steam_appid", out var sa) && sa.ValueKind == JsonValueKind.Number &&
         sa.TryGetInt64(out long got) && got == appid;
 
-    /// <summary>Fetch an app's name + header image from Steam (throttled, retries on 429/403). Null on
-    /// failure. Pulls the FULL appdetails payload and caches the whole blob (for filters). Name/header
-    /// are derived from it, so each app is only ever fetched once.</summary>
+    /// <summary>An app's name + header image: from the cache, else from Steam (throttled, retries on
+    /// 429/403). Null when Steam has nothing for it or could not be reached; a later call asks again.</summary>
     public async Task<SteamAppInfo?> ResolveAsync(long appid, CancellationToken ct = default)
     {
-        if (_cache.TryGetValue(appid, out var cached)) return cached;
-
-        // cc=us so region-blocked games (e.g. titles banned in the user's country) still resolve.
-        // This is metadata only, not purchasing, so a neutral region is correct.
-        var url = $"https://store.steampowered.com/api/appdetails?appids={appid}&cc=us&l=english";
-
-        const int maxAttempts = 3; // initial + 2 retries
-        for (int attempt = 0; attempt < maxAttempts; attempt++)
-        {
-            await ThrottleAsync(ct);
-            try
-            {
-                using var res = await _http.GetAsync(url, ct);
-                if (res.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden)
-                {
-                    if (attempt < maxAttempts - 1) { await Task.Delay(TimeSpan.FromSeconds(4 * (attempt + 1)), ct); continue; }
-                    return null;
-                }
-                if (!res.IsSuccessStatusCode) return null;
-
-                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-                if (FindAppDetailsEntry(doc.RootElement, appid) is not { } entry)
-                {
-                    // Steam changed the response shape again. Resolve nothing, cache nothing — a null
-                    // here already means "couldn't resolve right now" to every caller.
-                    LogUnresolvableOnce(appid);
-                    return null;
-                }
-
-                // success:false carries no "data" at all, and a success:true with no usable data object
-                // is just as empty. Either way Steam has nothing for this app.
-                if (!entry.TryGetProperty("success", out var okEl) || okEl.ValueKind != JsonValueKind.True ||
-                    !entry.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
-                {
-                    // Delisted/unavailable → no details to cache for filters; mark so backfill skips it.
-                    _ = SaveFullDetailsAsync(appid, "{}");
-                    return null;
-                }
-
-                string? name = data.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
-                if (string.IsNullOrWhiteSpace(name)) return null;
-
-                string? image = data.TryGetProperty("header_image", out var img) ? img.GetString() : null;
-                var info = new SteamAppInfo(name, image);
-                _cache[appid] = info; // warm the session RAM index
-
-                // Persist the whole 'data' blob (this is the full payload). The single on-disk source of
-                // truth; name + header image are re-derived from it (no separate appinfo.json).
-                _ = SaveFullDetailsAsync(appid, data.GetRawText());
-                return info;
-            }
-            catch (OperationCanceledException) { return null; }
-            catch { return null; } // offline / unknown appid / parse error
-        }
-        return null;
+        if (GetCached(appid) is { } cached) return cached;
+        // Not cached is not an answer: the miss GetCached remembers only stops the disk re-reads.
+        await EnsureFullDetailsAsync(appid, ct);
+        return _cache.GetValueOrDefault(appid);
     }
 
     // ── Full details (for filters) ───────────────────────────────────
 
-    /// <summary>True if the full raw appdetails blob is already cached on disk for this appid.</summary>
-    public bool HasFullDetails(long appid) => File.Exists(DetailsPath(appid));
+    /// <summary>How long "Steam has nothing for this app" is believed. Games come back to the store, and
+    /// an answer given during a Steam outage looks the same.</summary>
+    private static readonly TimeSpan EmptyMarkerLifetime = TimeSpan.FromDays(7);
+
+    /// <summary>True if this app's details are on disk and need no fetching: a whole blob, or a recent
+    /// "Steam has nothing" marker.</summary>
+    public bool HasFullDetails(long appid)
+    {
+        if (_complete.ContainsKey(appid)) return true;
+        try
+        {
+            var file = new FileInfo(DetailsPath(appid));
+            if (!file.Exists) return false;
+            if (file.Length <= EmptyMarker.Length) return DateTime.UtcNow - file.LastWriteTimeUtc < EmptyMarkerLifetime;
+
+            // Older versions wrote in place, so a crash could leave half a blob behind for good.
+            using var stream = file.OpenRead();
+            stream.Seek(-1, SeekOrigin.End);
+            if (stream.ReadByte() != '}') return false;
+            _complete[appid] = 0;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private const string EmptyMarker = "{}";
+
+    // Apps whose whole blob was seen on disk this session: this is asked for every game on every refresh.
+    private readonly ConcurrentDictionary<long, byte> _complete = new();
 
     /// <summary>Read the cached full appdetails 'data' JSON for this appid, or null if not cached.</summary>
     public string? GetFullDetails(long appid)
     {
-        try { return HasFullDetails(appid) ? File.ReadAllText(DetailsPath(appid)) : null; }
+        try
+        {
+            if (File.Exists(DetailsPath(appid))) return File.ReadAllText(DetailsPath(appid));
+            _complete.TryRemove(appid, out _); // deleted while we run
+            return null;
+        }
         catch { return null; }
     }
 
@@ -308,24 +294,8 @@ public class SteamAppInfoCache
                 dateEl.GetString() is { } ds)
             {
                 releaseDateText = string.IsNullOrWhiteSpace(ds) ? null : ds.Trim();
-                // Steam dates come in regional formats like "24 Feb, 2022", "Feb 24, 2022", or just
-                // "2022" / "Q1 2022" / "Coming soon". Try a full parse first (for accurate sorting);
-                // always fall back to a 4-digit year (for the Year filter dropdown).
-                if (DateTime.TryParse(ds, System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.None, out var parsed))
-                {
-                    releaseDate = parsed;
-                    year = parsed.Year;
-                }
-                else
-                {
-                    var m = Regex.Match(ds, @"\b(19|20)\d{2}\b"); // pull a 4-digit year from "Q1 2022" etc.
-                    if (m.Success && int.TryParse(m.Value, out int y))
-                    {
-                        year = y;
-                        releaseDate = new DateTime(y, 1, 1); // year-only → sort as Jan 1 of that year
-                    }
-                }
+                releaseDate = ParseReleaseDate(ds);
+                year = releaseDate?.Year;
             }
 
             bool isFree = d.TryGetProperty("is_free", out var f) && f.ValueKind == JsonValueKind.True;
@@ -352,10 +322,41 @@ public class SteamAppInfoCache
             _filterCache[appid] = result;
             return result;
         }
+        catch (JsonException)
+        {
+            Discard(appid);
+            return null;
+        }
         catch
         {
             return null; // malformed cache entry → treat as not-yet-available
         }
+    }
+
+    /// <summary>A blob that is not JSON describes nothing. Drop it so it is fetched again.</summary>
+    private void Discard(long appid)
+    {
+        try { File.Delete(DetailsPath(appid)); } catch { /* in use: noticed again next time */ }
+        _complete.TryRemove(appid, out _);
+    }
+
+    /// <summary>
+    /// When a game came out, for sorting and for the year filter, or null when the text names no year.
+    /// Steam writes "24 Feb, 2022", "Feb 24, 2022", "Feb 2022", "Q4 2024", "2022" or "Coming soon".
+    /// A quarter sorts as its first day and a bare year as January 1.
+    /// </summary>
+    internal static DateTime? ParseReleaseDate(string? text)
+    {
+        var yearMatch = Regex.Match(text ?? "", @"\b(?:19|20)\d{2}\b");
+        if (!yearMatch.Success) return null; // the full parse below would fill in the current year
+        int year = int.Parse(yearMatch.Value);
+
+        // Before the full parse, which reads "Q4 2024" as January 2024.
+        var quarter = Regex.Match(text!, @"\bQ([1-4])\b", RegexOptions.IgnoreCase);
+        if (quarter.Success) return new DateTime(year, (quarter.Groups[1].Value[0] - '1') * 3 + 1, 1);
+
+        return DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var parsed) ? parsed : new DateTime(year, 1, 1);
     }
 
     private readonly ConcurrentDictionary<long, AppFilterData> _filterCache = new();
@@ -524,19 +525,16 @@ public class SteamAppInfoCache
                 {
                     // Delisted / unavailable even in a neutral region → won't ever resolve. Cache an
                     // empty marker so backfill stops retrying and it's not counted as "still fetching".
-                    await SaveFullDetailsAsync(appid, "{}");
-                    return true;
+                    return await SaveFullDetailsAsync(appid, EmptyMarker);
                 }
 
-                await SaveFullDetailsAsync(appid, data.GetRawText());
-
-                // Opportunistically warm the session RAM index too if it's missing.
-                if (!_cache.ContainsKey(appid) && data.TryGetProperty("name", out var n) && n.GetString() is { } nm && nm.Length > 0)
+                // Also replaces a miss remembered before these details arrived.
+                if (data.TryGetProperty("name", out var n) && n.GetString() is { } nm && !string.IsNullOrWhiteSpace(nm))
                 {
                     string? image = data.TryGetProperty("header_image", out var img) ? img.GetString() : null;
                     _cache[appid] = new SteamAppInfo(nm, image);
                 }
-                return true;
+                return await SaveFullDetailsAsync(appid, data.GetRawText());
             }
             catch (OperationCanceledException) { return false; }
             catch { return false; }
@@ -563,16 +561,19 @@ public class SteamAppInfoCache
         }
     }
 
-    private static string DetailsPath(long appid) => Path.Combine(DetailsDir, $"{appid}.json");
+    private string DetailsPath(long appid) => Path.Combine(_detailsDir, $"{appid}.json");
 
-    private async Task SaveFullDetailsAsync(long appid, string rawJson)
+    private async Task<bool> SaveFullDetailsAsync(long appid, string rawJson)
     {
         try
         {
-            Directory.CreateDirectory(DetailsDir);
-            await File.WriteAllTextAsync(DetailsPath(appid), rawJson);
+            await Task.Run(() => AtomicFile.WriteAllText(DetailsPath(appid), rawJson));
+            // Whatever was read from the previous file no longer holds.
+            _filterCache.TryRemove(appid, out _);
+            _overviewCache.TryRemove(appid, out _);
+            return true;
         }
-        catch { /* best effort */ }
+        catch { return false; } // disk full or read-only: nothing landed, so say so
     }
 
     // >0 while an interactive (non-background) throttle acquisition is queued. Background work (the Manage

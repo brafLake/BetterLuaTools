@@ -31,22 +31,26 @@ public class CefInjectorService : IHostedService
         if (!PendingNavigation.TryBeginCheck(Environment.TickCount64, out var appId, out var version)) return;
 
         // SharedJSContext executes Steam URLs. The displayed library page belongs to GamepadUI.
+        bool bigPicture = false, pageReady = false;
         foreach (var target in tabs.Where(IsBpmMainTarget))
         {
+            bigPicture = true;
             if (string.IsNullOrEmpty(target.Id) || string.IsNullOrEmpty(target.WebSocketDebuggerUrl)) continue;
             var activeAppId = await EvaluateReturnAsync(target.Id, target.WebSocketDebuggerUrl,
                 "String(window.__LuaToolsBpmReady === true && window.__LuaToolsBpm && window.__LuaToolsBpm.state && window.__LuaToolsBpm.state.appid || '')", ct);
             if (activeAppId == appId.ToString(CultureInfo.InvariantCulture))
             {
-                PendingNavigation.Complete(version);
-                _log.LogInformation("Reopened library page for app {AppId} after Big Picture restart", appId);
-                return;
+                pageReady = true;
+                break;
             }
         }
 
         var shared = tabs.FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
         if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl)) return;
-        if (!PendingNavigation.TryMarkSent(version, Environment.TickCount64)) return;
+        var step = PendingNavigation.Next(version, Environment.TickCount64, bigPicture,
+            BigPictureNavigation.IsAppRoute(shared.Url, appId), pageReady);
+        if (step == NavigationStep.Done) _log.LogInformation("Library page for app {AppId} opened", appId);
+        if (step != NavigationStep.Send) return;
 
         var expr = "(function(id){try{var r=SteamClient.URL.ExecuteSteamURL('steam://open/games/details/'+id);" +
             "if(r&&typeof r.catch==='function')r.catch(function(){});return 'sent';}catch(e){return 'err:'+String(e);}})(" +
@@ -62,6 +66,7 @@ public class CefInjectorService : IHostedService
     private string _polyfillJs = "";
     // Big Picture mod: script injected into the GamepadUI shell window (library game pages).
     private string _bpmJs = "";
+    private string _bpmBuild = ""; // identifies the script text, see AliveCheck
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
 
     // Persistent CDP WebSocket per tab (keyed by tab id), reused across calls so the fast RPC-drain
@@ -140,6 +145,7 @@ public class CefInjectorService : IHostedService
         if (bpmPath is not null && File.Exists(bpmPath))
         {
             _bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
+            _bpmBuild = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_bpmJs)))[..12];
             _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", _bpmJs.Length);
         }
         else
@@ -155,6 +161,35 @@ public class CefInjectorService : IHostedService
             try { kv.Value.Dispose(); } catch { /* best effort on shutdown */ }
         _sockets.Clear();
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// "true" when this exact build of luatools-bpm.js runs in the page. The library window lives as long as
+    /// Steam does, so without the comparison an app update would leave the previous script there until Steam
+    /// restarts. An older one is torn down first, but not while one of its dialogs or jobs is open.
+    /// </summary>
+    internal static string AliveCheck(string build) =>
+        "(function(){var w=window,m=w.__LuaToolsBpm,s=m&&m.state;" +
+        "if(w.__LuaToolsBpmReady!==true)return 'false';" +
+        $"if(m&&m.build==='{build}')return 'true';" +
+        "if(s&&(s.modal||s.revertFlow||(s.addFlow&&!s.addFlow.finished)||(s.fixFlow&&!s.fixFlow.done)))return 'true';" +
+        // Versions up to 1.1 kept Steam's own icon bar here, and destroy() removes whatever this names.
+        "try{if(s.rowEl&&s.rowEl.id!=='ltbpm-row')s.rowEl=null;m.destroy();}catch(e){}w.__LuaToolsBpmReady=false;return 'false';})()";
+
+    /// <summary>The script plus the mark <see cref="AliveCheck"/> looks for. The mark goes on the instance
+    /// this very run created: the script does nothing when another one is alive, and marking that one would
+    /// pass an old build off as the new one until Steam restarts.</summary>
+    internal static string WithBuildMark(string bpmJs, string build) =>
+        "window.__LuaToolsBpmBefore = window.__LuaToolsBpm;\n" + bpmJs +
+        "\n;if (window.__LuaToolsBpm && window.__LuaToolsBpm !== window.__LuaToolsBpmBefore) " +
+        $"window.__LuaToolsBpm.build = '{build}';\ndelete window.__LuaToolsBpmBefore;";
+
+    /// <summary>Make sure the window runs the current luatools-bpm.js, or none if it was removed.</summary>
+    private async Task KeepBpmScriptAsync(CefTabInfo tab, string script, string aliveCheck, CancellationToken ct)
+    {
+        // Only a clear "false" is a reason to inject; no answer (a busy page, a lost socket) is not.
+        if (await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, aliveCheck, ct) == "false" && script.Length > 0)
+            await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
     }
 
     // Loop cadence: tick fast (drain queued RPCs every tick so the page's calls resolve in ~150ms rather
@@ -196,7 +231,11 @@ public class CefInjectorService : IHostedService
                         // Steam language is picked up on the next page load/reinject.
                         var langJs = SteamUiLanguage.JsAssignment();
                         var script = langJs + "\n" + _polyfillJs + "\n" + _luatoolsJs;
-                        var bpmScript = _bpmJs.Length > 0 ? langJs + "\n" + _polyfillJs + "\n" + _bpmJs : "";
+                        var bpmScript = _bpmJs.Length > 0
+                            ? langJs + "\n" + _polyfillJs + "\n" + WithBuildMark(_bpmJs, _bpmBuild) : "";
+                        // Without a script the check still runs once one was seen: it takes the old one out.
+                        string bpmAlive = AliveCheck(_bpmJs.Length > 0 ? _bpmBuild : "none");
+                        bool keepBpm = _bpmBuild.Length > 0;
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
@@ -210,12 +249,21 @@ public class CefInjectorService : IHostedService
                             // Big Picture mod: inject luatools-bpm.js (library game page UI) into the
                             // GamepadUI main window target. Desktop pages and the store webview never
                             // match IsBpmMainTarget, and the BPM shell is never store.steampowered.com.
-                            if (bpmScript.Length > 0 && IsBpmMainTarget(tab))
+                            if (keepBpm && IsBpmMainTarget(tab))
                             {
                                 seen.Add(tab.Id!);
-                                var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
-                                if (aliveBpm != "true")
-                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmScript, ct);
+                                await KeepBpmScriptAsync(tab, bpmScript, bpmAlive, ct);
+                                live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
+                                continue;
+                            }
+
+                            // Same script in the desktop window: it adds the Fix button to the library's
+                            // game page. The flag must be set before the script reads it.
+                            if (keepBpm && IsDesktopLibraryTarget(tab.Url))
+                            {
+                                seen.Add(tab.Id!);
+                                await KeepBpmScriptAsync(tab, bpmScript.Length == 0 ? "" :
+                                    "window.__LUATOOLS_DESKTOP_LIBRARY__ = true;\n" + bpmScript, bpmAlive, ct);
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
                                 continue;
                             }
@@ -235,7 +283,7 @@ public class CefInjectorService : IHostedService
                                 // the raw response text) for a JSON boolean, so stringify explicitly rather
                                 // than returning a bare boolean expression.
                                 var alive = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsReady === true)", ct);
-                                if (alive != "true")
+                                if (alive == "false" && _luatoolsJs.Length > 0)
                                     await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, script, ct);
 
                                 live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
@@ -594,6 +642,16 @@ public class CefInjectorService : IHostedService
             && url.Contains("useragent=Valve%20Steam%20Gamepad", StringComparison.OrdinalIgnoreCase)
             && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True for the desktop client's main window (library included). Its menus and popups are also
+    /// about:blank but carry no user agent, and Big Picture carries the Gamepad one.</summary>
+    internal static bool IsDesktopLibraryTarget(string? url) =>
+        url is not null
+        && url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)
+        && url.Contains("useragent=Valve%20Steam%20Client", StringComparison.OrdinalIgnoreCase)
+        && System.Text.RegularExpressions.Regex.IsMatch(url, "[?&]browserType=4(?![0-9])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
 
     private string? FindPolyfillJs()
     {

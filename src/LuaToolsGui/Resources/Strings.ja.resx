@@ -404,6 +404,10 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>最初の利用可能なソースから自動ダウンロード</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>このゲームで利用可能なソースが見つかりません</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· ソース：{0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>ローカルコピー</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam が更新されましたが、このバージョンにはまだ対応していないため、追加したゲームが一時的に表示されなくなることがあります。BetterLuaTools が確認を続け、準備ができたらお知らせします。</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>新しい Steam バージョンに対応しました。Steam を再起動すると、追加したゲームが戻ります。</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools が更新されました。ここをクリックすると Steam を再起動して完了します。クリックしない場合は、次に Steam を開いたときに完了します。</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools プラグイン</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools の Steam プラグイン！ — Shittenium に代わり LuaLoader を使用</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>ステータス</value></data>

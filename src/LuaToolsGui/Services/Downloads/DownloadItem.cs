@@ -78,6 +78,9 @@ public partial class DownloadItem : ObservableObject
     /// </summary>
     internal bool NeedsValidate { get; set; }
 
+    /// <summary>The attempt that is running, or the last one. Dispatcher thread only.</summary>
+    internal Task? Run { get; set; }
+
     /// <summary>Swap in a fresh token source so a paused item can run again.</summary>
     internal void ResetCts()
     {

@@ -404,6 +404,10 @@ Aceasta șterge fișierele .lua din Steam\config\stplug-in.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Descărcare automată de la prima sursă disponibilă</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Nu s-au găsit surse disponibile pentru acest joc</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· prin {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>copie locală</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam a fost actualizat, iar această versiune nu este încă acceptată, așa că jocurile adăugate pot dispărea deocamdată. BetterLuaTools continuă să verifice și te anunță când este gata.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Noua versiune Steam este acum acceptată. Repornește Steam pentru a-ți recupera jocurile adăugate.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools a fost actualizat. Faceți clic aici pentru a reporni Steam și a finaliza. Altfel, se va finaliza la următoarea deschidere a Steam.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>Pluginul BetterLuaTools pentru Steam! — Acum folosește LuaLoader în loc de Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Stare</value></data>

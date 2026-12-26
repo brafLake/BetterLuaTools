@@ -40,7 +40,7 @@ if (-not $Tag) {
     if ($Tag.Count -eq 0) { throw 'Nenhum tag upstream vX.Y.Z encontrado. Informe -Tag vX.Y.Z.' }
     $Tag = [string]$Tag
 }
-& git -C $root rev-parse -e "refs/tags/$Tag^{commit}" *> $null
+& git -C $root rev-parse --verify --quiet "refs/tags/$Tag^{commit}" *> $null
 if ($LASTEXITCODE -ne 0) { throw "Tag nao encontrado: $Tag" }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'

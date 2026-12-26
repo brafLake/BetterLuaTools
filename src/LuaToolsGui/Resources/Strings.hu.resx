@@ -404,6 +404,10 @@ Ez törli a .lua fájlokat a Steam\config\stplug-in mappából.</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatikus letöltés az első elérhető forrásból</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Nem található elérhető forrás ehhez a játékhoz</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· innen: {0}</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>helyi másolat</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>A Steam frissült, és ez a verzió még nem támogatott, ezért a hozzáadott játékok egyelőre eltűnhetnek. A BetterLuaTools tovább figyeli, és szól, amint kész.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Megérkezett az új Steam-verzió támogatása. Indítsd újra a Steamet, hogy visszakapd a hozzáadott játékokat.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>A BetterLuaTools frissült. Kattints ide a Steam újraindításához és a befejezéshez. Ellenkező esetben a Steam következő megnyitásakor fejeződik be.</value></data>
   <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools bővítmény</value></data>
   <data name="Plugin_Subtitle" xml:space="preserve"><value>A BetterLuaTools Steam bővítmény! — Mostantól LuaLoader a Shittenium helyett</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Állapot</value></data>

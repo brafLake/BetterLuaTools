@@ -30,8 +30,12 @@ internal static class HttpFileDownloader
         string fileName = res.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName;
         foreach (char c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
 
-        Directory.CreateDirectory(StagingFolder);
-        string filePath = Path.Combine(StagingFolder, fileName);
+        // A folder per download: two games may fetch files with the same name ("fix.zip") at the same time,
+        // and one would overwrite, or fail to open, the other's. The name itself must stay as the server
+        // sent it, because LuaInstaller reads the build id and the manifest id from it.
+        string folder = Path.Combine(StagingFolder, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string filePath = Path.Combine(folder, fileName);
 
         long? total = res.Content.Headers.ContentLength;
         await using var src = await res.Content.ReadAsStreamAsync(ct);
@@ -53,6 +57,24 @@ internal static class HttpFileDownloader
         return new DownloadedFile(filePath, fileName);
     }
 
+    /// <summary>Best-effort delete of a staged file, along with its own folder when it has one.</summary>
+    public static void DeleteStaged(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+            string? folder = Path.GetDirectoryName(path);
+            if (folder is not null && IsDownloadFolder(folder) && Directory.Exists(folder))
+                Directory.Delete(folder); // not recursive: only ever removes an empty folder
+        }
+        catch { /* best effort */ }
+    }
+
+    /// <summary>A per-download folder created by <see cref="SaveResponseAsync"/>, and nothing else.</summary>
+    private static bool IsDownloadFolder(string folder) =>
+        string.Equals(Path.GetDirectoryName(folder), StagingFolder, StringComparison.OrdinalIgnoreCase)
+        && Guid.TryParseExact(Path.GetFileName(folder), "N", out _);
+
     /// <summary>
     /// Best-effort delete of staged files older than a day. Called once at startup: a download that was
     /// interrupted by a crash, or whose overwrite confirmation was never answered, leaves its zip behind.
@@ -70,6 +92,14 @@ internal static class HttpFileDownloader
                     if (File.GetLastWriteTimeUtc(path) < cutoff) File.Delete(path);
                 }
                 catch { /* in use or gone. Next startup gets it */ }
+            }
+            foreach (string folder in Directory.EnumerateDirectories(StagingFolder).Where(IsDownloadFolder))
+            {
+                try
+                {
+                    if (Directory.GetLastWriteTimeUtc(folder) < cutoff) Directory.Delete(folder, recursive: true);
+                }
+                catch { /* same */ }
             }
         }
         catch { /* best effort */ }

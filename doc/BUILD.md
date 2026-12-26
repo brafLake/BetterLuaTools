@@ -57,15 +57,15 @@ This produces `build\LuaTools.dll` plus the app host, runtimeconfig and dependen
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 ```
 
-Expected: **343 passing** (includes `BigPictureNavigationTests` added by this fork).
+Expected: **384 passing** (includes `BigPictureNavigationTests` added by this fork).
 
 ---
 
 ## 3. Build BetterSteamTools (C++ / CMake)
 
 The BetterSteamTools patch lives in `bst\btl-hotadd.patch` (base: `madoiscool/BetterSteamTools` main,
-commit `67e90424`, tag `v1.1.1`). The script clones/updates upstream, applies the patch on a clean
-`origin/main` and builds Release with CMake + Ninja Multi-Config + MSVC x64, copying the two DLLs to
+commit `67e90424`, tag `v1.1.1`). The script fetches that pinned commit, applies the patch on a clean
+checkout of it and builds Release with CMake + Ninja Multi-Config + MSVC x64, copying the two DLLs to
 `build\bst\`.
 
 ```powershell
@@ -76,16 +76,17 @@ Options:
 
 | Option | Effect |
 | --- | --- |
-| `-KeepBuild` | Keep the work directory (`%TEMP%\betterluatools-bst`) and its `build\` folder for incremental builds. Without it, the script does a fresh `origin/main` checkout, removes `build\` and deletes the work directory on success. |
+| `-KeepBuild` | Keep the work directory (`%TEMP%\betterluatools-bst`) and its `build\` folder for incremental builds. Without it, the script does a fresh checkout of the pinned commit, removes `build\` and deletes the work directory on success. |
 | `-WorkDir <path>` | Work directory (default `%TEMP%\betterluatools-bst`). Spaces/accents are supported. |
+| `-Commit <sha>` | Upstream commit to build (default: the pinned one above). Refresh the patch before moving it. |
 | `-Logging` | Configure with `-DOST_RELEASE_LOGGING=ON`: logging is compiled into the Release DLL and written to `<Steam>\opensteamtool\*.log`. The hardcoded `PicsDiag` diagnostic still requires defining `OPENSTEAMTOOL_PICS_DIAG`. |
 
 What the script does in detail:
-1. `git clone --depth 1 -b main https://github.com/madoiscool/BetterSteamTools.git <workdir>` (or
-   `fetch --depth 1 origin main` when reusing). A failed fetch only warns and falls back to the local
-   `origin/main`; clone/checkout/clean/apply failures abort.
-2. `git checkout -f -B btl-build origin/main`, `git clean -fd -e build -e build-log`,
-   `git apply --whitespace=nowarn bst\btl-hotadd.patch` (argument arrays, so spaces in paths work).
+1. `git init <workdir>` (unless reusing one) and
+   `git fetch --depth 1 https://github.com/madoiscool/BetterSteamTools.git <commit>`. A failed fetch only
+   warns and falls back to a local copy of the commit; init/checkout/clean/apply failures abort.
+2. `git checkout -f -B btl-build <commit>`, `git clean -fd -e build -e build-log`,
+   `git apply --whitespace=nowarn` with an LF copy of `bst\btl-hotadd.patch` (argument arrays, so spaces in paths work).
 3. Captures the environment from `vcvars64.bat` (`cmd /c "chcp 65001 & call vcvars & set"` with a
    minimal child `PATH`, so Steam's `ext\bin` can't break it), prepends the VS CMake/Ninja dirs,
    removes `Steam\ext\bin` entries, and runs:
@@ -125,7 +126,7 @@ standalone `install.ps1`/`uninstall.ps1` anymore.
 ## 5. Tests
 
 ```powershell
-# C# unit tests (343 tests)
+# C# unit tests (384 tests)
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 
 # JavaScript syntax
@@ -255,6 +256,48 @@ Why future official LuaTools updates cannot undo BetterLuaTools at runtime:
 - Unknown settings fields from newer official LuaTools builds survive in `settings.json`.
 
 ---
+
+### When Steam or BetterSteamTools updates
+
+Steam ships a new client every few days. Three different things can break, and each has its own answer:
+
+| What changed | Sign | What to do |
+| --- | --- | --- |
+| Only the Steam build | Added games vanish right after a Steam update | Nothing to build. The DLL needs `pattern`/`ipc` files for the new build, which the upstream `steam-monitor` robot publishes, usually within hours. `SteamCompatibilityService` waits for them, stores them and tells the user to restart Steam. |
+| Steam internals | Upstream publishes a new BetterSteamTools | The upstream bot (below) moves our patch to it and releases. |
+| Steam's web UI | Our buttons are missing or misplaced | Fix the detection in `frontend/luatools.js` / `luatools-bpm.js` by hand. |
+
+Letting the upstream DLL update itself is not an option: its updater replaces the whole file, and our
+hot-add changes are compiled into it. That is why the updater is built out of our DLL.
+
+### The upstream bot
+
+`.github/workflows/upstream-bot.yml` looks every 15 minutes for a new release of LuaTools or BetterSteamTools
+and, when there is one, releases our version of it without anyone stepping in:
+
+1. **prepare** (`scripts/Invoke-UpstreamBot.ps1`): merges the LuaTools tag and moves `bst/btl-hotadd.patch` to the
+   BetterSteamTools tag. An AI (opencode + DeepSeek) resolves conflicts and adapts our code, with
+   `doc/ARCHITECTURE.md`, our full diff and the upstream changes as context. Then the DLL build, C# tests, JS syntax
+   and translations must pass; failures go back to the AI, up to four times. A second, read-only AI pass has to
+   approve the result.
+2. **try-it** (`scripts/Test-Release.ps1`): on another clean Windows, from zero: installs Steam and our `Setup.exe`,
+   opens the app's screens, checks that our DLL went into Steam and that Steam stays open with it loaded, adds and
+   removes a game file, reopens the app and uninstalls. It keeps the steps, logs and screenshots.
+3. **confirm** (`scripts/Confirm-Release.ps1`): the AI reads those logs, looks at the screenshots and must approve.
+4. **publish**: moves `betterluatools`, uploads the five assets and publishes the release. Installed copies pick it up.
+
+Any failure stops everything before step 4. GitHub sends an e-mail, and the same version is tried again the next day.
+What no step can see: a logged-in Steam account, so a game showing up in the library is not tested there.
+
+- Needs the repository secret `KEY` (OpenRouter). Only the AI process gets it; the job that runs third-party code
+  cannot write to the repository. The AI has no shell and no network.
+- Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal, tick
+  *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
+- `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
+- Stop it: Actions > Upstream bot > Disable workflow.
+- GitHub pauses scheduled workflows after 60 days without activity; the `keep-alive` job enables it again at each run.
+- Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
+  prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
 
 ## 8. What is in each patch
 

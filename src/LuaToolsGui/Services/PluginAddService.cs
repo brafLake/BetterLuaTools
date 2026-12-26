@@ -48,6 +48,7 @@ public class PluginAddService(
         public bool SourcesLoaded;
         public List<SourceRow> Sources = [];
         public string? InstallStatus;
+        public string? InstallProvider; // who actually served the add; null for a local copy
         public bool InstallFailed;
         public string? Error;
         public bool Busy; // a download+install is running
@@ -134,7 +135,7 @@ public class PluginAddService(
             // Installed event the UI listens to.
             try { installer.NotifyExternalLuaInstalled(appId); } catch { }
             var name = string.IsNullOrWhiteSpace(state.GameName) ? appId.ToString() : state.GameName;
-            state.InstallStatus = $"Adicionado {name} (via cache local do BetterLuaTools).";
+            state.InstallStatus = string.Format(Resources.Strings.Add_Status_AddedFetch, name);
             state.Error = null;
             state.InstallFailed = false;
             PluginLog.Log($"PluginAdd.Vault appid={appId} applied cached lua variant kind={pick.Kind} hash={pick.Hash}");
@@ -356,7 +357,7 @@ public class PluginAddService(
                 var task = api.CheckSourcesAsync(appId.ToString());
                 var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
                 if (done == task) return await task;
-                if (attempt >= 1) throw new TimeoutException("Tempo esgotado ao verificar as fontes de download. Tente adicionar de novo.");
+                if (attempt >= 1) throw new TimeoutException(Resources.Strings.Add_Err_Generic);
             }
             catch (TimeoutException) { throw; }
             catch when (attempt == 0) { /* first attempt failed (network hiccup): retry once */ }
@@ -438,6 +439,7 @@ public class PluginAddService(
         }
         state.Error = null;
         state.InstallStatus = null;
+        state.InstallProvider = null;
         state.InstallFailed = false;
         row.Downloading = true;
         row.Indeterminate = true;
@@ -501,6 +503,7 @@ public class PluginAddService(
                     string provider = string.IsNullOrWhiteSpace(result.Provider)
                         ? row.Name
                         : result.Provider!;
+                    state.InstallProvider = provider == Resources.Strings.Provider_LocalCache ? null : provider;
                     state.InstallStatus = result.Message
                         + " " + string.Format(Resources.Strings.Add_FastFetch_Via, provider);
                     PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' OK: {state.InstallStatus}");

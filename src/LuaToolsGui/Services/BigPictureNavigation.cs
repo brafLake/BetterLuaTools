@@ -3,12 +3,15 @@ using System.Text.Json;
 
 namespace LuaToolsGui.Services;
 
+internal enum NavigationStep { Wait, Send, Done }
+
 /// <summary>Coordinates the one pending library navigation after a Big Picture restart.</summary>
 internal sealed class BigPictureNavigation
 {
     private const long TimeoutMs = 180_000;
     private const long CheckIntervalMs = 2_000;
     private const long RetryIntervalMs = 10_000;
+    private const long RouteRenderMs = 8_000;
     private readonly object _gate = new();
     private long _appId;
     private long _version;
@@ -17,6 +20,7 @@ internal sealed class BigPictureNavigation
     private long _retryIntervalMs = RetryIntervalMs;
     private long? _lastCheckMs;
     private long? _lastSendMs;
+    private long? _reachedRouteMs;
 
     internal void Request(long appId, long nowMs, long checkIntervalMs = CheckIntervalMs,
         long retryIntervalMs = RetryIntervalMs, long timeoutMs = TimeoutMs)
@@ -31,6 +35,7 @@ internal sealed class BigPictureNavigation
             _retryIntervalMs = Math.Max(1, retryIntervalMs);
             _lastCheckMs = null;
             _lastSendMs = null;
+            _reachedRouteMs = null;
         }
     }
 
@@ -70,6 +75,53 @@ internal sealed class BigPictureNavigation
             _lastSendMs = nowMs;
             return true;
         }
+    }
+
+    /// <summary>
+    /// Decide what the pending navigation should do now. Sends as few <c>steam://open/games/details</c>
+    /// commands as possible: every one of them re-navigates Steam, so repeating it on a page that is
+    /// already opening redraws it, and repeating it after the user moved on drags them back.
+    /// </summary>
+    /// <param name="bigPicture">The Big Picture main window exists.</param>
+    /// <param name="onAppRoute">Steam's current route is this app's library page.</param>
+    /// <param name="pageReady">The Big Picture script has recognised this app's page.</param>
+    internal NavigationStep Next(long version, long nowMs, bool bigPicture, bool onAppRoute, bool pageReady)
+    {
+        lock (_gate)
+        {
+            if (_appId == 0 || _version != version || nowMs >= _deadlineMs) return NavigationStep.Wait;
+            if (pageReady) return Finish();
+            if (onAppRoute)
+            {
+                // The page is opening. Give it time to render before asking again.
+                _reachedRouteMs ??= nowMs;
+                long since = Math.Max(_reachedRouteMs.Value, _lastSendMs ?? long.MinValue);
+                if (nowMs - since < RouteRenderMs) return NavigationStep.Wait;
+            }
+            else if (_reachedRouteMs is not null)
+            {
+                return Finish(); // it did open, and the user has already gone somewhere else
+            }
+            // After a restart the window is still coming up. Outside Big Picture nothing could ever
+            // confirm the page, so a blind retry would fight the user until the deadline.
+            if (!bigPicture) return NavigationStep.Wait;
+            return TryMarkSent(version, nowMs) ? NavigationStep.Send : NavigationStep.Wait;
+        }
+
+        NavigationStep Finish()
+        {
+            _appId = 0;
+            return NavigationStep.Done;
+        }
+    }
+
+    /// <summary>True when a SharedJSContext URL is the library page of this app.</summary>
+    internal static bool IsAppRoute(string? url, long appId)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        string id = appId.ToString(CultureInfo.InvariantCulture);
+        return uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            is ["routes", "library", "app", var routeId, ..] && routeId == id;
     }
 
     internal void Complete(long version)
