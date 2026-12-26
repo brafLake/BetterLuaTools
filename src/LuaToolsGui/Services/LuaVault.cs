@@ -652,22 +652,25 @@ public class LuaVault
 
     private VaultIndex LoadIndex(long appId)
     {
+        string path = IndexPath(appId);
+        // Present but unreadable → fall back to the .bak rather than starting empty, which a later
+        // save would then make permanent.
+        return ReadIndex(path) ?? ReadIndex(path + ".bak") ?? new VaultIndex { AppId = appId };
+    }
+
+    private static VaultIndex? ReadIndex(string path)
+    {
         try
         {
-            string path = IndexPath(appId);
-            if (File.Exists(path) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) is { } loaded)
-                return loaded;
-
-            // Present but unreadable → fall back to the .bak rather than starting empty, which a later
-            // save would then make permanent.
-            string bak = path + ".bak";
-            if (File.Exists(bak) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(bak), JsonOpts) is { } fromBak)
-                return fromBak;
+            return File.Exists(path) ? JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) : null;
         }
-        catch { /* fall through to a fresh index */ }
-        return new VaultIndex { AppId = appId };
+        catch (JsonException)
+        {
+            // Set aside, so the next save cannot copy the damaged file over the good .bak.
+            try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>

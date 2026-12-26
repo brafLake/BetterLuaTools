@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- A damaged build index is now recovered from its backup, so your saved builds and presets are no longer lost.
 - Opening the app without internet, or while the login server is failing, no longer signs you out.
 - Migrating from SteamTools now preserves a newer xinput1_4.dll even if an older backup exists. Uninstall restores the newer file and retains the older copy separately.
 - In the store, a failed source selection can be retried. Late removal replies no longer change the controls for a different game.
