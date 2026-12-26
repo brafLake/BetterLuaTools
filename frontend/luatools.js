@@ -3672,6 +3672,13 @@
     }).length;
   }
 
+  // Missing or switched off: with none of them there is nothing to press the button for.
+  function storeDlcToInstall() {
+    return storeDlc.list.filter(function (d) {
+      return d.state === "missing" || d.state === "off";
+    }).length;
+  }
+
   function storeDlcLabel() {
     const n = storeDlcMissing();
     return n ? lt("Install DLCs ({n})").replace("{n}", n) : lt("Install DLCs");
@@ -3679,8 +3686,8 @@
 
   // What the BPM row was drawn with.
   function storeDlcMark() {
-    return storeDlc.appid === getStoreAppId() && storeDlc.list.length
-      ? storeDlc.list.length + "/" + storeDlcMissing()
+    return storeDlc.appid === getStoreAppId() && storeDlcToInstall()
+      ? storeDlcToInstall() + "/" + storeDlcMissing()
       : "0";
   }
 
@@ -3720,7 +3727,7 @@
     }
     let button = document.querySelector(".luatools-dlc-button");
     const restart = document.querySelector(".luatools-restart-button");
-    if (!storeDlc.list.length || !restart) {
+    if (!storeDlcToInstall() || !restart) {
       if (button) button.remove();
       return;
     }

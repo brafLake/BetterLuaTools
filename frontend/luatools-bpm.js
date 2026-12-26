@@ -542,7 +542,7 @@
         },
       });
     }
-    if (!unknown && state.dlcList.length) {
+    if (!unknown && dlcToInstall()) {
       specs.push({
         kind: "dlc",
         label: dlcButtonLabel(),
@@ -1035,7 +1035,7 @@
     // "?" = presence not known yet: mountRow is held back until HasLuaToolsForApp answers, instead
     // of mounting an optimistic Add row that is remounted 2-3 times within a second.
     var sig = state.added === null || state.added === undefined ? "?" : state.added ? "1" : "0";
-    if (state.dlcList.length) sig += "|D" + state.dlcList.length + "/" + dlcMissingCount();
+    if (dlcToInstall()) sig += "|D" + dlcToInstall() + "/" + dlcMissingCount();
     if (state.includedIn) sig += "|I";
     for (var i = 0; i < fx.length; i++) {
       var f = fx[i];
@@ -1800,6 +1800,13 @@
   function dlcMissingCount() {
     return state.dlcList.filter(function (d) {
       return d.state === "missing";
+    }).length;
+  }
+
+  // Missing or switched off: with none of them there is nothing to press the button for.
+  function dlcToInstall() {
+    return state.dlcList.filter(function (d) {
+      return d.state === "missing" || d.state === "off";
     }).length;
   }
 
@@ -2594,7 +2601,7 @@
     var focusedKind = null;
     var wanted = [];
     if (state.appid !== null) {
-      if (state.dlcList.length) wanted.push({ kind: "dlc", label: dlcButtonLabel() });
+      if (dlcToInstall()) wanted.push({ kind: "dlc", label: dlcButtonLabel() });
       if (state.fixes && state.fixes.length > 0) wanted.push({ kind: "fix", label: desktopFixLabel() });
     }
     if (wanted.length) {

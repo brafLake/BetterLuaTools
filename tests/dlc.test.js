@@ -154,8 +154,8 @@ test('the button shows for bought and added games with DLC, asked once per state
   assert.equal(f.count('GetNewDlc'), 1);
   f.t.setAdded(true);
   assert.equal(f.count('GetNewDlc'), 2);
-  await f.answer('GetNewDlc', { success: true, dlc: [], all: [DLC[2]], cost: 0 });
-  assert.equal(f.button('dlc').getAttribute('aria-label'), 'Install DLCs');
+  await f.answer('GetNewDlc', { success: true, dlc: [], all: [DLC[1], DLC[2]], cost: 0 });
+  assert.equal(f.button('dlc').getAttribute('aria-label'), 'Install DLCs', 'one that is switched off can be put back');
 });
 
 for (const [name, reply] of [
@@ -209,13 +209,18 @@ test('only the ticked DLC are sent, and nothing ticked sends nothing', async () 
   assert.equal(f.calls.find(c => c.method === 'UpdateGameDlc').args.dlc.join(), '12');
 });
 
-test('when nothing is left to install the dialog says so', async () => {
+test('with every DLC unlocked there is no button, and it goes away after the last install', async () => {
   const f = gamePage();
   f.t.setAdded(true);
   await f.answer('GetNewDlc', { success: true, dlc: [], all: [DLC[2]], cost: 0 });
-  f.press(f.button('dlc'));
-  assert.match(f.text(), /already unlocked/);
-  assert.equal(f.t.state.modal.btns.map(b => b.textContent).join('|'), '✓ Artbook — Unlocked|OK');
+  assert.ok(!f.button('dlc'));
+  assert.ok(f.button('remove'));
+
+  const g = gamePage();
+  await startUpdate(g, true);
+  await g.answer('GetLuaToolsAddStatus', { success: true, installed: true, dlcAdded: 2 });
+  await g.answer('GetNewDlc', { success: true, dlc: [], all: DLC.map(d => ({ ...d, state: 'included' })), cost: 0 });
+  assert.ok(!g.button('dlc'));
 });
 
 for (const [state, message] of [
@@ -321,6 +326,26 @@ test('the desktop store puts the button before Restart and installs what is tick
   buttons[3].dispatch('click');
   assert.equal(f.added[0][2].map(d => d.appid).join(), '11,12');
   assert.ok(!f.document.body.querySelector('.luatools-dlc-overlay'));
+});
+
+test('the store shows no button when every DLC is unlocked', async () => {
+  for (const [states, shown] of [[['included', 'included'], 0], [['included', 'off'], 1]]) {
+    const all = states.map((state, i) => ({ appid: 11 + i, name: 'D' + i, state }));
+    const f = storePage(false);
+    const stack = new f.Element('div'); f.document.body.appendChild(stack);
+    const restart = new f.Element('button'); restart.className = 'btn luatools-restart-button';
+    stack.appendChild(restart);
+    f.api.ensureStoreDlc();
+    f.calls[0].resolve({ success: true, all, cost: 0 });
+    await settle();
+    assert.equal(stack.children.length, 1 + shown);
+
+    const b = storePage(true); // Big Picture draws its row again only when there is something to show
+    b.api.ensureStoreDlc();
+    b.calls[0].resolve({ success: true, all, cost: 0 });
+    await settle();
+    assert.equal(b.mounted(), shown);
+  }
 });
 
 test('the store ignores a late DLC answer and shows nothing for app 1.0.4', async () => {
