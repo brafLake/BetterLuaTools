@@ -104,7 +104,7 @@ Steam CEF (Big Picture / GamepadUI and store)
 4. Требования: Windows 10/11 x64, Steam, .NET 8 Desktop Runtime x64 (Setup сам устанавливает его при отсутствии; portable zip требует установленный runtime), во время применения/восстановления патча Steam ни одна игра не должна быть запущена.
 5. **Удаление**: *Параметры > Приложения > BetterLuaTools*. Хук удаления Velopack удаляет `bpm-mod` и запускает помощник восстановления с повышением прав (UAC), который восстанавливает оригинальные файлы Steam, перезапускает Steam в том же режиме, если он был открыт, и удаляет резервную копию; затем Velopack удаляет `%LOCALAPPDATA%\BetterLuaTools`, ярлыки и запись в Приложениях. Пользовательские данные в `%APPDATA%\LuaToolsGui` (настройки, luavault, fixcache) сохраняются.
 
-Ассеты Release повторяют официальный релиз LuaTools v1.3.4: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-1.0.0-full.nupkg`, `RELEASES`, `releases.win.json`.
+Ассеты Release повторяют официальный релиз LuaTools v1.3.4: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-<version>-full.nupkg`, `RELEASES`, `releases.win.json`.
 
 Полное руководство (bootstrap первого запуска, portable, удаление, резервные копии, Ryuu, устранение неполадок): [doc/INSTALL.md](doc/INSTALL.md) (на английском).
 
@@ -118,7 +118,7 @@ dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
 # 3) Velopack-релиз (Setup.exe + Portable.zip + ассеты ленты в dist\; нужен vpk 1.2.0)
-powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.1
 ```
 
 Требования и детали: [doc/BUILD.md](doc/BUILD.md) (на английском).
@@ -156,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Vers
 - **`Invalid content configuration` / 0 usable depots**: причина — отсутствие/смена appinfo в живом кэше PICS сразу после горячего добавления. Защита `BuildDepotDependency` валит вызов, а self-heal переоценивает приложение каждые 2 с до ~90 с, пока appinfo не придёт; затем штатная загрузка продолжается. Если не помогло — **Перезапустить Steam**.
 - **BetterSteamTools зависит от паттернов `steam-monitor`** для используемой сборки Steam (автоматически скачиваются в `<Steam>\opensteamtool\pattern|ipc`). Если Steam обновится и хук исчезнет, он пропускается без падения, но горячее добавление может перестать работать до публикации новых паттернов upstream.
 - **`dwmapi.dll` должен быть парным к `OpenSteamTool.dll`** (встроенный `ProxyHeal` перезапишет несовпадающий файл при следующем запуске). Никогда не используйте Debug-версию `dwmapi.dll` в корне Steam.
-- **Автообновление**: фоновое автообновление приложения отключено в модифицированной сборке; ручная проверка использует Velopack-релизы форка. Обновлятор BetterSteamTools скомпилирован вне, а обновление через TOML отключено; если обновление Steam/BetterSteamTools всё же заменит DLL, следующий запуск BetterLuaTools обнаружит несовпадение хеша и заново применит патч (UAC).
+- **Обновления и совместимость с будущими версиями LuaTools**: приложение обновляется из Velopack-релизов ЭТОГО форка (автоматически при запуске из Steam и вручную в Настройках), поэтому будущие версии BetterLuaTools приносят совместимость с upstream LuaTools, а наши модификации всегда сохраняются. Обновлятор BetterSteamTools скомпилирован вне, обновление через TOML отключено, официальное «обновление» BetterSteamTools никогда не предлагается, а обновления официального плагина не могут перезаписать bpm-mod. Если официальное обновление LuaTools/BST/Steam всё же заменит наши файлы, следующий запуск BetterLuaTools обнаружит это и автоматически применит патч заново (UAC).
 - **Троттлинг таймеров в CEF магазина BPM** (`visibilityState = "hidden"`): поэтому полифилл доставляет ответы через `__ltDeliver`, начальный фокус окон синхронен, а окно магазина синхронно выбирает «Открыть страницу игры».
 - **Геймпад**: виртуальный геймпад (ViGEm/XInput) не виден в `navigator.getGamepads()` внутри CEF BPM; события приходят как `vgp_*`, а нативная навигация использует дерево фокуса GamepadUI. В настольном магазине остаётся старый сканер/Gamepad API.
 - **Исправления только с манифестом** не имеют отката (нет резервных копий lua/манифестов).
@@ -180,6 +180,7 @@ bst/
   build-bst-release.ps1   собирает патченный BetterSteamTools (клонирует upstream, применяет патч, CMake+Ninja)
 scripts/
   New-VelopackRelease.ps1 собирает релиз в стиле официального: setup, portable zip, nupkg, RELEASES, releases.win.json
+  Sync-Upstream.ps1     rebases this fork onto a newer upstream LuaTools tag (maintainer helper)
 doc/                      документация (архитектура, установка, сборка, аудит)
 THIRD-PARTY-NOTICES.md    лицензии и кредиты третьих сторон (прочитать перед распространением)
 CHANGELOG.md              история версий

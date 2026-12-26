@@ -104,7 +104,7 @@ Steam CEF (Big Picture / GamepadUI and store)
 4. 要求：Windows 10/11 x64、Steam、.NET 8 Desktop Runtime x64（Setup 会在缺失时自动引导安装；便携 zip 需要已安装运行时），应用 Steam 补丁/恢复期间 Steam 上不能有游戏运行。
 5. **卸载**：Windows *设置 > 应用 > BetterLuaTools*。Velopack 卸载钩子会删除 `bpm-mod` 并启动提权的恢复助手（UAC），它恢复 Steam 原始文件、在 Steam 原先运行时以相同模式重启并删除备份；随后 Velopack 删除 `%LOCALAPPDATA%\BetterLuaTools`、快捷方式和应用条目。`%APPDATA%\LuaToolsGui` 中的用户数据（设置、luavault、fixcache）会保留。
 
-Release 资产与官方 LuaTools v1.3.4 发布一致：`BetterLuaTools-win-Setup.exe`、`BetterLuaTools-win-Portable.zip`、`BetterLuaTools-1.0.0-full.nupkg`、`RELEASES`、`releases.win.json`。
+Release 资产与官方 LuaTools v1.3.4 发布一致：`BetterLuaTools-win-Setup.exe`、`BetterLuaTools-win-Portable.zip`、`BetterLuaTools-<version>-full.nupkg`、`RELEASES`、`releases.win.json`。
 
 完整指南（首次启动引导、便携版、卸载、备份、Ryuu、故障排查）：[doc/INSTALL.md](doc/INSTALL.md)（英文）。
 
@@ -118,7 +118,7 @@ dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
 # 3) Velopack 发布（dist\ 中生成 Setup.exe + Portable.zip + feed 资产；需要 vpk 1.2.0）
-powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.1
 ```
 
 要求与细节：[doc/BUILD.md](doc/BUILD.md)（英文）。
@@ -156,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Vers
 - **`Invalid content configuration` / 0 usable depots**：热添加后 PICS 实时缓存缺少/正在更换 appinfo 所致。`BuildDepotDependency` 守卫会令调用失败，self-heal 每 2 秒重新评估该应用、最长约 90 秒；appinfo 到达后原生下载继续。若仍不行，使用 **重启 Steam**。
 - **BetterSteamTools 依赖 `steam-monitor` 的匹配模式**（自动下载到 `<Steam>\opensteamtool\pattern|ipc`）。若 Steam 更新后某个 hook 不再存在，会跳过而不崩溃，但热添加可能暂停，直到上游发布新模式。
 - **`dwmapi.dll` 必须与 `OpenSteamTool.dll` 成对**（内置 `ProxyHeal` 会在下次启动时重写不一致的文件）。切勿在 Steam 根目录使用 Debug 版 `dwmapi.dll`。
-- **自动更新**：修改版仍关闭应用的后台自动更新；手动检查更新使用本 fork 的 Velopack 发布。BetterSteamTools 更新器已编译移除且 TOML 更新已禁用；如果 Steam/BetterSteamTools 更新仍然替换了 DLL，下一次启动 BetterLuaTools 会发现哈希不匹配并重新应用补丁（UAC）。
+- **更新与未来 LuaTools 兼容性**：应用通过本 fork 的 Velopack 发布自动更新（从 Steam 打开时自动，也可在设置中手动检查），未来 BetterLuaTools 版本会带来对上游 LuaTools 的兼容，同时我们的修改始终优先保留。BetterSteamTools 更新器已编译移除、TOML 更新已禁用、从不提供官方 BetterSteamTools“更新”，官方插件更新也无法覆盖 bpm-mod。如果官方 LuaTools/BST/Steam 更新仍然替换了我们的文件，下一次启动 BetterLuaTools 会发现并自动重新应用补丁（UAC）。
 - **BPM 商店 CEF 的定时器节流**（`visibilityState = "hidden"`）：因此 polyfill 通过 `__ltDeliver` 交付，弹窗初始焦点为同步，商店弹窗同步选中“打开游戏页面”。
 - **手柄**：虚拟手柄（ViGEm/XInput）在 BPM CEF 内不可见于 `navigator.getGamepads()`；事件以 `vgp_*` 到达，原生导航使用 GamepadUI 焦点树。桌面商店页面保留旧版扫描器/Gamepad API。
 - **仅 manifest 的修复** 没有还原（没有可恢复的 lua/manifest 备份）。
@@ -180,6 +180,7 @@ bst/
   build-bst-release.ps1   编译补丁后的 BetterSteamTools（克隆上游、应用补丁、CMake+Ninja）
 scripts/
   New-VelopackRelease.ps1 生成官方风格 release：setup、portable zip、nupkg、RELEASES、releases.win.json
+  Sync-Upstream.ps1     rebases this fork onto a newer upstream LuaTools tag (maintainer helper)
 doc/                      文档（架构、安装、构建、审计）
 THIRD-PARTY-NOTICES.md    第三方许可与致谢（再分发前请阅读）
 CHANGELOG.md              版本历史

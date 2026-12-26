@@ -178,14 +178,28 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 
 ## 6. Updates and versioning
 
-- **App update feed**: manual *Check for updates* in Settings uses Velopack with this fork's release
-  repository (`https://github.com/brafLake/BetterLuaTools`, which publishes the same five Velopack
-  assets as the official LuaTools release). The modded build keeps background auto-update disabled
-  (the mod ships a patched DLL built for this exact version); update manually when a new release is
-  published.
+- **App update feed (and compatibility with future LuaTools releases)**: BetterLuaTools is its own
+  Velopack package (`packId BetterLuaTools`, installed in `%LOCALAPPDATA%\BetterLuaTools`), separate
+  from the official LuaTools install (`%LOCALAPPDATA%\LuaTools`). Its update feed is this fork's
+  release repository (`https://github.com/brafLake/BetterLuaTools`, which publishes the same five
+  Velopack assets as the official LuaTools release). On Steam-open launches (`--tray-locked`) the app
+  checks, downloads and applies updates from this feed automatically, and *Check for updates* in
+  Settings does the same manually. Because every release is built from this fork (patched app + `btl`
+  payload), updating preserves all BetterLuaTools modifications while bringing upstream LuaTools
+  compatibility; the startup bootstrap re-deploys `bpm-mod` and re-applies the Steam patch whenever
+  its hashes/TOML differ. An update of the official LuaTools app cannot overwrite the BetterLuaTools
+  app, and its plugin/BST updates cannot override our `bpm-mod` (injected with precedence) or patched
+  BetterSteamTools DLLs (hash-checked and restored on the next BetterLuaTools launch).
+- **Upstream LuaTools releases (maintainers)**: `scripts/Sync-Upstream.ps1` fetches upstream tags
+  (origin = `madoiscool/LuaTools`), backs up the branch, rebases `betterluatools` onto the new tag
+  and runs the tests; after resolving conflicts and building with `scripts/New-VelopackRelease.ps1`
+  the new fork release reaches installed users through the same auto-updater.
 - **Plugin update**: the official LuaTools plugin updater may still refresh
   `%APPDATA%\LuaToolsGui\plugin`; it cannot undo the mod because both injected frontends are loaded
   from `%APPDATA%\LuaToolsGui\bpm-mod`.
+- **Settings forward compatibility**: unknown fields in `%APPDATA%\LuaToolsGui\settings.json` (for
+  example keys added by a newer official LuaTools sharing that folder) are preserved via
+  `[JsonExtensionData]` instead of being dropped when BetterLuaTools saves its settings.
 - **BetterSteamTools**: the patched build is `v1.1.1-btl` with its updater compiled out, and
   `opensteamtool.toml` gets `[update] enabled = false`. `UnlockerService` recognizes this patched
   build and never offers the upstream "update" (which would overwrite it) or downloads the official

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LuaToolsGui.Services;
 
@@ -71,6 +72,11 @@ public class AppSettings
     // it is matched in code; the Settings page localizes the display only. Null = never set → "Auto".
     // See AppHttp for what each mode does.
     public string? DnsMode { get; set; }
+
+    // Forward compatibility with future upstream LuaTools versions: settings keys this build does not
+    // know about (added by a newer official LuaTools sharing %APPDATA%\LuaToolsGui\settings.json) are
+    // kept in this extension bag and written back on Save instead of being dropped.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 public class SettingsService
@@ -275,7 +281,8 @@ public class SettingsService
             && _settings.RyuuIntroSeen is null
             && _settings.StartWithWindows is null
             && _settings.MinimizeToTray is null
-            && _settings.FastFetch is null;
+            && _settings.FastFetch is null
+            && (_settings.Extra is null || _settings.Extra.Count == 0);
         if (empty)
         {
             foreach (var p in new[] { FilePath, BakPath, TmpPath })

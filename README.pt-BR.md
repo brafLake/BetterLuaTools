@@ -126,7 +126,7 @@ Detalhes completos (em inglês; tabelas de rotas, fluxos, locks, estados, decis�
 4. Requisitos: Windows 10/11 x64, Steam, .NET 8 Desktop Runtime x64 (o Setup baixa/instala sozinho quando falta; o zip portable espera o runtime instalado), nenhum jogo aberto na Steam enquanto o patch/restauração da Steam é aplicado.
 5. **Desinstalar**: *Configurações > Aplicativos > BetterLuaTools*. O hook de desinstalação do Velopack remove o `bpm-mod` e dispara o helper de restauração elevado (UAC), que restaura os arquivos originais da Steam, relança a Steam no mesmo modo se estava aberta e apaga o backup; depois o Velopack remove `%LOCALAPPDATA%\BetterLuaTools`, atalhos e o registro em Aplicativos. Os dados do usuário em `%APPDATA%\LuaToolsGui` (configurações, luavault, fixcache) são mantidos.
 
-Os assets da Release espelham a release oficial do LuaTools v1.3.4: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-1.0.0-full.nupkg`, `RELEASES`, `releases.win.json`.
+Os assets da Release espelham a release oficial do LuaTools v1.3.4: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-<version>-full.nupkg`, `RELEASES`, `releases.win.json`.
 
 Guia completo (bootstrap da primeira execução, portable, desinstalação, backups, Ryuu, solução de problemas): [doc/INSTALL.md](doc/INSTALL.md) (em inglês).
 
@@ -140,7 +140,7 @@ dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
 # 3) release Velopack (Setup.exe + Portable.zip + assets do feed em dist\; precisa do vpk 1.2.0)
-powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.1
 ```
 
 Requisitos, detalhes e testes (em inglês): [doc/BUILD.md](doc/BUILD.md).
@@ -181,7 +181,7 @@ Mais detalhes em [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) (seção Segurança)
 - **`Invalid content configuration` / 0 usable depots**: causado por appinfo ausente/em troca no cache vivo do PICS logo após um hot-add. O guard do `BuildDepotDependency` falha a chamada e o self-heal reavalia o app a cada 2 s por até ~90 s até o appinfo chegar; o download nativo então prossegue. Se persistir, use **Reiniciar Steam**.
 - **BetterSteamTools depende dos padrões do `steam-monitor`** para a build da Steam em uso (baixados automaticamente para `<Steam>\opensteamtool\pattern|ipc`). Se a Steam atualizar e um hook deixar de existir, o hook é pulado sem crash, mas o hot-add pode parar até o upstream publicar o padrão novo.
 - **`dwmapi.dll` precisa ser o do par embutido no `OpenSteamTool.dll`** (o `ProxyHeal` reescreve o arquivo no próximo boot se divergir). Nunca use um `dwmapi.dll` Debug na raiz da Steam.
-- **Auto-update**: o auto-update silencioso do app fica desligado no build modificado; a checagem manual usa as releases Velopack do fork. O updater do BetterSteamTools é compilado fora e o do TOML fica desligado; se uma atualização da Steam/BetterSteamTools trocar os DLLs mesmo assim, a próxima execução do BetterLuaTools detecta o hash diferente e reaplica o patch (UAC).
+- **Atualizações e compatibilidade com futuras versões do LuaTools**: o app se atualiza pelas releases Velopack DESTE fork (automático ao abrir pela Steam e manual em Configurações), então futuras versões do BetterLuaTools trazem a compatibilidade com o LuaTools upstream mantendo sempre as nossas modificações. O updater do BetterSteamTools é compilado fora, o updater do TOML fica desligado, a "atualização" oficial do BetterSteamTools nunca é oferecida e atualizações do plugin oficial não sobrescrevem o bpm-mod. Se uma atualização oficial do LuaTools/BST/Steam trocar nossos arquivos mesmo assim, a próxima execução do BetterLuaTools detecta e reaplica o patch automaticamente (UAC).
 - **Timers do CEF no BPM**: o webview da loja no Big Picture informa `visibilityState = "hidden"` e estrangula `setTimeout`/`setInterval`. Por isso o polyfill entrega respostas via `__ltDeliver`, os focos iniciais dos modais BPM são síncronos e o botão "Abrir página do jogo" é selecionado de forma síncrona pelo controlador (o ciclo do popup usa o poll de 350 ms, que o Chromium mantém rodando mais lento).
 - **Controle**: o controle virtual (ViGEm/XInput) não aparece em `navigator.getGamepads()` no CEF do BPM; os eventos chegam como `vgp_*` e a navegação nativa usa a árvore de foco do GamepadUI. No desktop, o scanner/Gamepad API legado da loja continua ativo.
 - **Correções só-manifesto** não têm revert (não há backup de lua/manifestos a restaurar).
@@ -205,6 +205,7 @@ bst/
   build-bst-release.ps1   compila o BetterSteamTools patchado (clona upstream, aplica patch, CMake+Ninja)
 scripts/
   New-VelopackRelease.ps1 gera a release estilo oficial: setup, portable zip, nupkg, RELEASES, releases.win.json
+  Sync-Upstream.ps1     rebases this fork onto a newer upstream LuaTools tag (maintainer helper)
 doc/                      documentação (arquitetura, instalação, compilação, auditoria)
 THIRD-PARTY-NOTICES.md    licenças e créditos de terceiros (leia antes de redistribuir)
 CHANGELOG.md              histórico de versões

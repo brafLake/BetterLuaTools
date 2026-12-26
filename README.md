@@ -105,7 +105,7 @@ Full details (route tables, flows, locks, state machines, security, design decis
 4. Requirements: Windows 10/11 x64, Steam, .NET 8 Desktop Runtime x64 (the Setup bootstraps it when missing; the portable zip expects it installed), no game running on Steam while the Steam patch/restore is applied.
 5. **Uninstall**: Windows *Settings > Apps > BetterLuaTools*. The Velopack uninstall hook removes `bpm-mod` and launches the elevated restore helper (UAC), which restores the original Steam files, relaunches Steam in the same mode if it was running and removes the backup; Velopack then removes `%LOCALAPPDATA%\BetterLuaTools`, the shortcuts and the Apps entry. User data in `%APPDATA%\LuaToolsGui` (settings, luavault, fixcache) is kept.
 
-Release assets mirror the official LuaTools v1.3.4 release: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-1.0.0-full.nupkg`, `RELEASES`, `releases.win.json`.
+Release assets mirror the official LuaTools v1.3.4 release: `BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`, `BetterLuaTools-<version>-full.nupkg`, `RELEASES`, `releases.win.json`.
 
 Full guide (first-launch bootstrap, portable, uninstall, backups, Ryuu, troubleshooting): [doc/INSTALL.md](doc/INSTALL.md) (English).
 
@@ -119,7 +119,7 @@ dotnet build src\LuaToolsGui\LuaToolsGui.csproj -c Release -o build
 powershell -ExecutionPolicy Bypass -File .\bst\build-bst-release.ps1
 
 # 3) Velopack release (Setup.exe + Portable.zip + feed assets in dist\; needs vpk 1.2.0)
-powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version 1.0.1
 ```
 
 Requirements and details: [doc/BUILD.md](doc/BUILD.md) (English).
@@ -157,7 +157,7 @@ Requirements and details: [doc/BUILD.md](doc/BUILD.md) (English).
 - **`Invalid content configuration` / 0 usable depots**: caused by appinfo missing/in flux in the live PICS cache right after a hot-add. The `BuildDepotDependency` guard fails the call and the self-heal re-evaluates the app every 2 s for up to ~90 s until appinfo arrives; the native download then proceeds. If it persists, use **Restart Steam**.
 - **BetterSteamTools depends on `steam-monitor` patterns** for the running Steam build (downloaded automatically to `<Steam>\opensteamtool\pattern|ipc`). If Steam updates and a hook no longer matches, the hook is skipped without crashing, but hot-add may stop until upstream publishes new patterns.
 - **`dwmapi.dll` must be the one matching `OpenSteamTool.dll`** (the built-in `ProxyHeal` rewrites it on next boot if different). Never use a Debug `dwmapi.dll` in the Steam root.
-- **Auto-update**: background auto-update of the app stays disabled in the modded build; the manual *Check for updates* uses the fork's Velopack releases. The BetterSteamTools updater is compiled out and the TOML updater is disabled; if a Steam/BetterSteamTools update replaces the DLLs anyway, the next BetterLuaTools launch detects the hash mismatch and re-applies the patch (UAC).
+- **Updates & future LuaTools compatibility**: the app updates itself from THIS fork's Velopack releases (automatic on Steam-open launches and manual in Settings), so future BetterLuaTools releases bring upstream LuaTools compatibility while our modifications always prevail. The BetterSteamTools updater is compiled out, the TOML updater is disabled, the official BetterSteamTools "update" is never offered, and official plugin updates still cannot override bpm-mod. If an official LuaTools/BST/Steam update replaces our files anyway, the next BetterLuaTools launch detects it and re-applies the patch automatically (UAC).
 - **Timer throttling in BPM's CEF store webview** (`visibilityState = "hidden"`): that's why the polyfill delivers responses via `__ltDeliver`, modal initial focus is synchronous, and the store popup selects "Open game page" synchronously.
 - **Controller**: the virtual controller (ViGEm/XInput) is not visible to `navigator.getGamepads()` inside BPM's CEF; events arrive as `vgp_*` and native navigation uses GamepadUI's focus tree. Desktop store pages keep the legacy scanner/Gamepad API.
 - **Manifest-only fixes** have no revert (no lua/manifest backups to restore).
@@ -181,6 +181,7 @@ bst/
   build-bst-release.ps1   builds the patched BetterSteamTools (clone upstream, apply patch, CMake+Ninja)
 scripts/
   New-VelopackRelease.ps1 builds the official-style release: setup, portable zip, nupkg, RELEASES, releases.win.json
+  Sync-Upstream.ps1     rebases this fork onto a newer upstream LuaTools tag (maintainer helper)
 doc/                      documentation (architecture, installation, build, audit)
 THIRD-PARTY-NOTICES.md    third-party licenses and credits (read before redistributing)
 CHANGELOG.md              version history

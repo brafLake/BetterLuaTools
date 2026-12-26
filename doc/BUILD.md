@@ -10,7 +10,8 @@ release).
 - [4. Run your build](#4-run-your-build)
 - [5. Tests](#5-tests)
 - [6. Velopack release: Setup.exe + Portable.zip](#6-velopack-release-setupexe--portablezip)
-- [7. What is in each patch](#7-what-is-in-each-patch)
+- [7. Syncing with future upstream LuaTools releases](#7-syncing-with-future-upstream-luatools-releases)
+- [8. What is in each patch](#8-what-is-in-each-patch)
 
 ---
 
@@ -209,7 +210,53 @@ GitHub release assets are exactly those five files (upload them with `gh release
 
 ---
 
-## 7. What is in each patch
+## 7. Syncing with future upstream LuaTools releases
+
+The fork keeps its changes as commits on top of upstream `madoiscool/LuaTools` tags (`origin` in
+this repository is upstream). When upstream publishes a new version:
+
+```powershell
+# fetch upstream tags, back up the branch, rebase betterluatools onto the latest vX.Y.Z tag, run tests
+powershell -ExecutionPolicy Bypass -File .\scripts\Sync-Upstream.ps1
+# or pin a tag explicitly
+powershell -ExecutionPolicy Bypass -File .\scripts\Sync-Upstream.ps1 -Tag v1.4.0
+```
+
+The script refuses to run on a dirty tree, creates a `betterluatools-before-<tag>-<timestamp>` backup
+branch, stops on conflicts with instructions (`git rebase --continue`), and runs `dotnet test` +
+`node --check` on the frontends afterwards. It never pushes. After a successful rebase:
+
+1. Review the adapted commit(s) - areas most likely to need small adjustments when upstream moves:
+   `SettingsService` (new fields - unknown fields are preserved through `[JsonExtensionData]`),
+   `CefInjectorService` (injection/polyfill/RPC map), `LuaInstaller`, `ManifestJobFactory`,
+   `HttpServerService`, `PluginAddService`, `Program.Main` (Velopack hooks + bootstrap call),
+   `MainWindow`/`SettingsView`, `frontend/luatools-bpm.js` and `frontend/luatools.js`.
+2. If upstream changed BetterSteamTools, run `.\bst\build-bst-release.ps1` (patch/version in
+   `bst/btl-hotadd.patch`).
+3. Build the release with a **higher version** than the last published release:
+   `powershell -ExecutionPolicy Bypass -File .\scripts\New-VelopackRelease.ps1 -Version <new>`.
+4. Update `CHANGELOG.md` and publish a GitHub Release with the five Velopack assets
+   (`BetterLuaTools-win-Setup.exe`, `BetterLuaTools-win-Portable.zip`,
+   `BetterLuaTools-<version>-full.nupkg`, `RELEASES`, `releases.win.json`). Installed BetterLuaTools
+   apps pick the new version up through the fork's Velopack feed (automatic on Steam-open launches
+   and via *Check for updates*) - the update replaces the app + `btl` payload, so all modifications
+   prevail.
+
+Why future official LuaTools updates cannot undo BetterLuaTools at runtime:
+
+- The official app lives in `%LOCALAPPDATA%\LuaTools` and updates only its own package; the fork
+  lives in `%LOCALAPPDATA%\BetterLuaTools` (`packId BetterLuaTools`).
+- `bpm-mod` wins over `%APPDATA%\LuaToolsGui\plugin` files; `bootstrap` re-deploys it on every launch.
+- Steam's `OpenSteamTool.dll` / `dwmapi.dll` / `opensteamtool.toml` are hash-checked on every launch;
+  if the official app/BST/Steam replaces them, `patch-steam.ps1` backs up/patches again (UAC once).
+- The app never offers the upstream BetterSteamTools manifest as an update (`UnlockerService` treats
+  the patched `v1.1.1-btl` build as current) and `InstallAsync(Bst)` is a safe no-op when our patched
+  DLLs are already in Steam.
+- Unknown settings fields from newer official LuaTools builds survive in `settings.json`.
+
+---
+
+## 8. What is in each patch
 
 | Artifact | Base | Contents |
 | --- | --- | --- |

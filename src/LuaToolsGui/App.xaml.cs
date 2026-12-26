@@ -214,12 +214,20 @@ public partial class App : Application
         if (!_updateFlowGate.Wait(0)) return; // another run already in progress
         try
         {
-            // 1) LuaTools BPM Mod: the mod ships a patched LuaTools.dll built for this exact LuaTools
-            //    version. The automatic Velopack self-update would replace the whole current\ folder and
-            //    silently drop the mod (the plugin patcher can even restart Steam for it), so the
-            //    automatic app update is skipped in this modded build. Manual "check for updates" in
-            //    Settings still works; after a manual LuaTools update, re-run the mod installer.
-            //    (Original block: await Updates.CheckAndStageAsync(); if (Updates.HasStagedUpdate) ApplyAndRestart.)
+            // 1) App update from THIS fork's Velopack feed (AppConfig.GithubReleasesRepos). Packaged releases
+            //    ship BetterLuaTools itself (patched LuaTools + btl payload), so updating keeps our
+            //    modifications; app-before-plugin ordering still applies. Portable/dev builds report
+            //    NotInstalled and simply continue to the plugin check below.
+            try
+            {
+                var appUpdate = await Updates.CheckAndStageAsync();
+                if (appUpdate == UpdateCheckResult.Ready && Updates.HasStagedUpdate)
+                {
+                    Updates.ApplyAndRestart(Program.SessionTrayLock ? ["--tray-locked"] : null);
+                    return; // Velopack restarts into the new version now
+                }
+            }
+            catch { /* offline / feed error: keep running the current app */ }
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.
             try
