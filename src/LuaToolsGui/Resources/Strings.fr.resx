@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Navigation en tant qu'invité</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Connecté</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Redémarrer Steam maintenant ? Cela ferme Steam et tous les jeux en cours, puis le relance.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Un jeu est en cours d'exécution. Fermez-le et réessayez.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Paramètres</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>COMPTE</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GÉNÉRAL</value></data>

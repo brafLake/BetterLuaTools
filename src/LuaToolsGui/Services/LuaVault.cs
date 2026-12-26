@@ -442,7 +442,7 @@ public class LuaVault
             SyncDefaultFromLiveCore(appId);
 
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.Copy(source, live, overwrite: true);
+            AtomicFile.Copy(source, live);
             StampNow(live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
@@ -459,7 +459,7 @@ public class LuaVault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.WriteAllText(live, text);
+            AtomicFile.WriteAllText(live, text);
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;

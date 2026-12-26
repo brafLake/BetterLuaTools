@@ -33,6 +33,7 @@ public static class Strings
     public static string Nav_Footer_Guest => Get(nameof(Nav_Footer_Guest));
     public static string Nav_Footer_LoggedIn => Get(nameof(Nav_Footer_LoggedIn));
     public static string Main_RestartSteam_Ask => Get(nameof(Main_RestartSteam_Ask));
+    public static string Steam_GameRunning => Get(nameof(Steam_GameRunning));
 
     // ── Settings ──
     public static string Settings_Title => Get(nameof(Settings_Title));

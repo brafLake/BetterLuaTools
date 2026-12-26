@@ -214,7 +214,8 @@ public static class BetterLuaToolsBootstrap
             }
             byte[] bytes = File.ReadAllBytes(local);
             string text = System.Text.Encoding.ASCII.GetString(bytes);
-            return text.Contains("v1.1.1-btl", StringComparison.Ordinal);
+            // Any version of our build, so one from before an update is still recognised.
+            return System.Text.RegularExpressions.Regex.IsMatch(text, @"v[0-9]+(\.[0-9]+)*-btl");
         }
         catch { return false; }
     }

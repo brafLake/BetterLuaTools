@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Bläddrar som gäst</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Inloggad</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starta om Steam nu? Detta stänger Steam och alla spel som körs och startar sedan om det.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Ett spel körs. Stäng det och försök igen.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Inställningar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALLMÄNT</value></data>

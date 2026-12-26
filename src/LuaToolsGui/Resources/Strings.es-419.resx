@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Navegando como invitado</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Sesión iniciada</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>¿Reiniciar Steam ahora? Esto cierra Steam y cualquier juego en ejecución, y luego lo vuelve a abrir.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Hay un juego en ejecución. Ciérralo e intenta de nuevo.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Configuración</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>CUENTA</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENERAL</value></data>

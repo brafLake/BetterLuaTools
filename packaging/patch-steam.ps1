@@ -212,6 +212,12 @@ function Test-FileText([string]$Path, [string]$Text) {
     return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
 }
 
+# Any version of our build: the DLL already in Steam may be older or newer than this script.
+function Test-OurDll([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)) -cmatch 'v[0-9]+(\.[0-9]+)*-btl'
+}
+
 # Stage on the backup volume so replacement is atomic even when Steam is on another drive.
 # Keep older, different loaders outside steam-bst-original, which uninstall removes.
 function Save-OtherSteamLoader([string]$LoaderPath, [string]$BackupPath, [string]$ArchiveDir) {
@@ -331,7 +337,7 @@ try {
     # The original LuaTools may have put a newer official build in since the backup: that one is what an
     # uninstall has to bring back.
     $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
-    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')
+    $official = (Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-OurDll $steamDll)
     if ($official) {
         foreach ($name in $bstNames) {
             $dst = Join-Path $steamRoot $name
@@ -362,7 +368,7 @@ try {
             } elseif (-not (Test-Path -LiteralPath $bak -PathType Leaf)) {
                 # After an update the DLL here is our previous one: what was there before us is already on record.
                 $recorded = (Test-Path -LiteralPath $absentMarker) -or (Test-Path -LiteralPath $modMarker)
-                if (-not ($recorded -and (Test-FileText $dst 'v1.1.1-btl'))) {
+                if (-not ($recorded -and (Test-OurDll $dst))) {
                     Copy-Item -LiteralPath $dst -Destination $bak -Force
                     Write-Log "backup de $name original salvo em $bak"
                 }
@@ -409,6 +415,9 @@ try {
         foreach ($name in $bstNames) {
             $dst = Join-Path $steamRoot $name
             if (Test-Path -LiteralPath $dst -PathType Leaf) {
+                # A read-only attribute is not a lock: it is cleared, as Copy-Item -Force always did.
+                $item = Get-Item -LiteralPath $dst -Force
+                if ($item.IsReadOnly) { $item.IsReadOnly = $false }
                 [IO.File]::Open($dst, 'Open', 'ReadWrite', 'None').Dispose()
             }
         }

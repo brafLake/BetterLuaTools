@@ -6,6 +6,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- With a game open, the first-run welcome waits for it to close instead of skipping your choices.
+- A DLC the base game already unlocks is reported as included, so it is not added a second time.
+- Adding a DLC from its Steam store page now unlocks it instead of ending in "No source available".
+- The app no longer closes Steam behind your back while a game is running: it asks you to close the game.
+- A download cut off halfway is no longer taken as an installed tool.
+- A failed write no longer destroys the game's lua: the old one stays.
+- A failed Remove DRM no longer deletes the game's .exe, and it now says it failed.
+- A read-only Steam DLL no longer stops the install, and an older or newer version of our DLL is never taken for the official one.
+- A launch option you restored no longer comes back when the app is opened again.
+- The app's Fixes page lists an applied fix that no source offers any more, so it can still be reverted.
+- A game removed before this update no longer shows its manifest-only fix as still applied.
 - If the file that stores your original launch options is damaged, they are now recovered from its backup.
 - In Steam, an applied fix can still be reverted when its provider is turned off, offline or no longer lists it.
 - A fix that only changes the game's lua no longer stays marked as applied after you remove or re-add the game.

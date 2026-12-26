@@ -155,11 +155,11 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         if (AutoUpdate && !forceLocked)
         {
             string lua = File.ReadAllText(sourceLuaPath);
-            File.WriteAllText(dest, CommentOutManifestPins(lua));
+            AtomicFile.WriteAllText(dest, CommentOutManifestPins(lua));
         }
         else
         {
-            File.Copy(sourceLuaPath, dest, overwrite: true);
+            AtomicFile.Copy(sourceLuaPath, dest);
         }
         StampNow(dest);
     }
@@ -297,7 +297,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             // rather than overwrite, which would needlessly fail when Steam has the file open.
             if (!File.Exists(dest))
             {
-                File.Copy(manifestPath, dest, overwrite: false);
+                AtomicFile.Copy(manifestPath, dest);
                 StampNow(dest);
             }
             return new InstallResult(LuaInstalled: false, ManifestCount: 1, Failed: [], Error: null);

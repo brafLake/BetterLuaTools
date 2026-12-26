@@ -467,7 +467,8 @@ public partial class GameToolsViewModel : ObservableObject
     {
         var r = await Task.Run(() =>
         {
-            _steam.StopSteam();
+            try { _steam.StopSteam(); }
+            catch (InvalidOperationException ex) { return new StatsSaveResult(StatsSaveOutcome.Failed, ex.Message); }
             var result = _stats.SaveToFile(game.AppId, edit);
             _steam.StartSteam();
             return result;
@@ -493,7 +494,8 @@ public partial class GameToolsViewModel : ObservableObject
         string? error = await Task.Run(() =>
         {
             bool wasRunning = SteamService.IsSteamRunning();
-            if (wasRunning) _steam.StopSteam();
+            try { if (wasRunning) _steam.StopSteam(); }
+            catch (InvalidOperationException ex) { return ex.Message; }
             string? err = _playtime.SetMinutes(game.AppId, minutes);
             if (wasRunning) _steam.StartSteam();
             return err;

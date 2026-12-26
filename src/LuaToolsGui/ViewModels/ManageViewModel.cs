@@ -429,7 +429,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                 {
                     "no-install" => Resources.Strings.Manage_Steamless_NoInstall,
                     "no-exe" => Resources.Strings.Manage_Steamless_NoInstall,
-                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    "tool" => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, result.Error),
                 };
                 _toast.Show(Resources.Strings.Manage_Action_RemoveDrm, msg, error: true);
             }

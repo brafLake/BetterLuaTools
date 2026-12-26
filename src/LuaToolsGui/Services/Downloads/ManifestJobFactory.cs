@@ -158,18 +158,34 @@ public class ManifestJobFactory(
         catch { return []; }
     }
 
+    /// <summary>Add the applied fixes no source lists now (provider off, offline, taken down), so both the
+    /// app and the page in Steam can still revert them.</summary>
+    internal static void AddUnlisted(List<DenuvoFix> listed, IReadOnlyList<DenuvoFixRecord> recorded)
+    {
+        foreach (var record in recorded)
+            if (!listed.Any(f => string.Equals(f?.Id, record.FixId, StringComparison.OrdinalIgnoreCase)))
+                listed.Add(new DenuvoFix
+                {
+                    Id = record.FixId,
+                    // A lua.tools id says nothing to a person: the generic name is used instead.
+                    Title = RyuuFixes.IsRyuu(record.FixId) ? Path.GetFileNameWithoutExtension(record.FixId[RyuuFixes.IdPrefix.Length..]) : "",
+                    HasFix = true,
+                });
+    }
+
     /// <summary>A manifest-only fix is its lua: once the game is removed or added again, it is gone.</summary>
-    private static bool MarkerStillHolds(string marker)
+    private static bool MarkerStillHolds(string marker, long appId, string? luaDir)
     {
         if (!File.Exists(marker)) return false;
         var record = System.Text.Json.JsonSerializer.Deserialize<DenuvoFixRecord>(File.ReadAllText(marker), JsonOpts);
-        // Markers written before the lua was noted cannot be checked.
-        return record?.LuaPath is not { } lua || (File.Exists(lua) && FileHash.Matches(lua, record.LuaHash));
+        if (record?.LuaPath is { } lua) return File.Exists(lua) && FileHash.Matches(lua, record.LuaHash);
+        // Older markers did not note the lua: only a game with no lua at all is certainly not applied.
+        return luaDir is null || File.Exists(Path.Combine(luaDir, $"{appId}.lua"));
     }
 
     /// <summary>True when this fix is already applied: the revert record written by the "fix" slot, or
     /// (for manifest-only fixes) the manifest-applied marker.</summary>
-    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix, string? stateRoot = null)
+    internal static bool IsFixApplied(long appId, string? installDir, DenuvoFix fix, string? stateRoot = null, string? luaDir = null)
     {
         if (installDir is not null)
         {
@@ -177,7 +193,7 @@ public class ManifestJobFactory(
         }
         if (!fix.HasFix && fix.HasManifest)
         {
-            try { return MarkerStillHolds(ManifestMarkerPath(appId, fix.Id, stateRoot)); } catch { }
+            try { return MarkerStillHolds(ManifestMarkerPath(appId, fix.Id, stateRoot), appId, luaDir); } catch { }
         }
         return false;
     }

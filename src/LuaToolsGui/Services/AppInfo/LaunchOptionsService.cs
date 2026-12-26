@@ -148,7 +148,8 @@ public class LaunchOptionsService
         if (edits.Count == 0) return new ApplyResult(true);
 
         bool wasRunning = _isSteamRunning();
-        if (wasRunning) _stopSteam();
+        try { if (wasRunning) _stopSteam(); }
+        catch (InvalidOperationException ex) { return new ApplyResult(false, ex.Message); }
 
         string tmp = path + ".luatools.tmp";
         try

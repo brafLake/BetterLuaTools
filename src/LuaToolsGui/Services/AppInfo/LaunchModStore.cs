@@ -117,7 +117,14 @@ public class LaunchModStore
 
     // ── persistence ─────────────────────────────────────────────────
 
-    private void Load() => _mods = Read(_path) ?? Read(_path + ".bak") ?? [];
+    private void Load()
+    {
+        // The backup only stands in for a damaged file. A missing one means every edit was restored.
+        bool existed = File.Exists(_path);
+        var main = Read(_path);
+        _mods = main ?? (existed ? Read(_path + ".bak") : null) ?? [];
+        if (main is null && _mods.Count > 0) Persist(); // or the next start finds no file and forgets them
+    }
 
     private static Dictionary<int, LaunchMod>? Read(string path)
     {
@@ -145,6 +152,7 @@ public class LaunchModStore
             if (_mods.Count == 0)
             {
                 if (File.Exists(_path)) File.Delete(_path);
+                if (File.Exists(_path + ".bak")) File.Delete(_path + ".bak");
                 return;
             }
 

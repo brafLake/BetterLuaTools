@@ -37,11 +37,11 @@ public sealed class SteamPatchScriptTests : IDisposable
         return process.ExitCode;
     }
 
-    private string Payload(string build)
+    private string Payload(string build, string version = "1.1.1")
     {
         string dir = Path.Combine(_root, build);
         Directory.CreateDirectory(dir);
-        foreach (var name in Dlls) File.WriteAllText(Path.Combine(dir, name), $"ours v1.1.1-btl build {build}");
+        foreach (var name in Dlls) File.WriteAllText(Path.Combine(dir, name), $"ours v{version}-btl build {build}");
         return dir;
     }
 
@@ -51,8 +51,8 @@ public sealed class SteamPatchScriptTests : IDisposable
         File.WriteAllText(Path.Combine(Steam, "steam.exe"), "");
     }
 
-    private int Patch(string build) => Run("patch-steam.ps1",
-        $"-PayloadDir '{Payload(build)}' -SteamDir '{Steam}' -DataDir '{Data}'");
+    private int Patch(string build, string version = "1.1.1") => Run("patch-steam.ps1",
+        $"-PayloadDir '{Payload(build, version)}' -SteamDir '{Steam}' -DataDir '{Data}'");
 
     private int Restore() => Run("restore-steam.ps1",
         $"-BackupDir '{Backup}' -LogPath '{Path.Combine(Data, "restore.log")}'");
@@ -86,5 +86,45 @@ public sealed class SteamPatchScriptTests : IDisposable
             Assert.EndsWith("build one", File.ReadAllText(Path.Combine(Steam, name)));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    [Theory]
+    [InlineData("1.1.1", "1.2.0", false)]
+    [InlineData("1.1.1", "1.2.0", true)] // an official DLL was there before us
+    [InlineData("1.2.0", "1.1.1", false)]
+    [InlineData("1.2.0", "1.1.1", true)]
+    public void AnotherVersionOfOurDllIsNeverTakenForTheOfficialOne(string first, string next, bool official)
+    {
+        MakeSteam();
+        if (official)
+            foreach (var name in Dlls) File.WriteAllText(Path.Combine(Steam, name), "official build");
+        Assert.Equal(0, Patch("one", first));
+        Assert.Equal(0, Patch("two", next));
+
+        Assert.Equal(0, Restore());
+
+        foreach (var name in Dlls)
+        {
+            string path = Path.Combine(Steam, name);
+            if (official) Assert.Equal("official build", File.ReadAllText(path));
+            else Assert.False(File.Exists(path), name);
+        }
+    }
+
+    [Fact]
+    public void AReadOnlyDllIsStillReplaced()
+    {
+        MakeSteam();
+        string dll = Path.Combine(Steam, "dwmapi.dll");
+        File.WriteAllText(dll, "official build");
+        File.SetAttributes(dll, FileAttributes.ReadOnly);
+
+        Assert.Equal(0, Patch("one"));
+
+        Assert.EndsWith("build one", File.ReadAllText(dll));
+    }
+
+    public void Dispose()
+    {
+        foreach (var file in Directory.GetFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_root, recursive: true);
+    }
 }

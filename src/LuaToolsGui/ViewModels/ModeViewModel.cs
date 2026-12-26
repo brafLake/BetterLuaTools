@@ -498,6 +498,10 @@ public partial class ModeViewModel : ObservableObject
 
             await LoadAsync();
         }
+        catch (InvalidOperationException ex) // a game is running
+        {
+            _toast.Show(Resources.Strings.Mode_Toast_InstallFailed, ex.Message, error: true);
+        }
         finally
         {
             IsBusy = false;

@@ -296,7 +296,22 @@ public class HttpServerService : IHostedService
     private Task<(int, string)> HandleHas(long appId)
     {
         var exists = _installer.ReadInstalledLua(appId) != null;
-        return Task.FromResult((200, Json(new { success = true, exists })));
+        // A DLC another game's lua already unlocks needs no lua of its own.
+        return Task.FromResult((200, !exists && IncludedIn(appId) is { } includedIn
+            ? Json(new { success = true, exists, includedIn })
+            : Json(new { success = true, exists })));
+    }
+
+    private long? IncludedIn(long appId)
+    {
+        if (_steam.StPlugInDir is not { } dir || !Directory.Exists(dir)) return null;
+        foreach (string path in Directory.GetFiles(dir, "*.lua"))
+        {
+            if (!path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                || !long.TryParse(Path.GetFileNameWithoutExtension(path), out long owner) || owner == appId) continue;
+            if (LuaFileParser.Parse(path, owner)?.Entries.Any(e => e.Id == appId) == true) return owner;
+        }
+        return null;
     }
 
     // ── Steam-plugin add: drive + reflect the real DownloadViewModel ──
@@ -774,15 +789,7 @@ public class HttpServerService : IHostedService
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
-        // An applied fix no source lists now (provider off, offline, taken down) must stay revertable.
-        foreach (var record in recorded)
-            if (!allFixes.Any(f => string.Equals(f.Id, record.FixId, StringComparison.OrdinalIgnoreCase)))
-                allFixes.Add(new DenuvoFix
-                {
-                    Id = record.FixId,
-                    Title = record.FixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? record.FixId[5..] : record.FixId,
-                    HasFix = true,
-                });
+        ManifestJobFactory.AddUnlisted(allFixes, recorded);
 
         var fixes = new List<object>();
         if (allFixes.Count > 0)
@@ -790,7 +797,7 @@ public class HttpServerService : IHostedService
             foreach (var f in allFixes)
             {
                 if (f is null || string.IsNullOrWhiteSpace(f.Id)) continue;
-                bool applied = ManifestJobFactory.IsFixApplied(appId, installDir, f);
+                bool applied = ManifestJobFactory.IsFixApplied(appId, installDir, f, luaDir: _steam.StPlugInDir);
                 object? active = null;
                 if (_bpmFixJobs.TryGetValue(FixJobKey(appId, f.Id), out var tr))
                     active = tr.Status();
@@ -871,7 +878,7 @@ public class HttpServerService : IHostedService
         // when the fix also has a manifest slot (the manifest is chained, never applied on its own).
         if (fix.HasFix && installDir is null)
             return (200, JsonErr(Resources.Strings.Fixes_NotInstalled_Hint));
-        if (ManifestJobFactory.IsFixApplied(appId, installDir, fix))
+        if (ManifestJobFactory.IsFixApplied(appId, installDir, fix, luaDir: _steam.StPlugInDir))
             return (200, JsonErr(Resources.Strings.Fixes_Applied_Hint));
 
         // Same (appid, fixId) already working? Hand back the running status instead of queueing again.

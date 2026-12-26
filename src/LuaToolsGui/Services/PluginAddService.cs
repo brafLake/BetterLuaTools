@@ -54,6 +54,7 @@ public class PluginAddService(
         public bool InstallFailed;
         public string? Error;
         public bool Busy; // a download+install is running
+        internal string? DlcBaseAppId; // set for a DLC, which is unlocked from its base game, not downloaded
         // Set when the user cancels this add or starts a newer one for the same appid. In-flight
         // source checks must stop (no publish, no auto-download) once this is set; otherwise a slow
         // check that finishes after Cancel would silently start a download anyway.
@@ -226,10 +227,16 @@ public class PluginAddService(
     {
         try
         {
-            // The game name is only needed later for the "Added {name}" status. If the store page already
-            // supplied it (via Start), skip the lua.tools /details call entirely; otherwise fetch it in
-            // parallel so it never gates the picker behind its own serial round-trip.
-            var nameTask = string.IsNullOrEmpty(state.GameName) ? SafeGetGameNameAsync(appId) : null;
+            // A DLC has no sources of its own, so what this appid is comes first, as on the Add page. A
+            // lookup that fails or takes too long leaves it on the game path.
+            var details = await WithTimeoutAsync(SafeGetDetailsAsync(appId), 8);
+            if (!IsActive(appId, state)) return;
+            if (string.IsNullOrEmpty(state.GameName)) state.GameName = details?.Name;
+            if (details?.IsDlc == true)
+            {
+                await CheckDlcAsync(appId, state, details.BaseAppId);
+                return;
+            }
             string? key = settings.HubcapApiKey;
 
             // Hubcap/Sadie is the priority source. When a key is set, check ITS availability first, and in
@@ -258,8 +265,6 @@ public class PluginAddService(
                         NeedsKey = true,
                         Stats = $"{stats.DailyUsage}/{stats.DailyLimit}",
                     };
-                    if (nameTask is not null) state.GameName = await nameTask;
-                    if (!IsActive(appId, state)) return;
                     PublishSources(state, new List<SourceRow> { hubRow }, appId);
                     await DownloadAsync(appId, state, hubRow);
                     return;
@@ -315,9 +320,6 @@ public class PluginAddService(
             if (keyRows.Count > 0 && string.IsNullOrEmpty(key))
                 foreach (var r in keyRows) r.Locked = true;
 
-            if (nameTask is not null) state.GameName = await nameTask; // ready before any Pick builds its status
-            if (!IsActive(appId, state)) return;
-
             if (state.FastFetch)
             {
                 // Reached only when Hubcap couldn't serve it (no key / not on Hubcap / out of quota). No
@@ -359,9 +361,33 @@ public class PluginAddService(
         PluginLog.Log($"PluginAdd.Check appid={appId} sources=[{string.Join(", ", rows.Select(r => $"{r.Name}({r.Status},lock={r.Locked})"))}] fastFetch={state.FastFetch}");
     }
 
-    private async Task<string?> SafeGetGameNameAsync(long appId)
+    private async Task<GameDetails?> SafeGetDetailsAsync(long appId)
     {
-        try { return (await api.GetDetailsAsync(appId.ToString()))?.Name; } catch { return null; }
+        try { return await api.GetDetailsAsync(appId.ToString()); } catch { return null; }
+    }
+
+    /// <summary>The DLC side of <see cref="CheckAsync"/>: the unlock is the one "source".</summary>
+    private async Task CheckDlcAsync(long appId, AddState state, string? baseAppId)
+    {
+        string? error = auth.IsGuest ? Resources.Strings.Add_SignIn_Dlc
+            : baseAppId is null ? Resources.Strings.Add_Err_BaseGame : null;
+        if (error is null)
+        {
+            var dlc = await api.GetDlcInfoAsync(appId.ToString(), baseAppId!);
+            // Same rule as the Add page's Generate button.
+            if (dlc is null || (dlc.HaveCount == 0 && dlc.MissingCount > 0)) error = Resources.Strings.Err_NoSourceAvailable;
+        }
+        if (!IsActive(appId, state)) return;
+        if (error is not null)
+        {
+            state.Error = error;
+            state.Checking = false;
+            return;
+        }
+        state.DlcBaseAppId = baseAppId;
+        var row = new SourceRow { Name = Resources.Strings.Downloads_Kind_Dlc, DisplayName = Resources.Strings.Downloads_Kind_Dlc, Status = "available" };
+        PublishSources(state, [row], appId);
+        if (state.FastFetch) await DownloadAsync(appId, state, row);
     }
 
     // The source-availability endpoint occasionally takes 10-30 s to answer (observed live: the add
@@ -479,7 +505,9 @@ public class PluginAddService(
 
         try
         {
-            var job = jobs.CreateManifestJob(appId, state.GameName, row.Name, row.NeedsKey);
+            var job = state.DlcBaseAppId is { } baseAppId
+                ? jobs.CreateDlcJob(appId, baseAppId, state.GameName)
+                : jobs.CreateManifestJob(appId, state.GameName, row.Name, row.NeedsKey);
             var item = await EnqueueIfActiveAsync(appId, state, job);
             if (item is null) return;
 
