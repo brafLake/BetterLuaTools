@@ -25,6 +25,19 @@ permissions: {}
 concurrency: upstream-bot
 
 jobs:
+  # GitHub pauses schedules after 60 days without activity in the repository. Enabling the workflow again counts
+  # as activity, so the bot keeps running when upstream is quiet for months.
+  keep-alive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/upstream-bot.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Runs code from the two projects, so it can read this repository but not write to it.
   prepare:
     runs-on: windows-2022
