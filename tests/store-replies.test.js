@@ -50,6 +50,7 @@ function addFixture() {
     getPageGameName: () => 'Example',
     getThemeColors: () => ({ rgbString: '1,2,3', borderRgba: '', textSecondary: '' }),
     lt: s => s,
+    ltErrorText: s => s,
     addCancellationBarrier: () => null,
     runState: { inProgress: false, operation: null, pollTimer: null },
   };
@@ -194,4 +195,114 @@ test('a delete for the current game still refreshes the interface', async () => 
   assert.equal(f.context.window.__LuaToolsGameAdded, false);
   assert.equal(f.refreshes(), 1);
   assert.equal(f.alerts.length, 1);
+});
+
+for (const [name, sources, finished] of [
+  ['an empty source list', [], true],
+  ['a list where nothing can be downloaded', [{ name: 'a', available: false, canDownload: false }], false],
+]) {
+  test(name + ' explains itself instead of staying silent', async () => {
+    const f = addFixture();
+    f.api.startLuaToolsAdd(10);
+    f.calls[0].resolve({ success: true });
+    await settle();
+    f.tick();
+    f.calls[1].resolve({ stateAvailable: true, sourcesLoaded: true, checking: false, sources });
+    await settle();
+    assert.equal(f.elements.get('.luatools-status').textContent,
+      'No download source is available for this game.');
+    assert.equal(f.api.runState.inProgress, !finished);
+    if (finished) assert.equal(f.elements.get('.luatools-hide-btn').textContent, 'Close');
+  });
+}
+
+test('every store language has every text the script asks for', () => {
+  const context = {};
+  vm.runInNewContext(section('  const LT_LOCALES', '  function ltGetLocaleStrings') +
+    'globalThis.locales = LT_LOCALES;', context);
+  const asked = [...source.matchAll(/\blt\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g)]
+    .map(m => JSON.parse('"' + m[1] + '"'));
+  for (const [code, raw] of Object.entries(context.locales)) {
+    const strings = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    assert.deepEqual(asked.filter(k => !strings[k]), [], code);
+  }
+});
+
+for (const bigPicture of [true, false]) {
+  test((bigPicture ? 'Big Picture restores the row' : 'the desktop store leaves an added game') +
+    ' after Steam redraws the store block', () => {
+    let changed, scheduled, rebuilt = 0;
+    vm.runInNewContext(
+      section('  if (typeof MutationObserver !== "undefined") {\n    let mutationTimeout;',
+        '  function showLoadedAppsPopup'), {
+        window: { __LUATOOLS_IS_BIG_PICTURE__: bigPicture, __LuaToolsGameAdded: true },
+        MutationObserver: class { constructor(fn) { changed = fn; } observe() {} },
+        document: {
+          documentElement: {},
+          querySelector: s => (s.includes('#FeatureTarget_interest-buttons') ? {} : null),
+          getElementById: () => null,
+        },
+        setTimeout: fn => { scheduled = fn; }, clearTimeout() {},
+        updateButtonTranslations() {}, addLuaToolsButton() { rebuilt++; },
+      });
+    changed();
+    scheduled();
+    assert.equal(rebuilt, bigPicture ? 1 : 0);
+  });
+}
+
+test('a failed Big Picture removal is described with translated text', async () => {
+  const { calls, Millennium } = bridge();
+  const shown = [];
+  let confirm;
+  const context = {
+    window: { Millennium }, lt: s => s, t: (key) => 'translated ' + key,
+    getStoreAppId: () => 10, showBpmConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    ShowLuaToolsAlert: (title, message) => shown.push(message),
+  };
+  vm.runInNewContext(section('  function confirmRemoveViaLuaToolsBpm(', '  function renderBigPictureStoreButtons') +
+    'globalThis.remove = confirmRemoveViaLuaToolsBpm;', context);
+  context.remove(10);
+  confirm();
+  calls[0].resolve({ success: false });
+  await settle();
+  assert.deepEqual(shown, ['translated menu.remove.failure']);
+});
+
+function restartFixture() {
+  const { calls, Millennium } = bridge();
+  const shown = [];
+  let confirm;
+  const context = {
+    window: { Millennium }, Millennium, lt: s => s, t: s => s,
+    showLuaToolsConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    showBpmConfirm: (title, message, onConfirm) => { confirm = onConfirm; },
+    ShowLuaToolsAlert: (title, message) => shown.push(message),
+  };
+  vm.runInNewContext(
+    section('  function ltErrorText(', '  // Translations are loaded by') +
+    section('  function askRestartConfirmation()', '  let settingsMenuPending') +
+    section('  function askRestartBigPictureConfirmation(', '  function confirmRemoveViaLuaToolsBpm(') +
+    'globalThis.api = { askRestartConfirmation, askRestartBigPictureConfirmation };', context);
+  return { calls, shown, api: context.api, confirm: () => confirm() };
+}
+for (const ask of ['askRestartConfirmation', 'askRestartBigPictureConfirmation']) {
+  test(ask + ' says when Steam could not be restarted', async () => {
+    const f = restartFixture();
+    f.api[ask](10);
+    f.confirm();
+    f.calls[0].reject(new Error('LuaTools did not respond'));
+    await settle();
+    await settle();
+    assert.deepEqual(f.shown, ["Could not restart Steam.\nBetterLuaTools didn't answer. Check that the app is open and try again."]);
+  });
+}
+
+test('a refused add without a reason does not show English text', async () => {
+  const f = addFixture();
+  f.api.startLuaToolsAdd(10);
+  f.calls[0].resolve({ success: false });
+  await settle();
+  assert.equal(f.elements.get('.luatools-status').textContent, 'Failed: Unknown error');
+  assert.doesNotMatch(source, /Error\([^)]*"(Request failed|request failed|Could not cancel)/);
 });

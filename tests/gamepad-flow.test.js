@@ -86,8 +86,9 @@ function fixture() {
   const instrumented = source.replace(marker, `
     findPlayTarget = function () { return window.testTarget; };
     window.testApi = { state: state, bindActivation: bindActivation, onRestartClick: onRestartClick,
-      ensureModalFocus: ensureModalFocus, tick: tick, startFixApply: startFixApply,
-      cancelFixFlow: cancelFixFlow, window: window };
+      ensureModalFocus: ensureModalFocus, tick: tick, window: window,
+      startFixApply: startFixApply, cancelFixFlow: cancelFixFlow,
+      mountRow: mountRow, onAddClick: onAddClick, handleAddStatus: handleAddStatus, openAlert: openAlert };
     ${marker}`);
   vm.runInNewContext(instrumented, { window, document, navigator, console,
     Date: { now: () => now }, setTimeout: fn => { timers.push(fn); return timers.length; },
@@ -236,4 +237,101 @@ test('cancelling a fix still cancels it after another game starts one', async ()
   const cancels = f.calls.filter(c => c.method === 'CancelGameFix');
   assert.deepEqual(cancels.map(c => [c.args.appid, c.args.fix]), [[10, 'first']]);
   assert.equal(f.api.state.fixFlow.fixId, 'second');
+});
+
+for (const [name, status] of [
+  ['source picker', { success: true, sourcesLoaded: true, sources: [{ name: 'a', canDownload: true }] }],
+  ['download progress', { success: true, sourcesLoaded: true, fastFetch: true,
+    sources: [{ name: 'a', canDownload: true, downloading: true, progress: 40 }] }],
+]) {
+  test(`the add ${name} comes back after a late alert replaced it`, () => {
+    const f = fixture();
+    f.api.onAddClick(10);
+    const flow = f.api.state.addFlow;
+    f.api.handleAddStatus(flow, status);
+    const shown = f.api.state.modal;
+    f.api.openAlert('Game removed'); // answer of an earlier action
+    f.api.handleAddStatus(flow, status);
+    assert.notEqual(f.api.state.modal, shown);
+    assert.equal(f.api.state.modal.btns[0].textContent, 'OK', 'the alert is not covered');
+    f.advance(500); f.press(0); // dismiss the alert
+    f.api.handleAddStatus(flow, status);
+    assert.ok(f.api.state.modal, 'the add is visible again');
+    assert.equal(f.api.state.modal, flow.modal);
+    assert.ok(f.document.activeElement === f.api.state.modal.btns[0]);
+  });
+}
+
+test('focus stays in the row when the focused action disappears', () => {
+  const f = fixture();
+  class Nav {
+    constructor(tree, parent) { this.m_Tree = tree; this.m_Parent = parent; }
+    SetProperties() {}
+    OnMount(el) { this.m_element = el; }
+    OnUnmount() {}
+  }
+  const tree = { m_Root: { m_element: f.root } };
+  const column = new Nav(tree, null); column.m_element = f.root;
+  const wrap = new f.Element('div'); f.root.appendChild(wrap);
+  const play = new f.Element('button'); wrap.appendChild(play);
+  play.appendChild(new f.Element('div'));
+  const wrapper = new Nav(tree, column); wrapper.m_element = wrap;
+  Object.assign(f.api.state, { playNode: new Nav(tree, wrapper), playBtn: play, added: false,
+    fixes: [{ id: 'f' }], rowEl: null });
+  f.api.mountRow();
+  f.api.state.rowEl.querySelector('[data-ltbpm-kind="fix"]').focus();
+  f.api.state.fixes = [];
+  f.api.mountRow();
+  assert.ok(f.api.state.rowEl.contains(f.document.activeElement));
+});
+
+test('B during Start sends Cancel only after Start, and a retry waits for that Cancel', async () => {
+  const f = fixture();
+  const pending = [];
+  f.api.window.Millennium.callServerMethod = (plugin, method) => new Promise(resolve => {
+    pending.push({ method, resolve });
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const sent = () => pending.map(p => p.method);
+  f.api.onAddClick(10);
+  f.advance(500); f.press(1);
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd'], 'Cancel must not overtake Start');
+  f.api.onAddClick(10); // try again at once
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd']);
+  pending[0].resolve({ success: true });
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd', 'CancelAddViaLuaTools']);
+  pending[1].resolve({ success: true });
+  await settle();
+  assert.deepEqual(sent(), ['StartLuaToolsAdd', 'CancelAddViaLuaTools', 'StartLuaToolsAdd']);
+});
+
+test('dialog labels wrap instead of being cut and follow their own text direction', () => {
+  const css = source.slice(source.indexOf('function ensureStyle()'), source.indexOf('function fiberOf('));
+  const button = css.split('\n').find(line => line.includes('".ltbpm-modal-btn { flex: 1 1'));
+  assert.doesNotMatch(button, /ellipsis|nowrap|[^-]height: 46px/);
+  assert.match(css, /ltbpm-modal-msg, \.ltbpm-modal-btn[^\n]*unicode-bidi: plaintext/);
+});
+
+test('alerts replace internal reasons with what to do', () => {
+  const f = fixture();
+  f.api.openAlert('Could not add the game.\n(timeout: StartLuaToolsAdd)');
+  const text = f.api.state.modal.dialog.children[1].textContent;
+  assert.equal(text, "Could not add the game.\nBetterLuaTools didn't answer. Check that the app is open and try again.");
+  f.api.openAlert('Could not add the game.\nrequest failed');
+  assert.equal(f.api.state.modal.dialog.children[1].textContent, 'Could not add the game.');
+  f.api.openAlert('Could not add the game.\nDaily limit reached');
+  assert.equal(f.api.state.modal.dialog.children[1].textContent, 'Could not add the game.\nDaily limit reached');
+});
+
+test('after a cancel is answered the game page asks again whether the game was added', async () => {
+  const f = fixture();
+  f.api.onAddClick(10);
+  await new Promise(resolve => setImmediate(resolve));
+  f.api.state.lastPresenceAt = 10000;
+  f.advance(500); f.press(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.api.state.lastPresenceAt, 0);
 });
