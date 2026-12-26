@@ -18,7 +18,8 @@ public class PluginAddService(
     SettingsService settings,
     AuthService auth,
     DownloadQueue queue,
-    ManifestJobFactory jobs)
+    ManifestJobFactory jobs,
+    LuaVault vault)
 {
     private const string HubcapSourceName = "Sadie (Morrenus)";
 
@@ -49,6 +50,10 @@ public class PluginAddService(
         public bool InstallFailed;
         public string? Error;
         public bool Busy; // a download+install is running
+        // Set when the user cancels this add or starts a newer one for the same appid. In-flight
+        // source checks must stop (no publish, no auto-download) once this is set; otherwise a slow
+        // check that finishes after Cancel would silently start a download anyway.
+        public volatile bool Cancelled;
     }
 
     private readonly ConcurrentDictionary<long, AddState> _states = new();
@@ -59,6 +64,18 @@ public class PluginAddService(
     /// is on, auto-download the best source. FastFetch off leaves the sources for the plugin to pick.</summary>
     public void Start(long appId, string? gameName = null)
     {
+        // A newer add replaces any older one for the same app: mark the old state cancelled so a
+        // still-running source check cannot publish or auto-download later. If a download+install is
+        // already running for this app, keep it (a stray second Start must not restart it).
+        if (_states.TryGetValue(appId, out var previous))
+        {
+            if (previous.Busy)
+            {
+                PluginLog.Log($"PluginAdd.Start appid={appId} ignored: download already running");
+                return;
+            }
+            previous.Cancelled = true;
+        }
         var state = new AddState
         {
             AppId = appId,
@@ -73,12 +90,58 @@ public class PluginAddService(
         _ = Task.Run(() => CheckAsync(appId, state));
     }
 
+    private bool IsActive(long appId, AddState state) =>
+        !state.Cancelled && _states.TryGetValue(appId, out var current) && ReferenceEquals(current, state);
+
+    /// <summary>Abort an in-flight source check for this app and forget its state. The queue item (if
+    /// a download already started) is cancelled separately by the HTTP /cancel handler.</summary>
+    public void Cancel(long appId)
+    {
+        if (_states.TryRemove(appId, out var state))
+        {
+            state.Cancelled = true;
+            state.Checking = false;
+            PluginLog.Log($"PluginAdd.Cancel appid={appId} source check aborted");
+        }
+    }
+
+    /// <summary>Offline fallback for a failed lua download (e.g. lua.tools "Daily limit reached (25/day)"):
+    /// apply the copy already captured in the local luavault. Writes the live stplug-in lua verbatim,
+    /// which BetterSteamTools hot-reloads like a freshly downloaded one; no network request is made.</summary>
+    private bool TryApplyVaultLua(long appId, AddState state)
+    {
+        try
+        {
+            var variants = vault.GetVariants(appId);
+            if (variants.Count == 0) return false;
+            // Prefer the plain "default" variant (the game's current lua); else the newest stored one.
+            var pick = variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default) ?? variants[0];
+            if (!vault.Apply(appId, pick)) return false;
+            var name = string.IsNullOrWhiteSpace(state.GameName) ? appId.ToString() : state.GameName;
+            state.InstallStatus = $"Adicionado {name} (via cache local do LuaTools).";
+            state.Error = null;
+            state.InstallFailed = false;
+            PluginLog.Log($"PluginAdd.Vault appid={appId} applied cached lua variant kind={pick.Kind} hash={pick.Hash}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            PluginLog.Log($"PluginAdd.Vault appid={appId} fallback failed: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Plugin picked a source (FastFetch-off path) → download+install it.</summary>
     public void Pick(long appId, string sourceName)
     {
         if (!_states.TryGetValue(appId, out var state))
         {
             PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> NO STATE (Start not called?)");
+            return;
+        }
+        if (state.Cancelled || !IsActive(appId, state))
+        {
+            PluginLog.Log($"PluginAdd.Pick appid={appId} source='{sourceName}' -> CANCELLED, ignored");
             return;
         }
         if (state.Busy)
@@ -117,6 +180,8 @@ public class PluginAddService(
                 var hs = await hubcap.CheckStatusAsync(key, appId.ToString());
                 hubcapAvailable = hs?.ManifestFileExists == true;
             }
+            // The add may have been cancelled (or restarted) while we waited for the network.
+            if (!IsActive(appId, state)) return;
 
             if (state.FastFetch && hubcapAvailable)
             {
@@ -133,6 +198,7 @@ public class PluginAddService(
                         Stats = $"{stats.DailyUsage}/{stats.DailyLimit}",
                     };
                     if (nameTask is not null) state.GameName = await nameTask;
+                    if (!IsActive(appId, state)) return;
                     PublishSources(state, new List<SourceRow> { hubRow }, appId);
                     await DownloadAsync(appId, state, hubRow);
                     return;
@@ -140,7 +206,10 @@ public class PluginAddService(
                 // Hubcap is out of daily quota → fall through and let a lua.tools source take over.
             }
 
-            var statuses = await api.CheckSourcesAsync(appId.ToString());
+            var statuses = await CheckSourcesWithTimeoutAsync(appId);
+            // The add may have been cancelled (or restarted) while the check was in flight: stop here
+            // so a stale check can neither publish its sources nor auto-download anything.
+            if (!IsActive(appId, state)) return;
 
             // Synthesize the Hubcap/Sadie row from the availability already checked above (or "unknown"
             // when no key is set, so it shows locked with the "needs a key" hint).
@@ -170,6 +239,7 @@ public class PluginAddService(
                 foreach (var r in keyRows) r.Locked = true;
 
             if (nameTask is not null) state.GameName = await nameTask; // ready before any Pick builds its status
+            if (!IsActive(appId, state)) return;
 
             if (state.FastFetch)
             {
@@ -178,10 +248,12 @@ public class PluginAddService(
                 // badges), then pick the best remaining source.
                 if (keyRows.Count > 0 && !string.IsNullOrEmpty(key))
                     await FillHubcapBadgeAsync(keyRows, key);
+                if (!IsActive(appId, state)) return;
                 PublishSources(state, rows, appId);
 
                 var best = rows.FirstOrDefault(r => r.CanDownload);
                 if (best is null) { state.Error = Resources.Strings.Err_NoSourceAvailable; PluginLog.Log($"PluginAdd.Check appid={appId} FastFetch: no downloadable source"); return; }
+                if (!IsActive(appId, state)) return;
                 await DownloadAsync(appId, state, best);
                 return;
             }
@@ -189,11 +261,13 @@ public class PluginAddService(
             // FastFetch off: publish the picker as soon as availability is known, then lazy-fill the usage
             // badges. The plugin polls state (~350ms), so the "12/25" / "X/Unlimited" counters and the real
             // Hubcap lock pop in on the next tick instead of blocking the whole list.
+            if (!IsActive(appId, state)) return;
             PublishSources(state, rows, appId);
             await FillBadgesAsync(rows, keyRows, key);
         }
         catch (Exception ex)
         {
+            if (!IsActive(appId, state)) return;
             state.Error = ex.Message;
             state.Checking = false;
             PluginLog.Log($"PluginAdd.Check appid={appId} EXCEPTION: {ex}");
@@ -211,6 +285,26 @@ public class PluginAddService(
     private async Task<string?> SafeGetGameNameAsync(long appId)
     {
         try { return (await api.GetDetailsAsync(appId.ToString()))?.Name; } catch { return null; }
+    }
+
+    // The source-availability endpoint occasionally takes 10-30 s to answer (observed live: the add
+    // wizard stayed on "checking availability" for ~25 s and only finished after the user had already
+    // cancelled/restarted). Bound each attempt and retry once so a slow reply cannot leave the flow
+    // hanging; a timed-out attempt's HTTP task is left to finish on its own and its result is ignored.
+    private async Task<Dictionary<string, string>> CheckSourcesWithTimeoutAsync(long appId)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var task = api.CheckSourcesAsync(appId.ToString());
+                var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
+                if (done == task) return await task;
+                if (attempt >= 1) throw new TimeoutException("Tempo esgotado ao verificar as fontes de download. Tente adicionar de novo.");
+            }
+            catch (TimeoutException) { throw; }
+            catch when (attempt == 0) { /* first attempt failed (network hiccup): retry once */ }
+        }
     }
 
     /// <summary>Fill the usage-counter badges on the (already-published) rows, best-effort and
@@ -272,6 +366,11 @@ public class PluginAddService(
     /// </remarks>
     private async Task DownloadAsync(long appId, AddState state, SourceRow row)
     {
+        if (state.Cancelled || !IsActive(appId, state))
+        {
+            PluginLog.Log($"PluginAdd.Download appid={appId} skipped: add was cancelled");
+            return;
+        }
         if (state.Busy) return;
         state.Busy = true;
         state.Error = null;
@@ -300,9 +399,20 @@ public class PluginAddService(
 
                 if (result is null || !result.Ok)
                 {
-                    state.Error = result?.Message ?? item.Message;
-                    state.InstallFailed = true;
-                    PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' FAILED: {state.Error}");
+                    var failure = result?.Message ?? item.Message ?? "";
+                    // lua.tools daily quota exhausted (25/day) or the source is unreachable: if a
+                    // previously downloaded copy of this app's lua is in the local luavault, apply it
+                    // instead of failing the add. This makes no server request.
+                    if (!state.Cancelled && !row.NeedsKey && TryApplyVaultLua(appId, state))
+                    {
+                        PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' failed ({failure}) -> used local luavault copy");
+                    }
+                    else
+                    {
+                        state.Error = failure;
+                        state.InstallFailed = true;
+                        PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' FAILED: {state.Error}");
+                    }
                 }
                 else
                 {

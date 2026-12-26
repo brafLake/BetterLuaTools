@@ -170,7 +170,10 @@ public class SteamService(SettingsService settings)
     }
 
     /// <summary>Launch Steam from the effective path. Returns false if it can't be located/launched.</summary>
-    public bool StartSteam()
+    public bool StartSteam() => StartSteam(null);
+
+    /// <summary>Launch Steam from the effective path with optional command-line arguments.</summary>
+    public bool StartSteam(string? arguments)
     {
         string? path = EffectivePath;
         if (path is null) return false;
@@ -182,7 +185,9 @@ public class SteamService(SettingsService settings)
             // WorkingDirectory matters: without it Steam inherits OUR working directory — the LuaTools
             // install folder — and holds it for as long as Steam runs, which blocks the auto-updater from
             // replacing that folder ("Failed to remove existing application directory").
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = path });
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = path };
+            if (!string.IsNullOrWhiteSpace(arguments)) psi.Arguments = arguments;
+            Process.Start(psi);
             return true;
         }
         catch { return false; }
@@ -192,10 +197,58 @@ public class SteamService(SettingsService settings)
     /// Kill any running steam.exe and relaunch it from the effective path. lua changes only take
     /// effect after a Steam restart. Returns false if Steam can't be located/launched.
     /// </summary>
-    public bool RestartSteam()
+    public bool RestartSteam() => RestartSteam(null);
+
+    /// <summary>Kill Steam and relaunch it with the given steam.exe arguments.</summary>
+    public bool RestartSteam(string? arguments)
     {
         StopSteam();
-        return StartSteam();
+        return StartSteam(arguments);
+    }
+
+    /// <summary>
+    /// Kill Steam and relaunch it straight into Big Picture (GamepadUI). Used by the Big Picture mod's
+    /// "Restart Steam" buttons, because the normal RestartSteam() launches steam.exe without arguments,
+    /// which opens in desktop mode when Steam's permanent StartupMode isn't Big Picture.
+    /// </summary>
+    public bool RestartSteamBigPicture(long refreshAppId = 0)
+    {
+        StopSteam();
+        ClearStaleStartupOverride();
+        // Big Picture mod: when the restart is for a specific app (add -> "Reiniciar e abrir", or the
+        // row's "Reiniciar Steam"), drop its cached appinfo shard now that Steam is stopped so the
+        // relaunched client fetches it fresh; otherwise the first install can fail with
+        // "Invalid content configuration" (BuildDepotDependency returns 0 depots from a stale cache).
+        if (refreshAppId > 0)
+        {
+            try { SteamAppInfoShardCache.Invalidate(EffectivePath, refreshAppId); }
+            catch { /* best effort */ }
+        }
+        // hard-kill + immediate relaunch made Steam exit by itself ~20s later (twice in live testing);
+        // waiting a few seconds lets the old bootstrap/webhelper tree finish dying, matching the
+        // manual kill + wait + "steam.exe -gamepadui" sequence that stayed up.
+        Thread.Sleep(4000);
+        return StartSteam("-gamepadui");
+    }
+
+    /// <summary>
+    /// Steam's StartupModeTmp is a one-shot next-startup override. After a hard kill it can be left
+    /// valid with value 7 (silent/tray startup, ltsteamplugin#51), which makes the relaunched client
+    /// come up without its UI. Clear it when marked valid so the explicit -gamepadui launch decides.
+    /// </summary>
+    private static void ClearStaleStartupOverride()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam", writable: true);
+            if (key is null) return;
+            if (key.GetValue("StartupModeTmpIsValid") is int valid && valid != 0)
+            {
+                key.SetValue("StartupModeTmp", 0, RegistryValueKind.DWord);
+                key.SetValue("StartupModeTmpIsValid", 0, RegistryValueKind.DWord);
+            }
+        }
+        catch { /* best effort */ }
     }
 
     private static string? DetectFromRegistry()

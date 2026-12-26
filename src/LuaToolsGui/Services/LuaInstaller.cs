@@ -85,6 +85,11 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         try { cache.SaveLoadedAppIds(cache.GetLoadedAppIds().Append(appId)); }
         catch { /* the notification is cosmetic */ }
+        // Big Picture mod: the appinfo shard the running client cached around this add makes Steam's
+        // BuildDepotDependency return 0 depots at the next start ("Invalid content configuration").
+        // Drop it so the restarted client refetches fresh appinfo (see SteamAppInfoCache).
+        try { SteamAppInfoShardCache.Invalidate(steam.EffectivePath, appId); }
+        catch { /* cache invalidation is best-effort */ }
         try { Installed?.Invoke(appId); }
         catch { /* a subscriber blowing up must never fail an install */ }
     }

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -6,6 +7,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using LuaToolsGui.Models;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,12 +25,28 @@ public class HttpServerService : IHostedService
     private readonly ILogger<HttpServerService> _log;
     private HttpListener? _listener;
     private CancellationTokenSource? _appCts;
+    private readonly SemaphoreSlim _bigPictureRestartGate = new(1, 1);
 
     // appid -> the queue item for its manifest download. Retained after completion so a late poll from
     // the store-page popup still sees "done" (the previous DownloadState dictionary behaved the same way).
     private readonly ConcurrentDictionary<long, Services.Downloads.DownloadItem> _downloads = new();
     private List<ApiSource> _apiSources = new();
     private bool _apiSourcesLoaded = false;
+
+    // Big Picture mod: LuaTools "fixes" (Denuvo / Online-Fix / Rockstar / generic...) applied straight
+    // from the GamepadUI game page. One tracker per (appid, fixId); the actual work runs in the shared
+    // DownloadQueue (so the desktop Downloads page shows it too) and status is derived from its items.
+    private sealed class BpmFixTracker
+    {
+        public long AppId;
+        public string FixId = "";
+        public string Title = "";
+        public DownloadItem? ManifestItem;
+        public DownloadItem? FixItem;
+        public readonly object Gate = new();
+    }
+    private readonly ConcurrentDictionary<string, BpmFixTracker> _bpmFixJobs = new();
+    private readonly ConcurrentDictionary<long, (long AtMs, DenuvoFixesResponse? Data)> _fixApiCache = new();
 
     private static readonly string TempDir = Path.Combine(Path.GetTempPath(), "LuaTools", "downloads");
     private const string ManifestBackendUrl = "http://167.235.229.108/check_apis";
@@ -176,10 +194,19 @@ public class HttpServerService : IHostedService
                 var p when MatchGet(p, "/download-status/{appid}", out var id) => HandleStatus(long.Parse(id)),
                 var p when MatchPost(p, "/cancel/{appid}", out var id) => HandleCancel(long.Parse(id)),
                 var p when MatchPost(p, "/remove/{appid}", out var id) => HandleRemove(long.Parse(id)),
+                // Big Picture mod: LuaTools fixes (Denuvo/OnlineFix/Rockstar/generic) for the game page.
+                var p when MatchGet(p, "/fixes/{appid}", out var id) => await HandleGetFixes(long.Parse(id)),
+                var p when MatchPost(p, "/fixes/{appid}/apply", out var id) => await HandleApplyFix(long.Parse(id), req),
+                var p when MatchGet(p, "/fixes/{appid}/status", out var id) => HandleFixStatus(long.Parse(id), req),
+                var p when MatchPost(p, "/fixes/{appid}/cancel", out var id) => await HandleCancelFix(long.Parse(id), req),
+                var p when MatchPost(p, "/fixes/{appid}/revert", out var id) => await HandleRevertFix(long.Parse(id), req),
                 var p when MatchPost(p, "/open/fix/{appid}", out var id) => HandleOpenFix(long.Parse(id)),
+                // Big Picture mod: open a hot-added app's page in Big Picture without restarting Steam.
+                var p when MatchPost(p, "/open-app/{appid}", out var id) => HandleOpenAppPage(long.Parse(id)),
                 "/open/settings" when req.HttpMethod == "POST" => HandleOpenSettings(),
                 "/open-url" when req.HttpMethod == "POST" => await HandleOpenUrl(req),
                 "/restart-steam" when req.HttpMethod == "POST" => HandleRestartSteam(),
+                "/restart-steam-bigpicture" when req.HttpMethod == "POST" => await HandleRestartSteamBigPicture(req),
                 "/check-updates" when req.HttpMethod == "POST" => await HandleCheckUpdates(),
                 "/loaded-apps" when req.HttpMethod == "GET" => await HandleReadLoadedApps(),
                 "/loaded-apps" when req.HttpMethod == "POST" => HandleDismissLoadedApps(),
@@ -420,6 +447,9 @@ public class HttpServerService : IHostedService
     /// </remarks>
     private (int, string) HandleCancel(long appId)
     {
+        // Abort an in-flight source check too: cancelling only the queue item let a slow check finish
+        // later and auto-download the lua anyway (a cancelled add went on to install after ~25 s).
+        try { _services.GetRequiredService<PluginAddService>().Cancel(appId); } catch { }
         var queue = _services.GetRequiredService<Services.Downloads.DownloadQueue>();
         var item = queue.FindActive($"manifest:{appId}");
         if (item is null) return (200, Json(new { success = true, message = "Nothing to cancel" }));
@@ -447,6 +477,16 @@ public class HttpServerService : IHostedService
         {
             return (500, JsonErr(ex.Message));
         }
+    }
+
+    // Big Picture mod: open the Big Picture page of an app that was just hot-added (no Steam restart).
+    // The CEF injector keeps re-sending steam://open/games/details/<appid> until the GamepadUI window
+    // shows that app's page (or the timeout expires).
+    private (int, string) HandleOpenAppPage(long appId)
+    {
+        if (appId <= 0 || appId > uint.MaxValue) return (400, JsonErr("invalid appid"));
+        CefInjectorService.RequestOpenAppNow(appId);
+        return (200, Json(new { success = true }));
     }
 
     // ── App-owned actions (surface the LuaTools GUI window; it does the real work) ──
@@ -477,10 +517,38 @@ public class HttpServerService : IHostedService
 
     private (int, string) HandleRestartSteam()
     {
+        CefInjectorService.ClearPendingOpenApp();
         var ok = _steam.RestartSteam();
         return (200, Json(ok
             ? new { success = true, error = (string?)null }
             : new { success = false, error = (string?)"Failed to restart Steam" }));
+    }
+
+    // Big Picture mod: relaunch steam.exe with -gamepadui so the client comes back in Big Picture.
+    // Optional JSON body {"appid": N}: after the restart, the CEF injector reopens that game's library
+    // page (steam://open/games/details/<appid>) as soon as CDP answers again, so the user lands on the
+    // native Install/Play button in Big Picture instead of having to find the game in the library.
+    private async Task<(int, string)> HandleRestartSteamBigPicture(HttpListenerRequest req)
+    {
+        using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
+        var body = await reader.ReadToEndAsync();
+        if (!BigPictureRestartRequest.TryParseAppId(body, out var appId))
+            return (400, Json(new { success = false, error = "Invalid appid" }));
+
+        if (!await _bigPictureRestartGate.WaitAsync(0))
+            return (409, Json(new { success = false, error = "Steam restart already in progress" }));
+
+        try
+        {
+            // A restart without an app must also cancel any previous pending navigation.
+            CefInjectorService.ClearPendingOpenApp();
+            var ok = await Task.Run(() => _steam.RestartSteamBigPicture(appId));
+            if (ok && appId > 0) CefInjectorService.RequestOpenAppAfterRestart(appId);
+            return (200, Json(ok
+                ? new { success = true, error = (string?)null }
+                : new { success = false, error = (string?)"Failed to restart Steam in Big Picture" }));
+        }
+        finally { _bigPictureRestartGate.Release(); }
     }
 
     private async Task<(int, string)> HandleOpenUrl(HttpListenerRequest req)
@@ -598,6 +666,275 @@ public class HttpServerService : IHostedService
     }
 
     // ── Download worker ───────────────────────────────────────────────
+
+    // ── Big Picture mod: LuaTools fixes ───────────────────────────────
+
+    private async Task<DenuvoFixesResponse?> GetDenuvoFixesCachedAsync(LuaToolsApiClient api, long appId)
+    {
+        if (_fixApiCache.TryGetValue(appId, out var hit))
+        {
+            long ttl = hit.Data is not null ? 120_000 : 15_000;
+            if (Environment.TickCount64 - hit.AtMs < ttl) return hit.Data;
+        }
+        DenuvoFixesResponse? data;
+        try { data = await api.GetDenuvoFixesAsync(appId.ToString(CultureInfo.InvariantCulture)); }
+        catch { data = null; }
+        _fixApiCache[appId] = (Environment.TickCount64, data);
+        return data;
+    }
+
+    private static string FixJobKey(long appId, string fixId) =>
+        appId.ToString(CultureInfo.InvariantCulture) + ":" + fixId;
+
+    private static async Task<string> ReadRequestBodyAsync(HttpListenerRequest req)
+    {
+        using var reader = new StreamReader(req.InputStream, req.ContentEncoding);
+        return await reader.ReadToEndAsync();
+    }
+
+    private static bool IsTrackerActive(BpmFixTracker tr)
+    {
+        lock (tr.Gate)
+        {
+            return (tr.ManifestItem?.IsActive ?? false) || (tr.FixItem?.IsActive ?? false);
+        }
+    }
+
+    /// <summary>Snapshot of a BPM fix job derived from its DownloadQueue items (no callbacks needed, so a
+    /// reused in-flight queue item — same DedupeKey — reports exactly like a freshly created one).</summary>
+    private static object BuildFixStatus(BpmFixTracker tr)
+    {
+        lock (tr.Gate)
+        {
+            var slots = new List<(string Slot, DownloadItem? Item)>();
+            if (tr.ManifestItem is not null) slots.Add(("manifest", tr.ManifestItem));
+            if (tr.FixItem is not null) slots.Add(("fix", tr.FixItem));
+
+            bool anyActive = false, anyFailed = false, anyCancelled = false, anyCompleted = false;
+            string step = "", stepStatus = "";
+            double percent = 0;
+            string failMsg = "", doneMsg = "", cancelMsg = "";
+            foreach (var (slot, item) in slots)
+            {
+                if (item is null) continue;
+                switch (item.Status)
+                {
+                    case DownloadStatus.Completed:
+                        anyCompleted = true;
+                        if (!string.IsNullOrWhiteSpace(item.Message)) doneMsg = item.Message!;
+                        break;
+                    case DownloadStatus.Failed:
+                        anyFailed = true;
+                        if (!string.IsNullOrWhiteSpace(item.Message)) failMsg = item.Message!;
+                        break;
+                    case DownloadStatus.Cancelled:
+                        anyCancelled = true;
+                        if (!string.IsNullOrWhiteSpace(item.Message)) cancelMsg = item.Message!;
+                        break;
+                    default:
+                        if (!anyActive)
+                        {
+                            step = slot;
+                            stepStatus = item.Status.ToString();
+                            try { percent = item.Percent; } catch { percent = 0; }
+                        }
+                        anyActive = true;
+                        break;
+                }
+            }
+
+            string status = anyActive ? "running" : anyFailed ? "error" : anyCancelled ? "cancelled" : anyCompleted ? "done" : "queued";
+            bool ok = !anyActive && !anyFailed && !anyCancelled && anyCompleted;
+            string message = status == "error" ? (failMsg.Length > 0 ? failMsg : doneMsg)
+                : status == "cancelled" ? (cancelMsg.Length > 0 ? cancelMsg : failMsg)
+                : status == "done" ? doneMsg : "";
+            return new
+            {
+                status,
+                ok,
+                step,
+                stepStatus,
+                percent = Math.Round(percent, 1),
+                message,
+                appid = tr.AppId,
+                fix = tr.FixId,
+                title = tr.Title,
+            };
+        }
+    }
+
+    private async Task<(int, string)> HandleGetFixes(long appId)
+    {
+        var api = _services.GetRequiredService<LuaToolsApiClient>();
+        var library = _services.GetRequiredService<SteamLibraryService>();
+        var data = await GetDenuvoFixesCachedAsync(api, appId);
+        string? installDir = null;
+        try { installDir = library.GetInstallDir(appId); } catch { }
+
+        var fixes = new List<object>();
+        if (data?.Fixes is { Count: > 0 } list)
+        {
+            foreach (var f in list)
+            {
+                bool applied = false;
+                if (installDir is not null)
+                {
+                    try { applied = File.Exists(ManifestJobFactory.GetFixRecordPath(installDir, f.Id)); } catch { }
+                }
+                object? active = null;
+                if (_bpmFixJobs.TryGetValue(FixJobKey(appId, f.Id), out var tr))
+                    active = BuildFixStatus(tr);
+                bool canApply = (f.HasManifest || (f.HasFix && installDir is not null)) && !applied;
+                fixes.Add(new
+                {
+                    id = f.Id,
+                    title = f.Title ?? "",
+                    description = f.Description ?? "",
+                    tags = f.Tags.Select(t => new { id = t.Id, name = t.Name, slug = t.Slug, color = t.Color }).ToList(),
+                    hasManifest = f.HasManifest,
+                    hasFix = f.HasFix,
+                    manifestFilename = f.ManifestFilename ?? "",
+                    fixFilename = f.FixFilename ?? "",
+                    applied,
+                    canApply,
+                    canRevert = applied && installDir is not null,
+                    active,
+                });
+            }
+        }
+        return (200, Json(new
+        {
+            success = true,
+            appid = appId,
+            name = data?.Name ?? "",
+            headerImage = data?.HeaderImage ?? "",
+            installed = installDir is not null,
+            fixes,
+        }));
+    }
+
+    private async Task<(int, string)> HandleApplyFix(long appId, HttpListenerRequest req)
+    {
+        string fixId = "", title = "", gameName = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(await ReadRequestBodyAsync(req));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("fix", out var fv) && fv.ValueKind == JsonValueKind.String) fixId = fv.GetString() ?? "";
+            if (root.TryGetProperty("title", out var tv) && tv.ValueKind == JsonValueKind.String) title = tv.GetString() ?? "";
+            if (root.TryGetProperty("gameName", out var gv) && gv.ValueKind == JsonValueKind.String) gameName = gv.GetString() ?? "";
+        }
+        catch { }
+        if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
+
+        var api = _services.GetRequiredService<LuaToolsApiClient>();
+        var library = _services.GetRequiredService<SteamLibraryService>();
+        var queue = _services.GetRequiredService<DownloadQueue>();
+        var jobs = _services.GetRequiredService<ManifestJobFactory>();
+
+        var data = await GetDenuvoFixesCachedAsync(api, appId);
+        var fix = data?.Fixes?.FirstOrDefault(f => string.Equals(f.Id, fixId, StringComparison.Ordinal));
+        if (fix is null) return (200, JsonErr("Correção não encontrada para este jogo."));
+        if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr("Esta correção não tem arquivos para baixar."));
+
+        string? installDir = null;
+        try { installDir = library.GetInstallDir(appId); } catch { }
+        if (fix.HasFix && installDir is null && !fix.HasManifest)
+            return (200, JsonErr("Instale o jogo antes de aplicar esta correção."));
+        if (installDir is not null)
+        {
+            bool applied = false;
+            try { applied = File.Exists(ManifestJobFactory.GetFixRecordPath(installDir, fix.Id)); } catch { }
+            if (applied) return (200, JsonErr("Esta correção já está aplicada. Reverta antes de aplicar de novo."));
+        }
+
+        // Same (appid, fixId) already working? Hand back the running status instead of queueing again.
+        var key = FixJobKey(appId, fix.Id);
+        if (_bpmFixJobs.TryGetValue(key, out var running) && IsTrackerActive(running))
+            return (200, Json(new { success = true, fix = fix.Id, reused = true, status = BuildFixStatus(running) }));
+
+        var tracker = new BpmFixTracker
+        {
+            AppId = appId,
+            FixId = fix.Id,
+            Title = string.IsNullOrWhiteSpace(title) ? (string.IsNullOrWhiteSpace(fix.Title) ? "Correção LuaTools" : fix.Title) : title,
+        };
+        _bpmFixJobs[key] = tracker;
+        string name = string.IsNullOrWhiteSpace(gameName) ? (string.IsNullOrWhiteSpace(data?.Name) ? appId.ToString(CultureInfo.InvariantCulture) : data!.Name) : gameName;
+        try
+        {
+            // Queue order is the apply order: manifest lua first (pins the build), then the fix files.
+            if (fix.HasManifest)
+            {
+                var job = jobs.CreateDenuvoJob(fix.Id, "manifest", fix.ManifestFilename ?? $"{appId}.zip", appId, name, tracker.Title);
+                tracker.ManifestItem = queue.Enqueue(job);
+            }
+            if (fix.HasFix)
+            {
+                var job = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title);
+                tracker.FixItem = queue.Enqueue(job);
+            }
+        }
+        catch (Exception ex)
+        {
+            _bpmFixJobs.TryRemove(key, out _);
+            return (200, JsonErr(ex.Message));
+        }
+        return (200, Json(new { success = true, fix = fix.Id, status = BuildFixStatus(tracker) }));
+    }
+
+    private (int, string) HandleFixStatus(long appId, HttpListenerRequest req)
+    {
+        string fixId = req.QueryString["fix"] ?? "";
+        if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
+        if (_bpmFixJobs.TryGetValue(FixJobKey(appId, fixId), out var tr))
+            return (200, Json(new { success = true, found = true, status = BuildFixStatus(tr) }));
+        return (200, Json(new { success = true, found = false }));
+    }
+
+    private async Task<(int, string)> HandleCancelFix(long appId, HttpListenerRequest req)
+    {
+        string fixId = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(await ReadRequestBodyAsync(req));
+            if (doc.RootElement.TryGetProperty("fix", out var fv) && fv.ValueKind == JsonValueKind.String) fixId = fv.GetString() ?? "";
+        }
+        catch { }
+        if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
+        if (!_bpmFixJobs.TryGetValue(FixJobKey(appId, fixId), out var tr))
+            return (200, Json(new { success = true, cancelled = false }));
+
+        var queue = _services.GetRequiredService<DownloadQueue>();
+        bool cancelled = false;
+        lock (tr.Gate)
+        {
+            try { if (tr.FixItem is { IsActive: true } fi) { queue.Cancel(fi); cancelled = true; } } catch { }
+            try { if (tr.ManifestItem is { IsActive: true } mi) { queue.Cancel(mi); cancelled = true; } } catch { }
+        }
+        return (200, Json(new { success = true, cancelled, status = BuildFixStatus(tr) }));
+    }
+
+    private async Task<(int, string)> HandleRevertFix(long appId, HttpListenerRequest req)
+    {
+        string fixId = "", gameName = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(await ReadRequestBodyAsync(req));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("fix", out var fv) && fv.ValueKind == JsonValueKind.String) fixId = fv.GetString() ?? "";
+            if (root.TryGetProperty("gameName", out var gv) && gv.ValueKind == JsonValueKind.String) gameName = gv.GetString() ?? "";
+        }
+        catch { }
+        if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
+        var jobs = _services.GetRequiredService<ManifestJobFactory>();
+        if (string.IsNullOrWhiteSpace(gameName)) gameName = appId.ToString(CultureInfo.InvariantCulture);
+        JobResult result;
+        try { result = await Task.Run(() => jobs.RevertDenuvoFix(appId, fixId, gameName)); }
+        catch (Exception ex) { return (200, Json(new { success = true, ok = false, message = ex.Message })); }
+        _bpmFixJobs.TryRemove(FixJobKey(appId, fixId), out _);
+        return (200, Json(new { success = true, ok = result.Ok, message = result.Message ?? "" }));
+    }
 
     // ── Helpers ───────────────────────────────────────────────────────
 

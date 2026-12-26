@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
@@ -10,11 +11,57 @@ namespace LuaToolsGui.Services;
 
 public class CefInjectorService : IHostedService
 {
+    // Big Picture mod: after a mod-triggered Steam restart we reopen the game's library page once the
+    // new client is up. Set by /restart-steam-bigpicture when the body carries {"appid": N}, consumed by
+    // InjectionLoop below (retries every couple of seconds until SharedJSContext's route is the app page).
+    private static readonly BigPictureNavigation PendingNavigation = new();
+
+    public static void RequestOpenAppAfterRestart(long appId) =>
+        PendingNavigation.Request(appId, Environment.TickCount64);
+
+    // Big Picture mod: open a hot-added game's page right away (no restart). The overview appears a
+    // moment after the lua hot reload, so poll faster and give up sooner than the restart flow.
+    public static void RequestOpenAppNow(long appId) =>
+        PendingNavigation.Request(appId, Environment.TickCount64, checkIntervalMs: 600, retryIntervalMs: 1200, timeoutMs: 45_000);
+
+    public static void ClearPendingOpenApp() => PendingNavigation.Clear();
+
+    private async Task TryOpenPendingAppAsync(List<CefTabInfo> tabs, CancellationToken ct)
+    {
+        if (!PendingNavigation.TryBeginCheck(Environment.TickCount64, out var appId, out var version)) return;
+
+        // SharedJSContext executes Steam URLs. The displayed library page belongs to GamepadUI.
+        foreach (var target in tabs.Where(IsBpmMainTarget))
+        {
+            if (string.IsNullOrEmpty(target.Id) || string.IsNullOrEmpty(target.WebSocketDebuggerUrl)) continue;
+            var activeAppId = await EvaluateReturnAsync(target.Id, target.WebSocketDebuggerUrl,
+                "String(window.__LuaToolsBpmReady === true && window.__LuaToolsBpm && window.__LuaToolsBpm.state && window.__LuaToolsBpm.state.appid || '')", ct);
+            if (activeAppId == appId.ToString(CultureInfo.InvariantCulture))
+            {
+                PendingNavigation.Complete(version);
+                _log.LogInformation("Reopened library page for app {AppId} after Big Picture restart", appId);
+                return;
+            }
+        }
+
+        var shared = tabs.FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
+        if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl)) return;
+        if (!PendingNavigation.TryMarkSent(version, Environment.TickCount64)) return;
+
+        var expr = "(function(id){try{var r=SteamClient.URL.ExecuteSteamURL('steam://open/games/details/'+id);" +
+            "if(r&&typeof r.catch==='function')r.catch(function(){});return 'sent';}catch(e){return 'err:'+String(e);}})(" +
+            appId.ToString(CultureInfo.InvariantCulture) + ")";
+        var result = await EvaluateReturnAsync(shared.Id, shared.WebSocketDebuggerUrl, expr, ct);
+        _log.LogDebug("Pending open app {AppId}: {Result}", appId, result);
+    }
+
     private readonly SteamService _steam;
     private readonly ILogger<CefInjectorService> _log;
     private CancellationTokenSource? _cts;
     private string _luatoolsJs = "";
     private string _polyfillJs = "";
+    // Big Picture mod: script injected into the GamepadUI shell window (library game pages).
+    private string _bpmJs = "";
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
 
     // Persistent CDP WebSocket per tab (keyed by tab id), reused across calls so the fast RPC-drain
@@ -85,6 +132,18 @@ public class CefInjectorService : IHostedService
         {
             _polyfillJs = BuildInlinePolyfill();
         }
+
+        // Big Picture mod: optional library-page script (luatools-bpm.js). Missing = feature off.
+        var bpmPath = FindBpmJs();
+        if (bpmPath is not null && File.Exists(bpmPath))
+        {
+            _bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
+            _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", _bpmJs.Length);
+        }
+        else
+        {
+            _bpmJs = "";
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
@@ -131,10 +190,30 @@ public class CefInjectorService : IHostedService
                         // cycle instead (window.__LuaToolsReady, set as the last statement of luatools.js's
                         // main IIFE) and re-inject whenever it's gone.
                         var script = _polyfillJs + "\n" + _luatoolsJs;
+                        var bpmScript = _bpmJs.Length > 0 ? _polyfillJs + "\n" + _bpmJs : "";
                         var live = new List<(string, string)>();
                         var seen = new HashSet<string>();
                         foreach (var tab in tabs)
                         {
+                            if (string.IsNullOrEmpty(tab.WebSocketDebuggerUrl) || string.IsNullOrEmpty(tab.Id)) continue;
+
+                            // Retain the shared-context socket used for restart navigation and installation.
+                            if (string.Equals(tab.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase))
+                                seen.Add(tab.Id!);
+
+                            // Big Picture mod: inject luatools-bpm.js (library game page UI) into the
+                            // GamepadUI main window target. Desktop pages and the store webview never
+                            // match IsBpmMainTarget, and the BPM shell is never store.steampowered.com.
+                            if (bpmScript.Length > 0 && IsBpmMainTarget(tab))
+                            {
+                                seen.Add(tab.Id!);
+                                var aliveBpm = await EvaluateReturnAsync(tab.Id!, tab.WebSocketDebuggerUrl!, "String(window.__LuaToolsBpmReady === true)", ct);
+                                if (aliveBpm != "true")
+                                    await EvaluateAsync(tab.Id!, tab.WebSocketDebuggerUrl!, bpmScript, ct);
+                                live.Add((tab.Id!, tab.WebSocketDebuggerUrl!));
+                                continue;
+                            }
+
                             // Inject into ALL store pages, not just /app/ game pages: the store-wide header
                             // icon (and the "games added since last restart" popup, which only fires on the
                             // store home) need luatools.js present on the home page too. Steam boots straight
@@ -161,6 +240,10 @@ public class CefInjectorService : IHostedService
                         // Drop persistent sockets for tabs that have gone away.
                         foreach (var stale in _sockets.Keys.Where(k => !seen.Contains(k)).ToList())
                             EvictSocket(stale);
+
+                        // Big Picture mod: if a mod restart asked to land on a game page, drive it from
+                        // SharedJSContext once the relaunched client exposes CDP again (throttled ~2s).
+                        await TryOpenPendingAppAsync(tabs, ct);
                     }
                 }
 
@@ -185,7 +268,7 @@ public class CefInjectorService : IHostedService
         try
         {
             var pendingJson = await EvaluateReturnAsync(tabId, wsUrl,
-                "JSON.stringify(Object.values(window.Millennium._pending||{}).map(function(r){return{m:r.method,a:JSON.stringify(r.args)}}))", ct);
+                "JSON.stringify(Object.keys(window.Millennium._pending||{}).map(function(k){var r=window.Millennium._pending[k];return{k:k,m:r.method,a:JSON.stringify(r.args)}}))", ct);
 
             if (string.IsNullOrWhiteSpace(pendingJson) || pendingJson == "[]" || pendingJson == "null")
                 return;
@@ -207,15 +290,29 @@ public class CefInjectorService : IHostedService
                 }
             }
 
+            var keysArray = JsonSerializer.Serialize(pending.Select(p => p.k ?? "").ToArray());
             var respArray = JsonSerializer.Serialize(responses);
+            // Deliver straight into the page's pending promise resolvers. The old path wrote into
+            // _readyResponses and relied on a 50 ms page timer to pick it up; Chrome throttles timers
+            // hard in the hidden Big Picture store webview, so that timer could take minutes to settle.
+            // The fallback keeps older polyfills working when __ltDeliver is absent.
             await EvaluateReturnAsync(tabId, wsUrl,
-                "(function(r){var ks=Object.keys(window.Millennium._pending);for(var i=0;i<ks.length&&i<r.length;i++){var id=ks[i];window.Millennium._readyResponses[id]=r[i];delete window.Millennium._pending[id];}})(" + respArray + ");", ct);
+                "(function(ks,rr){var M=window.Millennium;if(!M)return;for(var i=0;i<ks.length;i++){var id=ks[i];try{if(typeof M.__ltDeliver==='function'){M.__ltDeliver(id,rr[i]);}else{M._readyResponses[id]=rr[i];delete M._pending[id];}}catch(e){}}})(" + keysArray + "," + respArray + ");", ct);
         }
         catch { }
     }
 
     private async Task<string> CallBackendMethod(string method, string argsRaw)
     {
+        // Big Picture mod: hot-reload install flow. After LuaTools writes <appid>.lua, BetterSteamTools
+        // hot-reloads the license into the running Steam (no restart needed) but Steam's library
+        // overview cache doesn't always show the new game yet. Steam's own install dialog works
+        // anyway: wait until the running client reports the app as subscribed, then ask
+        // SharedJSContext to execute steam://install/<appid>. The BPM page cannot call
+        // SteamClient.URL directly (its SteamClient has no URL member).
+        if (method == "InstallSteamApp")
+            return await InstallSteamAppViaSharedContext(argsRaw ?? "{}");
+
         var methodMap = new Dictionary<string, (string HttpMethod, string Path)>
         {
             ["HasLuaToolsForApp"] = ("GET", "/has/{appid}"),
@@ -234,6 +331,16 @@ public class CefInjectorService : IHostedService
             ["OpenSettings"] = ("POST", "/open/settings"),
             ["OpenFix"] = ("POST", "/open/fix/{appid}"),
             ["RestartSteam"] = ("POST", "/restart-steam"),
+            // Big Picture mod: kill Steam and relaunch with -gamepadui so Big Picture comes back.
+            ["RestartSteamBigPicture"] = ("POST", "/restart-steam-bigpicture"),
+            // Big Picture mod: open a hot-added game's library page in Big Picture without restarting.
+            ["OpenSteamAppPage"] = ("POST", "/open-app/{appid}"),
+            // Big Picture mod: LuaTools fixes (Denuvo/OnlineFix/Rockstar/generic) on the game page.
+            ["GetGameFixes"] = ("GET", "/fixes/{appid}"),
+            ["ApplyGameFix"] = ("POST", "/fixes/{appid}/apply"),
+            ["GetGameFixStatus"] = ("GET", "/fixes/{appid}/status?fix={fix}"),
+            ["CancelGameFix"] = ("POST", "/fixes/{appid}/cancel"),
+            ["RevertGameFix"] = ("POST", "/fixes/{appid}/revert"),
             // Open an external URL (Discord link, etc.), and check-for-updates. Also route
             // through the bridge (previously used a dead direct-fetch to a proxy port).
             ["OpenExternalUrl"] = ("POST", "/open-url"),
@@ -278,6 +385,49 @@ public class CefInjectorService : IHostedService
         }
     }
 
+    private async Task<string> InstallSteamAppViaSharedContext(string argsRaw)
+    {
+        long appId = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(argsRaw);
+            if (doc.RootElement.TryGetProperty("appid", out var a))
+            {
+                if (a.ValueKind == JsonValueKind.Number) appId = a.GetInt64();
+                else if (a.ValueKind == JsonValueKind.String) long.TryParse(a.GetString(), out appId);
+            }
+        }
+        catch { }
+        if (appId <= 0) return JsonSerializer.Serialize(new { success = false, error = "appid required" });
+
+        try
+        {
+            var tabsJson = await _http.GetStringAsync(CefDebugUrl);
+            var tabs = JsonSerializer.Deserialize<List<CefTabInfo>>(tabsJson, JsonOpts) ?? new();
+            var shared = tabs.FirstOrDefault(t => string.Equals(t.Title, "SharedJSContext", StringComparison.OrdinalIgnoreCase));
+            if (shared is null || string.IsNullOrEmpty(shared.Id) || string.IsNullOrEmpty(shared.WebSocketDebuggerUrl))
+                return JsonSerializer.Serialize(new { success = false, error = "SharedJSContext target not found" });
+
+            // Wait up to 6s for BetterSteamTools' hot reload to make the app subscribed, then open
+            // Steam's native install dialog. This is the no-restart path: the user just presses
+            // Install in the dialog that appears in Big Picture. ExecuteSteamURL is not awaited
+            // (it can stay pending), the call itself is what opens the dialog.
+            var expr =
+                "(async()=>{try{for(var i=0;i<30;i++){var ok=false;try{ok=await SteamClient.Apps.GetIsSubscribedApp(" +
+                appId +
+                ");}catch(e){}if(ok){try{SteamClient.URL.ExecuteSteamURL('steam://install/" +
+                appId +
+                "');}catch(e){return 'urlfail:'+e;}return 'ok';}await new Promise(function(r){setTimeout(r,200);});}return 'not-owned';}catch(e){return 'err:'+e;}})()";
+            var result = await EvaluateReturnAsync(shared.Id!, shared.WebSocketDebuggerUrl!, expr, CancellationToken.None, awaitPromise: true);
+            if (result == "ok") return JsonSerializer.Serialize(new { success = true });
+            return JsonSerializer.Serialize(new { success = false, error = string.IsNullOrWhiteSpace(result) ? "install dialog did not open" : result });
+        }
+        catch (Exception ex)
+        {
+            return JsonSerializer.Serialize(new { success = false, error = ex.Message });
+        }
+    }
+
     /// <summary>Return the reused (or freshly opened) CDP socket for a tab. Throws if the connect fails.
     /// The caller evicts on any exception.</summary>
     private async Task<ClientWebSocket> GetSocketAsync(string tabId, string wsUrl, CancellationToken ct)
@@ -305,13 +455,13 @@ public class CefInjectorService : IHostedService
     /// frames until that id comes back, skipping any interleaved event frames. On any socket error the
     /// connection is evicted so the next call transparently reopens a fresh one (same net behavior as the
     /// old open-per-call code, minus the handshake cost on the happy path).</summary>
-    private async Task<string> EvaluateReturnAsync(string tabId, string wsUrl, string expression, CancellationToken ct)
+    private async Task<string> EvaluateReturnAsync(string tabId, string wsUrl, string expression, CancellationToken ct, bool awaitPromise = false)
     {
         try
         {
             var ws = await GetSocketAsync(tabId, wsUrl, ct);
             int id = ++_cdpId;
-            var cmd = new { id, method = "Runtime.evaluate", @params = new { expression, returnByValue = true } };
+            var cmd = new { id, method = "Runtime.evaluate", @params = new { expression, returnByValue = true, awaitPromise } };
             var json = JsonSerializer.Serialize(cmd);
             await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json)), WebSocketMessageType.Text, true, ct);
 
@@ -375,14 +525,41 @@ public class CefInjectorService : IHostedService
         string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         // The frontend is no longer bundled with the app. PluginInstallerService downloads it from
         // GitHub releases into %AppData%\LuaToolsGui\plugin. If it isn't installed yet, nothing injects.
+        // Big Picture mod: %AppData%\LuaToolsGui\bpm-mod\luatools.js wins over the plugin copy, so plugin
+        // auto-updates (which rewrite the plugin folder) don't undo the mod.
         string[] candidates =
         {
+            Path.Combine(appData, "LuaToolsGui", "bpm-mod", "luatools.js"),
             Path.Combine(appData, "LuaToolsGui", "plugin", "public", "luatools.js"),
             Path.Combine(appData, "LuaToolsGui", "plugin", "luatools.js"),
         };
         foreach (var path in candidates)
             if (File.Exists(path)) return path;
         return null;
+    }
+
+    private string? FindBpmJs()
+    {
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string[] candidates =
+        {
+            Path.Combine(appData, "LuaToolsGui", "bpm-mod", "luatools-bpm.js"),
+            Path.Combine(appData, "LuaToolsGui", "plugin", "public", "luatools-bpm.js"),
+        };
+        foreach (var path in candidates)
+            if (File.Exists(path)) return path;
+        return null;
+    }
+
+    /// <summary>True for the main Big Picture / GamepadUI CEF window target. Its CDP URL keeps the
+    /// creation flags: about:blank?createflags=...&amp;useragent=Valve%20Steam%20Gamepad. Popup targets
+    /// (MainMenu, QuickAccess, notification toasts) use browserViewpopup=1 and no Gamepad user-agent.</summary>
+    private static bool IsBpmMainTarget(CefTabInfo tab)
+    {
+        var url = tab.Url ?? "";
+        return url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)
+            && url.Contains("useragent=Valve%20Steam%20Gamepad", StringComparison.OrdinalIgnoreCase)
+            && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
     }
 
     private string? FindPolyfillJs()
@@ -411,28 +588,30 @@ public class CefInjectorService : IHostedService
         return @"
 (function(){
 var real=window.Millennium;
-var pending={},ready={},reqId=0;
+if(real && real.__ltBridgeInstalled) return;
+var pending={},ready={},resolvers={},reqId=0;
 function ltCall(p,m,a){
   var i='_ltr_'+(++reqId);
   pending[i]={method:m,args:a,ts:Date.now()};
-  return new Promise(function(rv,rj){
-    var mx=100;
-    function ck(){
-      var r=ready[i];
-      if(r!==undefined){delete ready[i];if(r.e){rj(new Error(r.e))}else{rv(r.v)}return}
-      if(--mx>0){setTimeout(ck,50)}else{delete pending[i];rv({success:true})}
-    }
-    ck();
-  });
+  return new Promise(function(rv,rj){resolvers[i]={rv:rv,rj:rj};});
+}
+function ltDeliver(i,r){
+  var x=resolvers[i];
+  if(!x)return;
+  delete resolvers[i];
+  delete pending[i];
+  if(r&&r.e){x.rj(new Error(r.e));}else{x.rv(r?r.v:undefined);}
 }
 if(real&&typeof real.callServerMethod==='function'){
   var realCall=real.callServerMethod.bind(real);
   real.callServerMethod=function(p,m,a){return p==='luatools'?ltCall(p,m,a):realCall(p,m,a)};
   real._pending=pending;
   real._readyResponses=ready;
+  real.__ltDeliver=ltDeliver;
+  real.__ltBridgeInstalled=true;
   window.Millennium=real;
 }else{
-  window.Millennium={_pending:pending,_readyResponses:ready,callServerMethod:function(p,m,a){return ltCall(p,m,a)}};
+  window.Millennium={_pending:pending,_readyResponses:ready,__ltDeliver:ltDeliver,__ltBridgeInstalled:true,callServerMethod:function(p,m,a){return ltCall(p,m,a)}};
 }
 })();
 ";
@@ -453,6 +632,7 @@ internal class CefTabInfo
 
 internal class PendingRequest
 {
+    public string? k { get; set; }
     public string? m { get; set; }
     public string? a { get; set; }
 }

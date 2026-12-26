@@ -214,16 +214,12 @@ public partial class App : Application
         if (!_updateFlowGate.Wait(0)) return; // another run already in progress
         try
         {
-            // 1) Stage + immediately apply any app update, before touching the plugin at all.
-            //    ApplyAndRestart() terminates this process; the relaunched instance (launched with
-            //    --tray-locked) re-enters this same flow via OnStartup once it's already current, so this
-            //    run's job ends here. There is nothing safe left for THIS process to do.
-            try { await Updates.CheckAndStageAsync(); } catch { /* offline / not installed */ }
-            if (Updates.HasStagedUpdate)
-            {
-                Dispatcher.Invoke(() => Updates.ApplyAndRestart(new[] { "--minimized", "--tray-locked" }));
-                return;
-            }
+            // 1) LuaTools BPM Mod: the mod ships a patched LuaTools.dll built for this exact LuaTools
+            //    version. The automatic Velopack self-update would replace the whole current\ folder and
+            //    silently drop the mod (the plugin patcher can even restart Steam for it), so the
+            //    automatic app update is skipped in this modded build. Manual "check for updates" in
+            //    Settings still works; after a manual LuaTools update, re-run the mod installer.
+            //    (Original block: await Updates.CheckAndStageAsync(); if (Updates.HasStagedUpdate) ApplyAndRestart.)
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.
             try

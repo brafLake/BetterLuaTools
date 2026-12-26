@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using LuaToolsGui.Models;
 
 namespace LuaToolsGui.Services.Downloads;
@@ -25,7 +26,8 @@ public class ManifestJobFactory(
     DepotDownloaderService depotTool,
     SteamDepotInfo depotInfo,
     SteamAutoCrackService sac,
-    AppliedFixIndexService fixIndex)
+    AppliedFixIndexService fixIndex,
+    LuaVault vault)
 {
     // ── Job builders ─────────────────────────────────────────────────
 
@@ -46,7 +48,7 @@ public class ManifestJobFactory(
             covers.GetLocalPath(appId),
             (_, progress, ct) => needsKey
                 ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
-                : api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct),
+                : DownloadManifestWithFallbackAsync(appId, sourceName, gameName, progress, ct),
             (file, _, _) => Task.FromResult(InstallManifest(file, appId, title)),
             confirm,
             onFinished,
@@ -102,13 +104,127 @@ public class ManifestJobFactory(
                 if (!isManifestSlot && library.GetInstallDir(appId) is null)
                     throw new DownloadAbortedException(
                         string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName));
-                return api.DownloadDenuvoAsync(fixId, slot, fallbackName, progress, ct);
+                return DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
             },
             (file, _, _) => Task.FromResult(isManifestSlot
                 ? InstallDenuvoManifest(file, appId, gameName)
                 : ApplyDenuvoFix(file, appId, fixId, gameName)),
             ConfirmAsync: null,
             OnFinished: onFinished);
+    }
+
+    // ── Offline fallbacks (lua.tools daily limit / network) ────────────────────
+    // When the lua.tools API refuses a download (e.g. "Daily limit reached (25/day)") the add/fix
+    // still works from what this machine already has: the game lua / pinned build lua in the local
+    // luavault, and fix zips/manifests from the local fixcache (filled by every successful download).
+    // No server request is attempted in the fallback path.
+
+    private static string FixCachePath(string fixId, string slot, string fallbackName)
+    {
+        string root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "LuaToolsGui", "fixcache", SafeFixKey(fixId));
+        string ext = Path.GetExtension(fallbackName);
+        if (string.IsNullOrEmpty(ext)) ext = ".bin";
+        return Path.Combine(root, slot + ext);
+    }
+
+    private static void SaveFixCache(string cachePath, string sourcePath)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(cachePath)!);
+            File.Copy(sourcePath, cachePath, overwrite: true);
+        }
+        catch { /* cache is best-effort */ }
+    }
+
+    private static string StageTextFile(string fileName, string text)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "LuaToolsGui", "downloads");
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, Guid.NewGuid().ToString("N") + "_" + fileName);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    /// <summary>Local luavault text for this app: a specific pinned build when buildId is given, else
+    /// the plain "default" variant (or the newest stored one). Null when the vault has nothing.</summary>
+    private string? TryGetVaultLua(long appId, string? buildId = null)
+    {
+        try
+        {
+            var variants = vault.GetVariants(appId);
+            if (variants.Count == 0) return null;
+            LuaVariant? pick = !string.IsNullOrWhiteSpace(buildId)
+                ? variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Build && v.BuildId == buildId)
+                : (variants.FirstOrDefault(v => v.Kind == LuaVariantKind.Default) ?? variants[0]);
+            if (pick is null) return null;
+            string text = vault.ReadText(appId, pick.Hash);
+            return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+        catch { return null; }
+    }
+
+    private async Task<DownloadedFile> DownloadManifestWithFallbackAsync(
+        long appId, string sourceName, string? gameName, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        try
+        {
+            return await api.DownloadManifestAsync(appId.ToString(), sourceName, gameName, progress, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            string? vaultText = TryGetVaultLua(appId);
+            if (vaultText is null) throw;
+            PluginLog.Log($"ManifestDownload appid={appId}: server failed ({ex.Message}); using local luavault lua");
+            string staged = StageTextFile($"{appId}.lua", vaultText);
+            return new DownloadedFile(staged, $"{appId}.lua");
+        }
+    }
+
+    private async Task<DownloadedFile> DownloadDenuvoWithFallbackAsync(
+        string fixId, string slot, string fallbackName, long appId, string fixTitle,
+        IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        string cache = FixCachePath(fixId, slot, fallbackName);
+        try
+        {
+            var file = await api.DownloadDenuvoAsync(fixId, slot, fallbackName, progress, ct);
+            SaveFixCache(cache, file.FilePath);
+            return file;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            // 1) same slot downloaded successfully before: replay from the local fix cache.
+            if (File.Exists(cache) && new FileInfo(cache).Length > 0)
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "LuaToolsGui", "downloads");
+                Directory.CreateDirectory(dir);
+                string staged = Path.Combine(dir, Guid.NewGuid().ToString("N") + "_" + fallbackName);
+                File.Copy(cache, staged, overwrite: true);
+                PluginLog.Log($"DenuvoDownload fix={fixId} slot={slot}: server failed ({ex.Message}); using local fix cache");
+                return new DownloadedFile(staged, fallbackName);
+            }
+            // 2) manifest slot: the pinned build lua may already be in the luavault (captured when the
+            //    fix was installed before). Match the build id in the filename ("<appid>_<buildid>.lua")
+            //    or in the fix title (the API uses the build id as title).
+            if (slot == "manifest")
+            {
+                var m = Regex.Match(fallbackName ?? "", @"(\d{6,})(?!.*\d)");
+                if (!m.Success) m = Regex.Match(fixTitle ?? "", @"(\d{6,})");
+                string? vaultText = m.Success ? TryGetVaultLua(appId, m.Groups[1].Value) : null;
+                if (vaultText is not null)
+                {
+                    PluginLog.Log($"DenuvoDownload fix={fixId} slot=manifest: server failed ({ex.Message}); using luavault build {m.Groups[1].Value}");
+                    string staged = StageTextFile(fallbackName ?? "manifest.lua", vaultText);
+                    return new DownloadedFile(staged, fallbackName ?? "manifest.lua");
+                }
+            }
+            throw;
+        }
     }
 
     /// <summary>
