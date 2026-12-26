@@ -5,6 +5,7 @@
 #
 #   watch-upstream.sh install   sign in to GitHub with a code in the browser and check every hour
 #   watch-upstream.sh check     look now (what cron runs)
+#   watch-upstream.sh rehearse  pretend a new version came out: the whole work is done and tested, nothing is published
 #   watch-upstream.sh test      start the bot even with nothing new; it then ends by itself, publishing nothing
 #
 # The login is kept apart from any other on the server, in ~/.betterluatools-watch, readable by this user only.
@@ -44,12 +45,14 @@ keep_login() {
   [ "$status" != 401 ] || say "the GitHub login is no longer valid: run '$0 install'"
 }
 
+# start_bot WHY [INPUTS]
 start_bot() {
-  local token status
+  local token status body="{\"ref\":\"$branch\"}"
+  [ -z "${2:-}" ] || body="{\"ref\":\"$branch\",\"inputs\":{$2}}"
   token=$("$gh" auth token 2>/dev/null) || { say "not signed in: run '$0 install'"; exit 1; }
   # Through a pipe, so the login never shows in the process list.
   status=$(printf 'Authorization: Bearer %s' "$token" | curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST -H @- -H 'Accept: application/vnd.github+json' \
-    "$api/repos/$repo/actions/workflows/upstream-bot.yml/dispatches" -d "{\"ref\":\"$branch\"}") || status=000
+    "$api/repos/$repo/actions/workflows/upstream-bot.yml/dispatches" -d "$body") || status=000
   case $status in
     20?) say "bot started: $1" ;;
     401|403|404) say "GitHub refused the login ($status): run '$0 install' again"; exit 1 ;;
@@ -96,6 +99,15 @@ get_gh() {
   rm -rf "$tmp"
 }
 
+# The commit before the current BetterSteamTools release stands in for the new version.
+rehearse() {
+  local parent
+  release madoiscool/BetterSteamTools
+  parent=$(sed -n '/"parents"/,$p' <<<"$body" | sed -n 's/.*"sha": *"\([0-9a-f]\{40\}\)".*/\1/p' | head -n1)
+  [ -n "$parent" ] || { say 'no earlier commit to rehearse with'; exit 1; }
+  start_bot "rehearsal with BetterSteamTools ${parent:0:7}, nothing will be published" "\"publish\":\"false\",\"dll_commit\":\"$parent\""
+}
+
 install() {
   local self=$dir/watch-upstream.sh
   umask 077
@@ -117,6 +129,7 @@ mkdir -p "$dir" && chmod 700 "$dir"
 case ${1:-check} in
   install) install ;;
   check) check ;;
+  rehearse) rehearse ;;
   test) start_bot test ;;
-  *) echo "usage: $0 install | check | test"; exit 2 ;;
+  *) echo "usage: $0 install | check | rehearse | test"; exit 2 ;;
 esac
