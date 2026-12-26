@@ -154,15 +154,18 @@ try {
     $app = Join-Path $install 'current'
     $exe = Join-Path $app 'LuaTools.exe'
     Assert-That (Test-Path -LiteralPath $exe) 'o programa foi instalado'
-    if (-not (Get-Process LuaTools -ErrorAction SilentlyContinue)) { Start-Process -FilePath $exe -ArgumentList '--minimized' }
+    # By path: the original, still open, has the same name and answers at the same address.
+    $ours = { @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count -gt 0 }
+    if (-not (& $ours)) { Start-Process -FilePath $exe -ArgumentList '--minimized' }
+    if ($Migrate) {
+        Assert-That (Wait-Until { (& $ours) -and @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
+    }
     Assert-That (Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:6767/has/480' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } } 240) 'o programa abriu e responde'
     foreach ($js in @('luatools.js', 'luatools-bpm.js')) {
         Assert-That (Test-Hash (Join-Path $app "btl\frontend\$js") (Join-Path $appData "bpm-mod\$js")) "$js no lugar"
     }
 
     if ($Migrate) {
-        Assert-That (Wait-Until { $all = @(Get-Process LuaTools -ErrorAction SilentlyContinue); $all.Count -gt 0 -and @($all | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
-        Assert-That (Wait-Until { Test-Api 570 } 60) 'e responde'
         foreach ($id in 570, 730) { Assert-That (Invoke-App 'GET' "/has/$id").exists "o jogo $id da biblioteca antiga aparece no nosso" }
         Assert-Library 'depois de instalar'
         if ([IO.File]::ReadAllText($toml) -match 'stplug-in') { Write-Step '[ok] a DLL le tambem a pasta do LuaTools' }
