@@ -31,6 +31,34 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// background thread, so handlers must marshal to the UI thread.</summary>
     public event Action<long>? Installed;
 
+    /// <summary>Raised (with the appid) when a game was taken out, from Steam or from the Manage page. Same
+    /// threading as <see cref="Installed"/>.</summary>
+    public event Action<long>? Removed;
+
+    /// <summary>Take a game out: its lua, a switched-off copy of it, and its "recently added" entry. Steam
+    /// notices by itself. Returns the files deleted; throws when one cannot be.</summary>
+    public IReadOnlyList<string> Remove(long appId)
+    {
+        try { cache.RemoveLoadedAppId(appId); } catch { /* the notification is cosmetic */ }
+        var deleted = steam.StPlugInDir is { } dir ? DeleteLuas(dir, appId) : [];
+        if (deleted.Count > 0)
+            try { Removed?.Invoke(appId); } catch { /* a subscriber must not undo a removal */ }
+        return deleted;
+    }
+
+    internal static IReadOnlyList<string> DeleteLuas(string stPlugInDir, long appId)
+    {
+        var deleted = new List<string>();
+        foreach (string name in new[] { $"{appId}.lua", $"{appId}.lua.disabled" })
+        {
+            string path = Path.Combine(stPlugInDir, name);
+            if (!File.Exists(path)) continue;
+            File.Delete(path);
+            deleted.Add(path);
+        }
+        return deleted;
+    }
+
     // "386940_18234567.lua" → "18234567". A plain "386940.lua" has no build id → null.
     [GeneratedRegex(@"^\s*\d+_(\d+)\s*$")]
     private static partial Regex BuildIdRegex();

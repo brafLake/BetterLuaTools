@@ -197,6 +197,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     private readonly ToastService _toast;
     private readonly SettingsService _settings;
     private readonly SteamlessService _steamless;
+    private readonly LuaInstaller _installer;
 
     private List<LuaTileViewModel> _all = [];
     private CancellationTokenSource? _prefetchCts;
@@ -288,8 +289,9 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     public ManageViewModel(SteamService steam, SteamAppListCache appList, SteamAppInfoCache appInfo,
         CoverCache covers, ToastService toast, SettingsService settings,
-        SteamlessService steamless)
+        SteamlessService steamless, LuaInstaller installer)
     {
+        _installer = installer;
         _steam = steam;
         _appList = appList;
         _appInfo = appInfo;
@@ -460,7 +462,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             MessageBoxImage.Warning);
         if (result != MessageBoxResult.OK) return;
 
-        if (!TryDeleteFile(tile.FilePath, tile.Name)) return;
+        if (!TryDelete(tile)) return;
         RemoveTile(tile);
     }
 
@@ -490,7 +492,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         int failed = 0;
         foreach (var t in targets)
         {
-            if (TryDeleteFile(t.FilePath, t.Name, silent: true))
+            if (TryDelete(t, silent: true))
             {
                 t.SelectionChanged = null;
                 _all.Remove(t);
@@ -510,18 +512,22 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         // No restart prompt: OST/BST watch config/stplug-in, so deleting a lua un-applies it live.
     }
 
-    /// <summary>Delete one lua file; returns false (and warns, unless silent) on failure.</summary>
-    private static bool TryDeleteFile(string path, string name, bool silent = false)
+    /// <summary>True while this game is on the page: it was removed elsewhere if its lua is gone.</summary>
+    public bool Lists(long appId) => _all.Any(t => t.AppId == appId);
+
+    /// <summary>Take one game out; returns false (and warns, unless silent) on failure.</summary>
+    private bool TryDelete(LuaTileViewModel tile, bool silent = false)
     {
         try
         {
-            if (File.Exists(path)) File.Delete(path);
+            _installer.Remove(tile.AppId);
+            if (File.Exists(tile.FilePath)) File.Delete(tile.FilePath); // a name like 0220.lua
             return true;
         }
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
+                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, tile.Name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
                     MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }

@@ -509,6 +509,19 @@ public partial class App : Application
             if (await appInfo.EnsureFullDetailsAsync(appId))
                 await home.RefreshLibraryAsync();
         });
+        // A game removed inside Steam disappears here too. Later, so the Manage page has already dropped the
+        // games it removed itself: reading it all again would clear what is selected there.
+        bool removalPending = false;
+        luaInstaller.Removed += appId => Dispatcher.InvokeAsync(async () =>
+        {
+            if (manage.Lists(appId)) _ = manage.LoadAsync();
+            if (removalPending) return; // one refresh for many
+            removalPending = true;
+            await Task.Delay(200);
+            removalPending = false;
+            _ = builds.LoadAsync();
+            await home.RefreshLibraryAsync();
+        }, System.Windows.Threading.DispatcherPriority.Background);
 
         // Links to open: the one from the command line (first launch), then any left by instances that
         // exited while this one was still starting. The listener is wired only now, so a link that

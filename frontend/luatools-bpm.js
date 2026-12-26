@@ -1030,6 +1030,8 @@
         } catch (_) {}
         if (state.appid === appid && !(p && p.success === true)) retrySoon();
         applyFixesPayload(appid, p); // ignores invalid payloads, keeping the cache
+        // One provider has not answered yet, so its fixes are missing from this list.
+        if (state.appid === appid && p && p.partial === true) retrySoon();
       },
       retrySoon,
     );
