@@ -14,6 +14,21 @@ public class FixesFromSteamTests
         (_, _, _) => throw new NotSupportedException(), (_, _, _) => throw new NotSupportedException()))
     { Status = status, Message = message };
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LateRevertResponseKeepsNewApply(bool hadPreviousApply)
+    {
+        var jobs = new System.Collections.Concurrent.ConcurrentDictionary<string, BpmFixTracker>();
+        const string key = "220:fix";
+        if (hadPreviousApply) jobs[key] = new() { FixItem = Item(DownloadStatus.Completed) };
+        jobs.TryGetValue(key, out var previous);
+        var next = jobs[key] = new BpmFixTracker();
+        HttpServerService.ForgetAfterRevert(jobs, key, previous);
+        Assert.True(jobs.TryGetValue(key, out var current));
+        Assert.Same(next, current);
+    }
+
     [Fact]
     public void BetweenTheLuaAndTheFilesTheFixIsStillRunning()
     {

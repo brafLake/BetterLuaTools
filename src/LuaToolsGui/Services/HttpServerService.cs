@@ -955,7 +955,7 @@ public class HttpServerService : IHostedService
         }
         catch (Exception ex)
         {
-            _bpmFixJobs.TryRemove(key, out _);
+            _bpmFixJobs.TryRemove(new KeyValuePair<string, BpmFixTracker>(key, tracker));
             return (200, JsonErr(ex.Message));
         }
         return (200, Json(new { success = true, fix = fix.Id, status = tracker.Status() }));
@@ -996,6 +996,13 @@ public class HttpServerService : IHostedService
         return (200, Json(new { success = true, cancelled, status = tr.Status() }));
     }
 
+    internal static void ForgetAfterRevert(ConcurrentDictionary<string, BpmFixTracker> jobs, string key, BpmFixTracker? active)
+    {
+        // A new apply can replace the entry while the revert response is pending.
+        if (active is not null && !active.IsActive)
+            jobs.TryRemove(new KeyValuePair<string, BpmFixTracker>(key, active));
+    }
+
     private async Task<(int, string)> HandleRevertFix(long appId, HttpListenerRequest req)
     {
         string fixId = "", gameName = "";
@@ -1013,9 +1020,7 @@ public class HttpServerService : IHostedService
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
         var queue = _services.GetRequiredService<DownloadQueue>();
         var key = FixJobKey(appId, fixId);
-        // Never revert on top of an in-flight apply, and never drop the tracker the UI is polling.
-        if (_bpmFixJobs.TryGetValue(key, out var active) && active.IsActive)
-            return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
+        BpmFixTracker? active;
         if (string.IsNullOrWhiteSpace(gameName)) gameName = appId.ToString(CultureInfo.InvariantCulture);
         // A big revert (or one waiting for another install) outlives the page's request. Answer
         // "reverting" in that case and let the page ask again: it joins the same revert, so a slow
@@ -1024,6 +1029,9 @@ public class HttpServerService : IHostedService
         Task<JobResult> revert;
         lock (_bpmFixJobsGate)
         {
+            // Never revert on top of an in-flight apply, and never drop the tracker the UI is polling.
+            if (_bpmFixJobs.TryGetValue(key, out active) && active.IsActive)
+                return (200, Json(new { success = true, ok = false, code = "running", message = "" }));
             if (!_bpmReverts.TryGetValue(key, out var pending) || (pending.IsCompleted && !join))
             {
                 // Same install gate as job installs: a revert can no longer interleave with an apply that
@@ -1038,8 +1046,7 @@ public class HttpServerService : IHostedService
         JobResult result;
         try { result = await revert; }
         catch (Exception ex) { return (200, Json(new { success = true, ok = false, message = ex.Message })); }
-        if (active is null || !active.IsActive)
-            _bpmFixJobs.TryRemove(key, out _);
+        ForgetAfterRevert(_bpmFixJobs, key, active);
         return (200, Json(new { success = true, ok = result.Ok, message = result.Message ?? "" }));
     }
 

@@ -20,6 +20,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
 - **Installing our Steam DLL failed when the app was started from PowerShell 7**.
 - **Saving settings or the download history failed** if an antivirus was holding the file at that moment. It tries again.
 - **Doubled brand in the store**: 786 translated strings in `frontend/luatools.js` read "BetterBetterLuaTools". `scripts/check-i18n.py` now fails if it comes back.
