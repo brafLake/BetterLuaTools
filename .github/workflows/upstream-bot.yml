@@ -1,7 +1,7 @@
 name: Upstream bot
 
 # Follows LuaTools and BetterSteamTools. When one of them releases a version: merge it, let the AI adapt our
-# code, run every check, install the result on a clean Windows with Steam, and only then publish the release.
+# code, run every check, try the result on a clean Windows with Steam, let the AI look at that, and only then publish the release.
 # Installed copies update themselves from there. Needs the secret KEY (OpenRouter).
 on:
   schedule:
@@ -12,6 +12,10 @@ on:
         description: Publish the release when everything passes
         type: boolean
         default: true
+      release_now:
+        description: Release our own changes even when upstream has nothing new
+        type: boolean
+        default: false
       dll_commit:
         description: 'Test only: BetterSteamTools commit to use'
         required: false
@@ -32,13 +36,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       DLL_COMMIT: ${{ inputs.dll_commit }}
+      RELEASE_NOW: ${{ inputs.release_now }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - id: check
         shell: powershell
-        run: .\scripts\Invoke-UpstreamBot.ps1 -CheckOnly -DllCommit "$env:DLL_COMMIT"
+        run: .\scripts\Invoke-UpstreamBot.ps1 -CheckOnly -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true')
       - id: day
         shell: bash
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
@@ -68,7 +73,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.KEY }}
         run: |
           if (-not $env:OPENROUTER_API_KEY) { throw 'Falta o segredo KEY.' }
-          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -OutDir "$env:GITHUB_WORKSPACE\out"
+          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -OutDir "$env:GITHUB_WORKSPACE\out"
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
       - if: always() && steps.go.outputs.go
         uses: actions/upload-artifact@v4
@@ -89,7 +94,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.ready
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 80
     permissions:
       contents: read
     steps:
@@ -101,10 +106,43 @@ jobs:
           name: update
           path: out
       - shell: powershell
-        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist"
+        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist" -Evidence "$env:GITHUB_WORKSPACE\evidence"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: evidence
+
+  # The AI reads the steps and logs and looks at the screenshots. On its own machine: the key never meets
+  # the programs under test.
+  confirm:
+    needs: try-it
+    runs-on: windows-2022
+    timeout-minutes: 110
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence
+          path: evidence
+      - run: npm install -g opencode-ai@1.19.6
+      - shell: powershell
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.KEY }}
+        run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict
+          path: evidence/ai-verdict.txt
+          if-no-files-found: ignore
 
   publish:
-    needs: [prepare, try-it]
+    needs: [prepare, confirm]
     if: github.event_name == 'schedule' || inputs.publish
     runs-on: ubuntu-latest
     permissions:
