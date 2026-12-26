@@ -35,6 +35,20 @@ public sealed class LaunchRestoreFailureTests : IDisposable
         File.WriteAllText(path, "[ {");
 
         Assert.Equal("original.exe", Assert.Single(new LaunchModStore(path).Get(42)!.Original).Executable);
+        // And again on the start after that, with nothing saved in between.
+        Assert.Equal("original.exe", Assert.Single(new LaunchModStore(path).Get(42)!.Original).Executable);
+    }
+
+    [Fact]
+    public void ARestoredEditStaysForgotten()
+    {
+        string path = Path.Combine(_root, "mods.json");
+        var store = new LaunchModStore(path);
+        store.Save(42, 1, [new LaunchOption { Executable = "original.exe" }], [new LaunchOption { Executable = "mine.exe" }]);
+        store.Save(42, 1, [new LaunchOption { Executable = "original.exe" }], [new LaunchOption { Executable = "mine.exe" }]);
+        store.Remove(42);
+
+        Assert.Null(new LaunchModStore(path).Get(42));
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

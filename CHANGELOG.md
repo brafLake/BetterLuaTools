@@ -6,6 +6,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- A read-only Steam DLL no longer stops the install, and an older or newer version of our DLL is never taken for the official one.
+- A launch option you restored no longer comes back when the app is opened again.
 - The app's Fixes page lists an applied fix that no source offers any more, so it can still be reverted.
 - A game removed before this update no longer shows its manifest-only fix as still applied.
 - If the file that stores your original launch options is damaged, they are now recovered from its backup.

@@ -112,9 +112,10 @@ function Start-SteamLikeUser([string]$SteamRoot, [bool]$BigPicture) {
     }
 }
 
-function Test-FileText([string]$Path, [string]$Text) {
+# Any version of our build: the DLL in Steam may be older or newer than this script.
+function Test-OurDll([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
-    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)).Contains($Text)
+    return [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Path)) -cmatch 'v[0-9]+(\.[0-9]+)*-btl'
 }
 
 # Where [update] and its `enabled` line are; -1 when missing.
@@ -211,7 +212,7 @@ try {
             $stopped = $true
         }
         $steamDll = Join-Path $steamRoot 'OpenSteamTool.dll'
-        if ((Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-FileText $steamDll 'v1.1.1-btl')) {
+        if ((Test-Path -LiteralPath $steamDll -PathType Leaf) -and -not (Test-OurDll $steamDll)) {
             Write-Log 'a Steam ja tem outra versao do BetterSteamTools; os DLLs ficam como estao.'
             $bstNames = @()
         }
@@ -220,7 +221,7 @@ try {
             $bak = Join-Path $BackupDir $name
             $absent = Join-Path $BackupDir ($name + '.absent')
             # Up to 1.0.4 an update saved our own previous DLL as "the original" of a file that never existed.
-            $ownCopy = (Test-Path -LiteralPath $absent -PathType Leaf) -and (Test-FileText $bak 'v1.1.1-btl')
+            $ownCopy = (Test-Path -LiteralPath $absent -PathType Leaf) -and (Test-OurDll $bak)
             if ((Test-Path -LiteralPath $bak -PathType Leaf) -and -not $ownCopy) {
                 Copy-Item -LiteralPath $bak -Destination $dst -Force
                 Write-Log "$name original restaurado."
