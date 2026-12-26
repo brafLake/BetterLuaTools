@@ -1112,7 +1112,7 @@
     return n || String(state.appid || "");
   }
 
-  function onFixClick() {
+  function onFixClick(isTargetCurrent) {
     if (state.fixBusy && state.fixBusy.appid === state.appid) return;
     if (state.fixFlow && state.fixFlow.appid === state.appid && !state.fixFlow.done) {
       // A fix is still running (its progress modal may have been closed with B): show it again.
@@ -1126,6 +1126,9 @@
     state.fixBusy = busy;
     var waiting = null;
     var dismissed = false;
+    function targetStillCurrent() {
+      return !state.destroyed && state.appid === appid && (!isTargetCurrent || isTargetCurrent());
+    }
     // Giving up frees the button at once; a late answer of this request must not free a newer one.
     function dismiss() {
       dismissed = true;
@@ -1133,7 +1136,7 @@
     }
     // A slow provider used to leave the button looking dead for up to 8 s: say what is going on.
     var slow = setTimeout(function () {
-      if (dismissed || state.appid !== appid || (state.modal && !state.modal.closed)) return;
+      if (dismissed || !targetStillCurrent() || (state.modal && !state.modal.closed)) return;
       waiting = openModal({
         title: T("fixPickerTitle"),
         message: T("addChecking"),
@@ -1149,14 +1152,14 @@
     }
     function fallback() {
       done();
-      if (dismissed || state.appid !== appid) return;
+      if (dismissed || !targetStillCurrent()) return;
       if (state.fixes && state.fixes.length) openFixPicker();
       else openAlert(T("fixNone"));
     }
     rpc("GetGameFixes", { appid: appid }, 8000).then(
       function (res) {
         done();
-        if (state.appid !== appid) return;
+        if (!targetStillCurrent()) return;
         if (dismissed) return;
         var p = null;
         try {
@@ -2278,17 +2281,20 @@
     svg.appendChild(path);
     btn.appendChild(svg);
     btn.appendChild(document.createElement("span"));
-    bindActivation(btn, function () {
-      // Steam can already show another game in this same bar before our next tick.
-      var current = findDesktopSlots().some(function (s) {
+    // Steam can already show another game in this same bar before our next tick.
+    // Check the live bar again when the asynchronous lookup completes.
+    function isCurrent() {
+      return findDesktopSlots().some(function (s) {
         return s.before.previousElementSibling === btn && s.overview.appid === state.appid;
       });
-      if (!current) {
+    }
+    bindActivation(btn, function () {
+      if (!isCurrent()) {
         scheduleTick(0);
         return false;
       }
       rememberOpener(btn);
-      onFixClick();
+      onFixClick(isCurrent);
     });
     return btn;
   }

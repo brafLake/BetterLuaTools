@@ -20,6 +20,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 
 ### Fixed
 
+- Changing games in the desktop library while fixes load no longer opens the previous game's menu.
 - Startup now reads the right update setting when TOML section headers have trailing comments, avoiding unnecessary administrator prompts.
 - In Steam, a late revert response no longer makes a new fix disappear from progress and cancellation controls.
 - **Installing our Steam DLL failed when the app was started from PowerShell 7**.
