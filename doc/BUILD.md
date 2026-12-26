@@ -280,16 +280,20 @@ and, when there is one, releases our version of it without anyone stepping in:
    `doc/ARCHITECTURE.md`, our full diff and the upstream changes as context. Then the DLL build, C# tests, JS syntax
    and translations must pass; failures go back to the AI, up to four times. A second, read-only AI pass has to
    approve the result.
-2. **try-it** (`scripts/Test-Release.ps1`): on another clean Windows, installs Steam and our `Setup.exe`, and checks
-   that the app answers, that it put our DLL into Steam and that Steam stays open with it loaded.
-3. **publish**: moves `betterluatools`, uploads the five assets and publishes the release. Installed copies pick it up.
+2. **try-it** (`scripts/Test-Release.ps1`): on another clean Windows, from zero: installs Steam and our `Setup.exe`,
+   opens the app's screens, checks that our DLL went into Steam and that Steam stays open with it loaded, adds and
+   removes a game file, reopens the app and uninstalls. It keeps the steps, logs and screenshots.
+3. **confirm** (`scripts/Confirm-Release.ps1`): the AI reads those logs, looks at the screenshots and must approve.
+4. **publish**: moves `betterluatools`, uploads the five assets and publishes the release. Installed copies pick it up.
 
-Any failure stops everything before step 3. GitHub sends an e-mail, and the same version is tried again the next day.
-What no step can see: a logged-in Steam account, so adding a game is not tested there.
+Any failure stops everything before step 4. GitHub sends an e-mail, and the same version is tried again the next day.
+What no step can see: a logged-in Steam account, so a game showing up in the library is not tested there.
 
 - Needs the repository secret `KEY` (OpenRouter). Only the AI process gets it; the job that runs third-party code
   cannot write to the repository. The AI has no shell and no network.
-- Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal.
+- Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal, tick
+  *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
+- `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
 - Stop it: Actions > Upstream bot > Disable workflow.
 - GitHub pauses scheduled workflows after 60 days without activity in the repository.
 - Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
