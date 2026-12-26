@@ -600,20 +600,42 @@ public partial class App : Application
                 : ["--minimized", AppUpdateWatcher.BackgroundArg]))));
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         // If an update was downloaded but not yet applied, stage it for after exit.
         if (Updates.HasStagedUpdate)
             Updates.ApplyOnExit();
 
-        await _host.StopAsync();
-        _host.Dispose();
+        // WPF tears the dispatcher down as soon as this returns, and stopping needs it (the download queue
+        // lives on it). An "async void" here returned at its first await, so nothing after that ever ran.
+        RunOnThisDispatcher(async () =>
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            await _host.StopAsync(limit.Token);
+        });
+        try { _host.Dispose(); } catch { /* the process is ending */ }
         base.OnExit(e);
     }
 
+    /// <summary>Wait for async work without blocking the dispatcher it runs on.</summary>
+    private static void RunOnThisDispatcher(Func<Task> work)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        _ = Pump();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+        async Task Pump()
+        {
+            await System.Windows.Threading.Dispatcher.Yield();
+            try { await work(); }
+            catch { /* the process is ending */ }
+            finally { frame.Continue = false; }
+        }
+    }
+
     /// <summary>Relaunch the app (used after a language change). The single-instance mutex is released
-    /// only when THIS process exits, so we start the new instance via a short delayed shell command. By
-    /// the time it launches the exe, our mutex is free and the new instance won't bow out.</summary>
+    /// only when THIS process exits, which can take a few seconds when a download has to be stopped, so
+    /// the new instance is told to wait for it instead of bowing out.</summary>
     private void RelaunchApp()
     {
         try
@@ -621,14 +643,11 @@ public partial class App : Application
             string? exe = Environment.ProcessPath;
             if (exe is not null)
             {
-                // cmd: wait ~1.2s for this process's mutex to release, then start the exe detached.
-                var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe",
-                    $"/c timeout /t 2 /nobreak >nul & start \"\" \"{exe}\"")
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                };
-                System.Diagnostics.Process.Start(psi);
+                var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+                psi.ArgumentList.Add(Program.AfterExitArg);
+                psi.ArgumentList.Add(Environment.ProcessId.ToString());
+                if (Program.SessionTrayLock) psi.ArgumentList.Add("--tray-locked");
+                System.Diagnostics.Process.Start(psi)?.Dispose();
             }
         }
         catch { /* if relaunch fails, the user can reopen manually */ }

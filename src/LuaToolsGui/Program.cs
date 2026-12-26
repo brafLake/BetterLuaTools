@@ -31,6 +31,8 @@ public static class Program
             return;
         }
 
+        WaitForPreviousInstance(args);
+
         // BetterLuaTools payload (only present in the Velopack Setup / Portable builds): deploy the
         // bpm-mod frontends and apply the BetterSteamTools hot-add patch to Steam (UAC once). Runs
         // before the single-instance mutex so this fork can take over from an official LuaTools.
@@ -128,6 +130,21 @@ public static class Program
         OpenLinkSignal.Dispose();
         EnableTrayLockSignal.Dispose();
         RecheckUpdatesSignal.Dispose();
+    }
+
+    /// <summary>Followed by the id of the process that started this one and is closing.</summary>
+    internal const string AfterExitArg = "--after-exit";
+
+    private static void WaitForPreviousInstance(string[] args)
+    {
+        int at = Array.IndexOf(args, AfterExitArg);
+        if (at < 0 || at + 1 >= args.Length || !int.TryParse(args[at + 1], out int pid)) return;
+        try
+        {
+            using var previous = System.Diagnostics.Process.GetProcessById(pid);
+            previous.WaitForExit(TimeSpan.FromSeconds(20));
+        }
+        catch { /* already gone */ }
     }
 
     /// <summary>Set a named event of the live instance. Best effort: if it fails, just exit quietly.</summary>

@@ -41,6 +41,9 @@ public class DownloadQueue : IHostedService
     /// <summary>How long a successful item lingers in the queue before clearing itself.</summary>
     private static readonly TimeSpan AutoDismissDelay = TimeSpan.FromSeconds(3);
 
+    /// <summary>How long closing the app waits for running work to stop.</summary>
+    internal static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(8);
+
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _pump;
 
@@ -50,7 +53,8 @@ public class DownloadQueue : IHostedService
         _log = log;
     }
 
-    private Dispatcher Dispatcher =>
+    /// <summary>The thread that owns all queue state. Taken once: this class is built on it.</summary>
+    private Dispatcher Dispatcher { get; } =
         Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
     /// <summary>Active and recently finished items, in scheduling order. Index = priority.</summary>
@@ -76,8 +80,10 @@ public class DownloadQueue : IHostedService
     }
 
     /// <summary>
-    /// Cancel everything in flight and record it. Anything still active when the app closes is written
-    /// to history as cancelled rather than silently vanishing.
+    /// Cancel everything in flight and record how it ended. Running work gets a moment to stop by itself:
+    /// a fix that is replacing game files finishes the file it is on and writes its undo record, which the
+    /// process exiting under it would lose. Whatever still has not settled is written to history as
+    /// cancelled rather than silently vanishing.
     /// </summary>
     public async Task StopAsync(CancellationToken ct)
     {
@@ -91,17 +97,16 @@ public class DownloadQueue : IHostedService
             try { item.Cts.Cancel(); } catch { /* already disposed */ }
         }
 
+        // Also the runs of items that already settled: an install can outlive its row's Cancelled state.
+        List<Task> running = [];
+        await Dispatcher.InvokeAsync(() =>
+            running = Items.Select(i => i.Run).OfType<Task>().Where(t => !t.IsCompleted).ToList());
+        try { await Task.WhenAll(running).WaitAsync(StopGrace, ct); }
+        catch { /* out of time, or a run that failed: recorded below either way */ }
+
         await Dispatcher.InvokeAsync(() =>
         {
-            foreach (var item in active)
-            {
-                if (!item.IsActive) continue;
-                item.Message ??= Resources.Strings.Downloads_Err_Interrupted;
-                item.Status = DownloadStatus.Cancelled;
-                History.Insert(0, new DownloadHistoryEntry(
-                    DownloadHistoryEntry.From(item, DownloadStatus.Cancelled)));
-                item.SettleCompletion(null);
-            }
+            foreach (var item in active) Finish(item, DownloadStatus.Cancelled, null, null);
             PersistHistory();
         });
 
@@ -154,22 +159,28 @@ public class DownloadQueue : IHostedService
     {
         if (!item.IsActive) return;
 
-        // Nothing is running for a Queued item (it never entered RunItemAsync) OR for a Paused one
-        // (Pause cancelled the token and RunItemAsync already returned at its PauseRequested check), so
-        // in both cases no one is left to observe the token and settle the item — this has to do it.
-        //
-        // Paused used to be missed here, which left the row stuck: Cancel appeared to do nothing, and
-        // because Paused counts as active it offered no Remove either, so Resume was the only way out.
-        bool nothingRunning = item.Status is DownloadStatus.Queued or DownloadStatus.Paused;
+        // Nobody observes the token of a Queued item (it never entered RunItemAsync) or of a Paused one
+        // (its run returned, or is about to, at the PauseRequested check), so this has to settle them.
+        bool parked = item.Status is DownloadStatus.Queued or DownloadStatus.Paused;
 
         try { item.Cts.Cancel(); } catch { }
-        if (nothingRunning)
+        if (parked)
         {
             item.PauseRequested = false; // settled, not parked: don't let a later path read it as a pause
-            Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null);
+            if (item.Run is { IsCompleted: false } run) _ = SettleAfterAsync(item, run);
+            else Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null);
         }
         Kick();
     });
+
+    /// <summary>Cancelled right after a pause: the paused attempt is still closing its files. Whoever waits
+    /// for the item (to delete them, say) must not be told it is over before that.</summary>
+    private async Task SettleAfterAsync(DownloadItem item, Task run)
+    {
+        await run.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await Dispatcher.InvokeAsync(() =>
+            Finish(item, DownloadStatus.Cancelled, Resources.Strings.Err_CancelledByUser, null));
+    }
 
     /// <summary>
     /// Pause a running depot download. Kills the child process but leaves its bytes on disk; Resume
@@ -200,9 +211,12 @@ public class DownloadQueue : IHostedService
     });
 
     /// <summary>Re-enqueue a failed or cancelled item's job as a fresh item at the tail.</summary>
-    public DownloadItem Retry(DownloadItem item)
+    /// <remarks>When the same game already has a download running, that one is returned untouched and the
+    /// failed row stays: it may be for other depots, so neither may be mixed into the other.</remarks>
+    public DownloadItem Retry(DownloadItem item) => Dispatcher.Invoke(() =>
     {
-        Dispatcher.Invoke(() => Remove(item));
+        if (FindActiveCore(item.Job.DedupeKey) is { } running) return running;
+        Remove(item);
         var fresh = Enqueue(item.Job);
 
         // A depot job's progress lives on disk, not in the item, so a retry must inherit what the failed
@@ -221,7 +235,7 @@ public class DownloadQueue : IHostedService
             fresh.NeedsValidate = true;
         }
         return fresh;
-    }
+    });
 
     /// <summary>Move a pending item up (-1) or down (+1). No-op once it has started.</summary>
     public void Move(DownloadItem item, int delta) => Dispatcher.Invoke(() =>
@@ -326,17 +340,25 @@ public class DownloadQueue : IHostedService
             // Progress is time-throttled here rather than in the services: a report arrives per 80 KB
             // chunk (~25,000 for a 2 GB zip) and posting each one would flood the UI thread.
             long lastPostTicks = 0;
+            DownloadProgress? latest = null;
             var sink = new ProgressRelay<DownloadProgress>(p =>
             {
+                latest = p;
                 long now = DateTime.UtcNow.Ticks;
                 bool done = p.TotalBytes is > 0 && p.BytesRead >= p.TotalBytes.Value;
                 if (!done && now - lastPostTicks < TimeSpan.TicksPerMillisecond * 100) return;
                 lastPostTicks = now;
-                _ = Dispatcher.InvokeAsync(() => item.ApplySample(p.BytesRead, p.TotalBytes),
+                // Low priority, so it can arrive late: a reading must not land on a row that moved on.
+                _ = Dispatcher.InvokeAsync(
+                    () => { if (item.IsRunning) item.ApplySample(p.BytesRead, p.TotalBytes); },
                     DispatcherPriority.Background);
             });
 
             file = await Task.Run(() => item.Job.DownloadAsync(item, sink, ct), ct);
+
+            // The last reading may still be waiting its turn; the history records the size from the item.
+            if (latest is { } final)
+                await Dispatcher.InvokeAsync(() => item.ApplySample(final.BytesRead, final.TotalBytes));
 
             // ── 2. Optional confirmation gate ────────────────────────
             if (item.Job.ConfirmAsync is { } confirm)
@@ -433,6 +455,8 @@ public class DownloadQueue : IHostedService
     private void Finish(DownloadItem item, DownloadStatus status, string? message, JobResult? result)
     {
         if (!item.IsActive) return; // already settled (e.g. cancelled while queued)
+        if (status == DownloadStatus.Cancelled && _shutdown.IsCancellationRequested)
+            message = Resources.Strings.Downloads_Err_Interrupted; // closing the app is not a user cancel
 
         item.Message = message;
         item.Status = status;
