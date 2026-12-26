@@ -26,6 +26,25 @@ Bug-fix audit of the fork.
 - **`bst/build-bst-release.ps1` failed on a default Git for Windows checkout** (patch checked out as CRLF), and always built the latest upstream `main`. It normalizes the patch and builds a pinned commit (`-Commit` overrides it).
 - **`scripts/Sync-Upstream.ps1` rejected every tag** (invalid `git rev-parse -e`).
 
+- **Removing a game from the store menu could remove another one**: the menu acted on the game it was opened for even after the page had changed. It now checks the page and shows the AppID. A failed removal is no longer reported as done.
+- **Store "Add" button could disappear** when Steam redrew the page, or be hidden by a late answer about the previous game.
+- **"Check for updates" said "No updates available" when the check had failed.**
+- **Typing and Tab were blocked in text fields** of our store dialogs while a controller was connected.
+- **Big Picture buttons vanished if the app could not tell whether a game was added**. Fix and Restart now stay available.
+- **Closing a Big Picture dialog moved the focus to Play** instead of the button that opened it, and a press made too early swallowed the next one.
+- **A fix that failed halfway left the game pinned to the fix's build** without the fix (for example at the daily limit). The previous lua is put back.
+- **App state could be lost**: `cache.json` was overwritten after a failed read, and a half-downloaded app list replaced the good one.
+- **Resuming a download right after pausing it** could mark it as failed.
+- **Dropping several links** picked by link type instead of the first valid one.
+
+### Added
+
+- **Fix button in the desktop library**, beside the gear on the game page. Same menu as in Big Picture.
+- **Ryuu's fixes in the app's Fixes page**. Ryuu's "Online" fixes appear under the Online Fix filter.
+- The fix picker shows the kind of each fix (Online Fix, Bypass...), one per line, so long names are not cut off.
+- **Steam update watch**: the app says when the installed Steam version is not supported yet, and when a restart will bring the added games back.
+- `scripts/Update-BetterSteamTools.ps1`: maintainer bot that moves our DLL patch to a new BetterSteamTools and opens a pull request.
+
 ### Changed
 
 - `scripts/New-VelopackRelease.ps1` requires `-Version` (the old default would have repacked 1.0.1).

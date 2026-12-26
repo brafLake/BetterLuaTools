@@ -57,7 +57,12 @@ public sealed class SteamCompatibilityService
                 if (_steam?.EffectivePath is { } root && File.Exists(Path.Combine(root, "OpenSteamTool.dll")))
                 {
                     state = await CheckAsync(root, ct);
-                    if (NextNotice(state, BuildKey(root), SteamStartedAt() is not null) is { } message) notify(message);
+                    string build = BuildKey(root);
+                    if (NextNotice(state, build, SteamRunning()) is { } message)
+                    {
+                        PluginLog.Log($"Steam build {build}: {state}");
+                        notify(message);
+                    }
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
@@ -75,13 +80,11 @@ public sealed class SteamCompatibilityService
         if (state == SteamCompat.Waiting && _announced != build)
         {
             _announced = build;
-            PluginLog.Log($"Steam build {build} is not supported by BetterSteamTools yet");
             return Resources.Strings.SteamCompat_Waiting;
         }
         if (state == SteamCompat.Supported && _announced is not null)
         {
             _announced = null;
-            PluginLog.Log($"Steam build {build} is supported now");
             return steamRunning ? Resources.Strings.SteamCompat_Ready : null; // next start picks it up
         }
         return null;
@@ -152,11 +155,10 @@ public sealed class SteamCompatibilityService
     private string BuildKey(string root) => string.Join('+',
         Needed.Select(n => n.Dll).Distinct().Select(d => HashOf(Path.Combine(root, d))[..12]));
 
-    private static DateTime? SteamStartedAt()
+    private static bool SteamRunning()
     {
-        foreach (var p in Process.GetProcessesByName("steam"))
-            using (p)
-                try { return p.StartTime; } catch { return DateTime.MinValue; }
-        return null;
+        var found = Process.GetProcessesByName("steam");
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
     }
 }

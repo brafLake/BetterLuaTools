@@ -57,7 +57,7 @@ This produces `build\LuaTools.dll` plus the app host, runtimeconfig and dependen
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 ```
 
-Expected: **346 passing** (includes `BigPictureNavigationTests` added by this fork).
+Expected: **378 passing** (includes `BigPictureNavigationTests` added by this fork).
 
 ---
 
@@ -126,7 +126,7 @@ standalone `install.ps1`/`uninstall.ps1` anymore.
 ## 5. Tests
 
 ```powershell
-# C# unit tests (346 tests)
+# C# unit tests (378 tests)
 dotnet test tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj
 
 # JavaScript syntax
@@ -256,6 +256,26 @@ Why future official LuaTools updates cannot undo BetterLuaTools at runtime:
 - Unknown settings fields from newer official LuaTools builds survive in `settings.json`.
 
 ---
+
+### When Steam or BetterSteamTools updates
+
+Steam ships a new client every few days. Three different things can break, and each has its own answer:
+
+| What changed | Sign | What to do |
+| --- | --- | --- |
+| Only the Steam build | Added games vanish right after a Steam update | Nothing to build. The DLL needs `pattern`/`ipc` files for the new build, which the upstream `steam-monitor` robot publishes, usually within hours. `SteamCompatibilityService` waits for them, stores them and tells the user to restart Steam. |
+| Steam internals | Upstream publishes a new BetterSteamTools | Move our patch to it: `scripts\Update-BetterSteamTools.ps1` (below), test in Steam, release. |
+| Steam's web UI | Our buttons are missing or misplaced | Fix the detection in `frontend/luatools.js` / `luatools-bpm.js`. |
+
+Letting the upstream DLL update itself is not an option: its updater replaces the whole file, and our
+hot-add changes are compiled into it. That is why the updater is built out of our DLL.
+
+`scripts\Update-BetterSteamTools.ps1` compares upstream with the pinned commit. When there is something
+new it merges the patch, has an AI (through your local `opencode`, `-Model`/`-Reasoning`) resolve conflicts
+and review the result, compiles, and opens a pull request from `bot/bst-<commit>`. The AI can only edit the
+source copy: no commands and no network. It never merges or releases. Requires `gh` (signed in), `opencode` and the C++
+tools from section 1. `-CheckOnly` only reports, `-NoPush` stops before GitHub, `-Install` runs it daily.
+The log and the AI's answer are in `%TEMP%\betterluatools-bot`.
 
 ## 8. What is in each patch
 

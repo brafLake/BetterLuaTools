@@ -998,6 +998,7 @@
   }
 
   function loadFixes(appid, force) {
+    if (appid >= 2147483648) return; // a non-Steam shortcut: no provider knows this id
     var now = Date.now();
     if (!force && state.fixAppId === appid && now - state.fixLoadedAt < FIXES_REFRESH_MS) return;
     state.fixAppId = appid;
