@@ -168,7 +168,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
     }
 
     /// <summary>Walk installed games looking for fix records. The expensive path, hence the index.</summary>
-    private List<AppliedFixIndexEntry> Scan(CancellationToken ct)
+    internal List<AppliedFixIndexEntry> Scan(CancellationToken ct)
     {
         var found = new List<AppliedFixIndexEntry>();
 
