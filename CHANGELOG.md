@@ -6,6 +6,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- If the file that stores your original launch options is damaged, they are now recovered from its backup.
 - In Steam, an applied fix can still be reverted when its provider is turned off, offline or no longer lists it.
 - A fix that only changes the game's lua no longer stays marked as applied after you remove or re-add the game.
 - Removing a game while a fix or DLC is still downloading now cancels it, so the game does not come back.

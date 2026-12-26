@@ -25,5 +25,17 @@ public sealed class LaunchRestoreFailureTests : IDisposable
         Assert.Equal("original.exe", Assert.Single(store.Get(42)!.Original).Executable);
     }
 
+    [Fact]
+    public void ATornStoreKeepsTheOriginalsFromItsBackup()
+    {
+        string path = Path.Combine(_root, "mods.json");
+        var store = new LaunchModStore(path);
+        store.Save(42, 1, [new LaunchOption { Executable = "original.exe" }], [new LaunchOption { Executable = "a.exe" }]);
+        store.Save(42, 1, [new LaunchOption { Executable = "a.exe" }], [new LaunchOption { Executable = "b.exe" }]);
+        File.WriteAllText(path, "[ {");
+
+        Assert.Equal("original.exe", Assert.Single(new LaunchModStore(path).Get(42)!.Original).Executable);
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

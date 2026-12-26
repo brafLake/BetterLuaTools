@@ -117,20 +117,21 @@ public class LaunchModStore
 
     // ── persistence ─────────────────────────────────────────────────
 
-    private void Load()
+    private void Load() => _mods = Read(_path) ?? Read(_path + ".bak") ?? [];
+
+    private static Dictionary<int, LaunchMod>? Read(string path)
     {
         try
         {
-            if (!File.Exists(_path)) return;
-            var loaded = JsonSerializer.Deserialize<List<LaunchMod>>(File.ReadAllText(_path), JsonOpts);
-            if (loaded is not null) _mods = loaded.ToDictionary(m => m.AppId);
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<List<LaunchMod>>(File.ReadAllText(path), JsonOpts)?.ToDictionary(m => m.AppId);
         }
         catch
         {
             // Present but unreadable → keep the file for manual recovery rather than starting empty and
             // overwriting it on the next save.
-            try { File.Move(_path, _path + ".corrupt", overwrite: true); } catch { /* best effort */ }
-            _mods = [];
+            try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return null;
         }
     }
 
