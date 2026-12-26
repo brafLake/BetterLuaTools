@@ -272,7 +272,8 @@ public class SteamService(SettingsService settings)
                 // Inaccessible key: try the next one
             }
         }
-        return null;
+        const string usual = @"C:\Program Files (x86)\Steam";
+        return File.Exists(SteamExePathFor(usual)) ? usual : null;
     }
 
     /// <summary>Registry values vary (forward vs back slashes, casing). Canonicalize to a Windows path.</summary>

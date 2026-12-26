@@ -16,11 +16,14 @@
 param(
     [Parameter(Mandatory = $true)][string]$PayloadDir,
     [string]$SteamDir = '',
+    # The user's LuaToolsGui folder: with an administrator's password, APPDATA here is that account's.
+    [string]$DataDir = '',
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
-$logPath = Join-Path $env:APPDATA 'LuaToolsGui\betterluatools.log'
+if (-not $DataDir) { $DataDir = Join-Path $env:APPDATA 'LuaToolsGui' }
+$logPath = Join-Path $DataDir 'betterluatools.log'
 
 function Write-Log([string]$Message) {
     try {
@@ -49,6 +52,10 @@ function Resolve-SteamInstallDir([string]$Explicit) {
     } catch { }
     try {
         $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
+        if ($p) { $candidates.Add($p) }
+    } catch { }
+    try {
+        $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
         if ($p) { $candidates.Add($p) }
     } catch { }
     $candidates.Add('C:\Program Files (x86)\Steam')
@@ -206,9 +213,28 @@ try {
         exit 4
     }
 
-    $backupRoot = Join-Path $env:APPDATA 'LuaToolsGui\betterluatools-backup'
+    $backupRoot = Join-Path $DataDir 'betterluatools-backup'
     $bstBackupDir = Join-Path $backupRoot 'steam-bst-original'
     if (Test-ReparsePoint $backupRoot) { Write-Log "backup e link/reparse point: $backupRoot"; exit 1 }
+
+    # The originals go back only to the folder they came from. Backups from before this was recorded are
+    # from the folder Windows has registered, the only one the app patched at the time.
+    $originFile = Join-Path $bstBackupDir 'steam-dir.txt'
+    if (Test-Path -LiteralPath $bstBackupDir -PathType Container) {
+        $origin = ''
+        if (Test-Path -LiteralPath $originFile -PathType Leaf) { $origin = [IO.File]::ReadAllText($originFile).Trim() }
+        if (-not $origin) { $origin = Resolve-SteamInstallDir -Explicit '' }
+        $moved = $origin -and -not (Test-Path -LiteralPath (Join-Path $origin 'steam.exe') -PathType Leaf)
+        if ($moved) {
+            # That Steam is gone, so it was moved here, our DLLs with it: the originals still belong to it.
+            [IO.File]::WriteAllText($originFile, $steamRoot)
+        } elseif ($origin -and ([IO.Path]::GetFullPath($origin) -ine [IO.Path]::GetFullPath($steamRoot))) {
+            [IO.File]::WriteAllText($originFile, $origin)
+            $aside = 'steam-bst-original-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+            Rename-Item -LiteralPath $bstBackupDir -NewName $aside
+            Write-Log "o backup existente e de outra Steam ($origin); guardado em $aside"
+        }
+    }
 
     $tomlDst = Join-Path $steamRoot 'opensteamtool.toml'
     $needWork = $false
@@ -245,6 +271,7 @@ try {
     }
 
     New-Item -ItemType Directory -Force -Path $bstBackupDir | Out-Null
+    [IO.File]::WriteAllText($originFile, $steamRoot)
 
     # Back up originals (or record that the file was absent) BEFORE touching Steam.
     foreach ($name in $bstNames) {

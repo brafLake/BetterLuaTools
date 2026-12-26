@@ -4,7 +4,6 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace LuaToolsGui.Services;
 
@@ -249,7 +248,7 @@ public static class BetterLuaToolsBootstrap
         }
 
         Log("Steam needs the BetterSteamTools patch; launching elevated helper (UAC)...");
-        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\"";
+        string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\" -SteamDir \"{steamDir}\" -DataDir \"{AppDataRoot}\"";
         var psi = new ProcessStartInfo("powershell.exe", args)
         {
             UseShellExecute = true,
@@ -318,21 +317,9 @@ public static class BetterLuaToolsBootstrap
 
     private static string? ResolveSteamDir()
     {
-        var candidates = new List<string>();
-        try { if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        try { if (Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam", "InstallPath", null) is string s && s.Length > 0) candidates.Add(s); } catch { }
-        candidates.Add(@"C:\Program Files (x86)\Steam");
-        foreach (string c in candidates)
-        {
-            try
-            {
-                string dir = c.TrimEnd('\\', '/');
-                if (File.Exists(Path.Combine(dir, "steam.exe"))) return dir;
-            }
-            catch { }
-        }
-        return null;
+        // The folder the rest of the app works on, the one chosen in Settings included.
+        var steam = new SteamService(new SettingsService());
+        return steam.IsValid ? steam.EffectivePath!.TrimEnd('\\') : null;
     }
 
     private static bool IsTomlUpdateDisabled(string path)

@@ -45,6 +45,10 @@ function Resolve-SteamInstallDir([string]$Explicit) {
         $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
         if ($p) { $candidates.Add($p) }
     } catch { }
+    try {
+        $p = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Valve\Steam' -Name InstallPath -ErrorAction Stop).InstallPath
+        if ($p) { $candidates.Add($p) }
+    } catch { }
     $candidates.Add('C:\Program Files (x86)\Steam')
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath (Join-Path $c 'steam.exe') -PathType Leaf)) { return $c.TrimEnd('\') }
@@ -109,6 +113,11 @@ try {
         exit 0
     }
 
+    # Back to the folder the files came from, whatever Windows has registered now.
+    $originFile = Join-Path $BackupDir 'steam-dir.txt'
+    if (-not $SteamDir -and (Test-Path -LiteralPath $originFile -PathType Leaf)) {
+        $SteamDir = [IO.File]::ReadAllText($originFile).Trim()
+    }
     $steamRoot = Resolve-SteamInstallDir -Explicit $SteamDir
     if (-not $steamRoot) {
         Write-Log 'Steam nao encontrada para restaurar o BetterSteamTools.'

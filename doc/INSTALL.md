@@ -215,8 +215,8 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 
 | Symptom | What to do |
 | --- | --- |
-| Add/Remove works but the game does not appear/install without restarting Steam | The hot-add patch is not active. Open `%APPDATA%\LuaToolsGui\betterluatools.log` (search `[patch-steam]`): usually the UAC prompt was declined, a game was running, or Steam's files changed. Restart BetterLuaTools with Steam closed (or no game running) and accept the UAC prompt, or run `current\btl\patch-steam.ps1` elevated. |
-| `betterluatools.log` says UAC declined | The app remembers the refusal for 12 h. Relaunch after that, or run `patch-steam.ps1` manually as administrator. |
+| Add/Remove works but the game does not appear/install without restarting Steam | The hot-add patch is not active. Open `%APPDATA%\LuaToolsGui\betterluatools.log` (search `[patch-steam]`): usually the UAC prompt was declined, a game was running, or Steam's files changed. Restart BetterLuaTools with Steam closed (or no game running) and accept the UAC prompt, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage) (it needs `-PayloadDir`, the `btl\bst` folder next to the app). |
+| `betterluatools.log` says UAC declined | The app remembers the refusal for 12 h. Relaunch after that, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage). |
 | Steam's window/mode changed after the patch | The helper relaunches Steam in the same mode; if it was closed, Steam is not started (it loads the DLLs next time you open it). If the mode does not match, start Steam with `steam://open/bigpicture` or from its desktop shortcut. |
 | Game installed only a tiny size / `missing executable` (e.g. GTA Vice City DE) | This was caused by the old bare `?file_type=lua` Ryuu response (commented pins, no manifests) and is fixed: remove the broken install and add the game again; BetterLuaTools now installs Ryuu's manifest ZIP (`?file_type=manifest`). |
 | `Invalid content configuration` / 0 usable depots after a hot-add | Wait up to ~90 s (self-heal) or use **Restart Steam** on the game page. |
@@ -229,7 +229,11 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 ## 8. Advanced: manual helper usage
 
 Both helper scripts are ASCII-only Windows PowerShell 5.1 scripts inside `current\btl` (installed or
-portable):
+portable). Open PowerShell as administrator in the folder that holds `current` (for the installed app,
+`cd "$env:LOCALAPPDATA\BetterLuaTools"`). `-PayloadDir` is required: it is the `bst` folder beside the
+script, with the DLLs to install. The original files are backed up together with the Steam folder they
+came from, and the restore script puts them back there. After patching a second Steam folder, the
+backup of the first one is kept as `steam-bst-original-<date>`; pass it with `-BackupDir` to restore it.
 
 ```powershell
 # Re-apply the BetterSteamTools patch (must run as Administrator; -SteamDir for custom Steam folders)
