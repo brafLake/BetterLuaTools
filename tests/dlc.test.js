@@ -134,10 +134,11 @@ async function withDlc(f) {
   f.t.setAdded(true);
   await f.answer('GetNewDlc', REPLY);
 }
-async function startUpdate(f) {
+async function startUpdate(f, tickOff) {
   await withDlc(f);
   f.button('dlc').focus();
   f.press(f.button('dlc'));
+  if (tickOff) f.press(f.option('Soundtrack'));
   f.press(f.option('Install'));
   await f.answer('UpdateGameDlc', { success: true });
 }
@@ -221,10 +222,12 @@ for (const [state, message] of [
   [{ dlcAdded: 1 }, 'DLCs added: 1\nSteam will download the content.'],
   [{ dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }, 'The source does not have: Expansion'],
   [{ dlcAdded: 0 }, 'The source does not have this DLC yet.'],
+  [{ dlcAdded: 1, dlcMissing: [{ appid: 12, name: 'Soundtrack' }] },
+    'DLCs added: 1\nCould not update the DLCs. Soundtrack\nSteam will download the content.'],
 ]) {
   test('an install ending with ' + JSON.stringify(state) + ' says so and asks again', async () => {
     const f = gamePage();
-    await startUpdate(f);
+    await startUpdate(f, !!state.dlcAdded && !!state.dlcMissing);
     await f.answer('GetLuaToolsAddStatus', { success: true, installed: true, ...state });
     assert.equal(f.text(), message);
     await f.answer('GetNewDlc', REPLY);
@@ -416,6 +419,8 @@ test('the store result names what the source lacks and never claims an install',
   const picked = [{ appid: 11, state: 'missing' }, { appid: 12, state: 'off' }];
   assert.equal(context.api(picked, { dlcAdded: 0, dlcMissing: [{ appid: 11, name: 'Expansion' }] }),
     'The source does not have: Expansion\nSteam will download the content.');
+  assert.equal(context.api(picked, { dlcAdded: 0, dlcMissing: [{ appid: 12, name: 'Soundtrack' }] }),
+    'Could not update the DLCs. Soundtrack');
 });
 
 test('with a price per DLC the cost follows what is ticked', async () => {

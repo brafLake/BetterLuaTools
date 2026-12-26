@@ -3645,10 +3645,21 @@
     });
     const lines = [];
     if (added > 0) lines.push(lt("DLCs added: {n}").replace("{n}", added));
-    if (missing.length)
-      lines.push(lt("The source does not have: {names}").replace("{names}", missing.map(function (d) {
-        return String((d && (d.name || d.appid)) || "?");
-      }).join(", ")));
+    // A DLC that was only switched off and stayed off is not something the source lacks.
+    const nameOf = function (d) {
+      return String((d && (d.name || d.appid)) || "?");
+    };
+    const stayedOff = missing.filter(function (m) {
+      return picked.some(function (d) {
+        return d.appid === m.appid && d.state === "off";
+      });
+    });
+    const lacking = missing.filter(function (m) {
+      return stayedOff.indexOf(m) === -1;
+    });
+    if (lacking.length)
+      lines.push(lt("The source does not have: {names}").replace("{names}", lacking.map(nameOf).join(", ")));
+    if (stayedOff.length) lines.push(lt("Could not update the DLCs.") + " " + stayedOff.map(nameOf).join(", "));
     if (unlocked.length) {
       lines.push(lt("Steam will download the content."));
     }

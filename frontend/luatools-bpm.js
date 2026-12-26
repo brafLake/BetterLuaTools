@@ -1882,7 +1882,17 @@
     });
     var lines = [];
     if (added > 0) lines.push(Tfmt("dlcAdded", { n: added }));
-    if (missing.length) lines.push(Tfmt("dlcNotInSource", { names: missing.map(dlcName).join(", ") }));
+    // A DLC that was only switched off and stayed off is not something the source lacks.
+    var stayedOff = missing.filter(function (m) {
+      return flow.dlc.some(function (d) {
+        return d.appid === m.appid && d.state === "off";
+      });
+    });
+    var lacking = missing.filter(function (m) {
+      return stayedOff.indexOf(m) === -1;
+    });
+    if (lacking.length) lines.push(Tfmt("dlcNotInSource", { names: lacking.map(dlcName).join(", ") }));
+    if (stayedOff.length) lines.push(T("dlcFail") + " " + stayedOff.map(dlcName).join(", "));
     if (unlocked.length) {
       lines.push(T("dlcDownload"));
     }
