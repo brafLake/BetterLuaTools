@@ -55,9 +55,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
     private ModeDefinition Def(UnlockerMode mode) => Modes.First(m => m.Mode == mode);
 
-    /// <summary>The currently-active mode (the last one installed/selected), or null if none yet.</summary>
+    /// <summary>The currently-active mode (the last one installed/selected), or null if none yet. With no
+    /// choice stored, our DLL in Steam is the answer: we put it there without asking. It is not written to
+    /// the settings, which the original LuaTools reads too: after uninstalling, that DLL is gone.</summary>
     public UnlockerMode? SelectedMode =>
-        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) ? m : null;
+        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) ? m
+        : BetterLuaToolsBootstrap.IsPatchedBstInstalled(steam.EffectivePath) ? UnlockerMode.Bst
+        : null;
 
     /// <summary>Short display name of the active mode for status UI; null if none selected/detected yet.</summary>
     public string? SelectedModeDisplayName =>
@@ -295,7 +299,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     /// Ensure &lt;Steam&gt;/opensteamtool.toml's [lua] paths array contains "config/stplug-in" so our luas
     /// are loaded. Creates the file/section/array if missing; everything the person wrote stays.
     /// </summary>
-    private static void EnsureOpenSteamToolLuaPath(string steamRoot)
+    internal static void EnsureOpenSteamToolLuaPath(string steamRoot)
     {
         string tomlPath = Path.Combine(steamRoot, "opensteamtool.toml");
         string text = File.Exists(tomlPath) ? File.ReadAllText(tomlPath) : "";
@@ -341,17 +345,16 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     {
         static string Normal(string path) => path.Replace('\\', '/').Replace("//", "/").Trim().Trim('/');
 
-        bool open = false, comma = false;
-        int last = -1; // right after the last entry
+        bool comma = false, any = false;
+        int open = -1; // right after the bracket
         for (int i = at; i < text.Length; i++)
         {
             char c = text[i];
             if (char.IsWhiteSpace(c)) continue;
-            if (!open)
+            if (open < 0)
             {
                 if (c != '[') return null;
-                open = true;
-                last = i + 1;
+                open = i + 1;
                 comma = true; // nothing before the first entry
             }
             else if (c == '#')
@@ -362,8 +365,8 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
             else if (c == ',') comma = true;
             else if (c == ']')
             {
-                bool first = text[last - 1] == '[';
-                return text.Insert(last, first ? $"\"{value}\"" : $", \"{value}\"");
+                // First in the list, so a comma or a comment after the last entry does not matter.
+                return text.Insert(open, any ? $"\"{value}\", " : $"\"{value}\"");
             }
             else if (c is '"' or '\'')
             {
@@ -373,7 +376,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
                 if (close >= text.Length || text[close] != c || !comma) return null;
                 if (Normal(text[(i + 1)..close]).Equals(value, StringComparison.OrdinalIgnoreCase)) return null;
                 i = close;
-                last = close + 1;
+                any = true;
                 comma = false;
             }
             else return null;

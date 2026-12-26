@@ -15,6 +15,7 @@ Installing over it keeps everything: games, disabled games, manifests, pinned ve
 - **Your files in `Downloads\LuaTools` are no longer deleted** at every start. Very old versions kept downloads there.
 - **Coming from SteamTools**, its loader is moved to the backup. It used to stay in Steam next to ours.
 - **Your own lua folders in `opensteamtool.toml` are safe in more cases**: a comma or a `]` in a comment could break the file, and then Steam ignored those folders.
+- **The Home page no longer says "No mode selected"** when our DLL is already working in Steam.
 - **Uninstalling goes back to the original**: links return to it, a newer official Steam DLL is the one restored, changes you made to `opensteamtool.toml` stay, and with a game open it waits instead of giving up.
 
 ### Fixed

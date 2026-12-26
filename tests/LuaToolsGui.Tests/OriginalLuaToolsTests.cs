@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using LuaToolsGui.Models;
 using LuaToolsGui.Services;
 using Xunit;
 
@@ -17,9 +18,9 @@ public class OriginalLuaToolsTests
         "[lua]\npaths = [\"config/stplug-in\"]\n# paths = []\n\n[cloud]\nenabled = true\n")]
     [InlineData("[lua]", "[lua]\npaths = [\"config/stplug-in\"]")]
     [InlineData("[lua]\npaths = []\n", "[lua]\npaths = [\"config/stplug-in\"]\n")]
-    [InlineData("# mine\n[lua]\npaths = [\"D:/luas\"] # [keep]\n", "# mine\n[lua]\npaths = [\"D:/luas\", \"config/stplug-in\"] # [keep]\n")]
+    [InlineData("# mine\n[lua]\npaths = [\"D:/luas\"] # [keep]\n", "# mine\n[lua]\npaths = [\"config/stplug-in\", \"D:/luas\"] # [keep]\n")]
     [InlineData("[lua]\npaths = [\n  \"D:/a\", # a]\n  'E:\\b',\n]\nx = 1\n",
-        "[lua]\npaths = [\n  \"D:/a\", # a]\n  'E:\\b', \"config/stplug-in\",\n]\nx = 1\n")]
+        "[lua]\npaths = [\"config/stplug-in\", \n  \"D:/a\", # a]\n  'E:\\b',\n]\nx = 1\n")]
     public void OurFolderIsAddedAndTheRestStays(string before, string after) =>
         Assert.Equal(after, UnlockerService.WithLuaPath(before)?.ReplaceLineEndings("\n"));
 
@@ -38,6 +39,26 @@ public class OriginalLuaToolsTests
     [InlineData("lua.paths = [\"D:/a\"]\n")]
     [InlineData("lua = { paths = [\"D:/a\"] }\n[x]\n")]
     public void NothingIsWrittenWhenThereIsNothingToAdd(string text) => Assert.Null(UnlockerService.WithLuaPath(text));
+
+    // ── mode ──
+
+    [Theory]
+    [InlineData(null, "BetterSteamTools v1.1.1-btl", UnlockerMode.Bst)]
+    [InlineData(null, "somebody else's build", null)]
+    [InlineData("Custom", "BetterSteamTools v1.1.1-btl", UnlockerMode.Custom)]
+    public void OurDllInSteamIsTheModeUntilThePersonChooses(string? stored, string dll, UnlockerMode? expected)
+    {
+        using var dir = new TempDir();
+        string steam = Directory.CreateDirectory(dir.File("Steam")).FullName;
+        File.WriteAllText(Path.Combine(steam, "steam.exe"), "");
+        File.WriteAllText(Path.Combine(steam, "OpenSteamTool.dll"), dll);
+        var settings = new SettingsService(dir.File("settings.json")) { SteamPathOverride = steam, SelectedMode = stored };
+
+        var unlocker = new UnlockerService(new SteamService(settings), settings, null!, null!);
+
+        Assert.Equal(expected, unlocker.SelectedMode);
+        Assert.Equal(stored, settings.SelectedMode); // the original reads this file too
+    }
 
     // ── links and shared files ──
 
