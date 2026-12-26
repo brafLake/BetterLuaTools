@@ -104,6 +104,9 @@ jobs:
 
   # A machine that never saw the source: what a new user would get.
   try-it:
+    strategy:
+      matrix:
+        from: [nothing, luatools]
     needs: prepare
     if: needs.prepare.outputs.ready
     runs-on: windows-2022
@@ -119,16 +122,19 @@ jobs:
           name: update
           path: out
       - shell: powershell
-        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist" -Evidence "$env:GITHUB_WORKSPACE\evidence"
+        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist" -Evidence "$env:GITHUB_WORKSPACE\evidence" -Migrate:('${{ matrix.from }}' -eq 'luatools')
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidence
+          name: evidence-${{ matrix.from }}
           path: evidence
 
   # The AI reads the steps and logs and looks at the screenshots. On its own machine: the key never meets
   # the programs under test.
   confirm:
+    strategy:
+      matrix:
+        from: [nothing, luatools]
     needs: try-it
     runs-on: windows-2022
     timeout-minutes: 110
@@ -140,7 +146,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: evidence
+          name: evidence-${{ matrix.from }}
           path: evidence
       - run: npm install -g opencode-ai@1.19.6
       - shell: powershell
@@ -150,7 +156,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verdict
+          name: verdict-${{ matrix.from }}
           path: evidence/ai-verdict.txt
           if-no-files-found: ignore
 
