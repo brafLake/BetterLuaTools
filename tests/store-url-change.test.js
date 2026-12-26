@@ -40,7 +40,8 @@ test('Big Picture store keeps Remove on an added game after the page address cha
   };
   vm.createContext(context);
   vm.runInContext(
-    'var __ltBpmAppId = null, __ltBpmPresenceRequest = null, __ltBpmPresenceRetry = null;\n' +
+    'var __ltBpmAppId = null, __ltBpmPresenceRequest = null, __ltBpmPresenceRetry = null, storeDlc = { appid: null, list: [] };\n' +
+    'function storeDlcMark() { return "0"; }\n' +
     section('  function resetBpmStorePresence(', '  window.__ltBpmOnGameAdded') +
     section('  function checkBpmStorePresence(', '  // Overlay and keyboard helpers') +
     'let lastUrl = window.location.href;\n' +

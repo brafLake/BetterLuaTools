@@ -4,6 +4,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Added
+
+- Games with DLC, added or bought, have an "Install DLCs" button in Big Picture, the desktop library and the store. It lists each DLC and you tick the ones you want.
+
 ### Fixed
 
 - With a game open, the first-run welcome waits for it to close instead of skipping your choices.
@@ -28,6 +32,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - If restoring the original launch options fails, the saved originals are kept so you can try again.
 - A damaged build index is now recovered from its backup, so your saved builds and presets are no longer lost.
 - Opening the app without internet, or while the login server is failing, no longer signs you out.
+- The page of a DLC that the base game already unlocks now says "Included in the base game" instead of offering to add it again.
 - Store (Big Picture): an added game keeps its Remove button when the page address changes, such as after following a link to the reviews.
 - Big Picture: cancelling an add that had just finished shows Remove right away instead of Add.
 - When the app does not answer, our windows in Steam say so and what to do, in your language, instead of showing an internal error.
