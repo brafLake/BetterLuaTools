@@ -1,11 +1,13 @@
 #Requires -Version 5.1
 <#
-    BetterLuaTools - builds the patched BetterSteamTools (OpenSteamTool.dll + dwmapi.dll) from source.
+    BetterLuaTools - builds the patched BetterSteamTools (OpenSteamTool.dll) from source.
 
     - Checks out madoiscool/BetterSteamTools at the pinned $Commit (the one the patch was made against,
       so every build starts from the same source; pass -Commit to move to a newer one), applies
       bst\btl-hotadd.patch and builds Release with CMake (Ninja Multi-Config) + MSVC x64 (VS 2022 Build Tools + Windows SDK).
     - The output is copied to build\bst\OpenSteamTool.dll and build\bst\dwmapi.dll (used by install.ps1).
+    - dwmapi.dll, the small loader, is not built: bst\dwmapi.dll is the file of the official v1.1.1 release. We never
+      changed its source, and antivirus programs flagged our own build of it, which kept Steam from opening.
     - -Logging compiles diagnostics into the Release build (writes Steam\opensteamtool\*.log); the
       normal Release build has logging compiled out, like upstream.
     - The embedded version is "v1.1.1-btl" and the built-in self-updater is compiled OUT
@@ -32,6 +34,11 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $patch = Join-Path $PSScriptRoot 'btl-hotadd.patch'
 $outDir = Join-Path $project 'build\bst'
+$proxy = Join-Path $PSScriptRoot 'dwmapi.dll'
+$proxyHash = 'ec2667397b85d4215a2be45a5b0709501879fcc17f6b9c2e527c6bd7c3fab8ba'
+if (-not (Test-Path -LiteralPath $proxy -PathType Leaf) -or (Get-FileHash -LiteralPath $proxy -Algorithm SHA256).Hash -ne $proxyHash) {
+    throw "bst\dwmapi.dll nao e o arquivo original: $proxy"
+}
 if (-not (Test-Path -LiteralPath $patch -PathType Leaf)) { throw "Patch nao encontrado: $patch" }
 if (-not $WorkDir) { $WorkDir = Join-Path $env:TEMP 'betterluatools-bst' }
 $WorkDirFull = [System.IO.Path]::GetFullPath($WorkDir)
@@ -180,21 +187,25 @@ if (-not $KeepBuild) {
 $configureArgs = @('-S', 'src', '-B', 'build', '-G', 'Ninja Multi-Config',
     '-DOPENSTEAMTOOL_VERSION=v1.1.1-btl',
     '-DOST_ENABLE_UPDATER=OFF',
+    ('-DOST_PROXY_DLL=' + $proxy.Replace('\', '/')),
     "-DOST_RELEASE_LOGGING=$logOn")
 Write-Host '[..] cmake configure...'
 [void](Invoke-Tool -FilePath $cmake -ToolArgs $configureArgs -EnvMap $vcEnv -LogPath $toolLog -Label 'cmake configure')
 Write-Host '[..] cmake build (Release)...'
-[void](Invoke-Tool -FilePath $cmake -ToolArgs @('--build', 'build', '--config', 'Release') -EnvMap $vcEnv -LogPath $toolLog -Label 'cmake build')
+[void](Invoke-Tool -FilePath $cmake -ToolArgs @('--build', 'build', '--config', 'Release', '--target', 'OpenSteamTool') -EnvMap $vcEnv -LogPath $toolLog -Label 'cmake build')
 Write-Host '[ok] Build concluido'
 
 $rel = Join-Path $WorkDirFull 'build\Release'
-foreach ($name in @('OpenSteamTool.dll', 'dwmapi.dll')) {
-    $src = Join-Path $rel $name
-    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Saida do build nao encontrada: $src" }
+$built = Join-Path $rel 'OpenSteamTool.dll'
+if (-not (Test-Path -LiteralPath $built -PathType Leaf)) { throw "Saida do build nao encontrada: $built" }
+# OpenSteamTool.dll writes its embedded copy into Steam's folder: it has to be that same official file.
+$latin = [Text.Encoding]::GetEncoding(28591)
+if (-not $latin.GetString([IO.File]::ReadAllBytes($built)).Contains($latin.GetString([IO.File]::ReadAllBytes($proxy)))) {
+    throw 'OpenSteamTool.dll nao leva dentro a dwmapi.dll original.'
 }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $rel 'OpenSteamTool.dll') -Destination (Join-Path $outDir 'OpenSteamTool.dll') -Force
-Copy-Item -LiteralPath (Join-Path $rel 'dwmapi.dll') -Destination (Join-Path $outDir 'dwmapi.dll') -Force
+Copy-Item -LiteralPath $proxy -Destination (Join-Path $outDir 'dwmapi.dll') -Force
 $ost = Get-Item -LiteralPath (Join-Path $outDir 'OpenSteamTool.dll')
 $dwm = Get-Item -LiteralPath (Join-Path $outDir 'dwmapi.dll')
 Write-Host "[ok] OpenSteamTool.dll ($($ost.Length) bytes, sha256 $((Get-FileHash -LiteralPath $ost.FullName -Algorithm SHA256).Hash.Substring(0,16))...)"

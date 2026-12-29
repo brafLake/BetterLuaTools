@@ -152,7 +152,11 @@ public partial class HomeViewModel : ObservableObject
                       ? $"{Resources.Strings.Plugin_Status_Installed} · {tag}"
                       : Resources.Strings.Plugin_Status_Installed, "#34d399");
         }
-        catch { /* leave the prior value (e.g. "Checking…") on any failure */ }
+        catch
+        {
+            // An earlier result stays, but "Checking…" would never end.
+            if (PluginStatusText == Resources.Strings.Plugin_Checking) PluginStatusText = Resources.Strings.Mode_StatusUnavailable;
+        }
     }
 
     private void RefreshMode() =>

@@ -94,17 +94,20 @@ What the script does in detail:
    cmake -S src -B build -G "Ninja Multi-Config" ^
          -DOPENSTEAMTOOL_VERSION=v1.1.1-btl ^
          -DOST_ENABLE_UPDATER=OFF ^
+         -DOST_PROXY_DLL=<repo>/bst/dwmapi.dll ^
          -DOST_RELEASE_LOGGING=OFF|ON
-   cmake --build build --config Release
+   cmake --build build --config Release --target OpenSteamTool
    ```
    Output is appended to `<workdir>\build-btl.log`; failures print the tail and abort with the exit
    code.
-4. Verifies `build\Release\OpenSteamTool.dll` and `dwmapi.dll`, copies them to `build\bst\` and prints
+4. Verifies that `build\Release\OpenSteamTool.dll` embeds `bst\dwmapi.dll`, copies both to `build\bst\` and prints
    size + SHA-256 prefix.
 
 Why the special flags:
 - `-DOST_ENABLE_UPDATER=OFF` removes the built-in self-updater (`AppUpdater`) so an official upstream
   release can never overwrite the patched DLL.
+- `-DOST_PROXY_DLL` uses the loader of the official release, whose source we never changed. Our own build of the same
+  source was flagged by an antivirus as a generic DLL hijack, and Steam then failed to load `steamui.dll`.
 - `-DOPENSTEAMTOOL_VERSION=v1.1.1-btl` never collides with the upstream `latest.toml` version string.
 - `-DOST_RELEASE_LOGGING=OFF` keeps the normal build quiet and small; `-Logging` is for troubleshooting.
 

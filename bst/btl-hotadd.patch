@@ -1,5 +1,5 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index cd6cccb..1e956ef 100644
+index cd6cccb..ce507c7 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -175,9 +175,15 @@ target_link_libraries(OpenSteamTool PRIVATE
@@ -18,6 +18,34 @@ index cd6cccb..1e956ef 100644
  
  # Backend endpoint for on-demand eticket minting (strict Denuvo titles that bind
  # their encrypted app ticket to a launch nonce). Empty by default: the feature is
+@@ -231,16 +237,25 @@ add_library(dwmapi SHARED
+ # OST can self-heal a stale/broken on-disk dwmapi.dll (Utils/Update/ProxyHeal).
+ # Per-config output (the proxy differs per Debug/Release), in the same generated/
+ # dir already on OpenSteamTool's include path. DEPENDS dwmapi orders the build.
++# OST_PROXY_DLL embeds a ready-made dwmapi.dll instead of the one built here (then the dwmapi target is not needed).
++set(OST_PROXY_DLL "" CACHE FILEPATH "Ready-made dwmapi.dll to embed")
++if(OST_PROXY_DLL)
++    set(_DWMAPI_IN "${OST_PROXY_DLL}")
++    set(_DWMAPI_DEP "${OST_PROXY_DLL}")
++else()
++    set(_DWMAPI_IN "$<TARGET_FILE:dwmapi>")
++    set(_DWMAPI_DEP dwmapi)
++endif()
+ set(_DWMAPI_BLOB "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/dwmapi_blob.gen.h")
+ add_custom_command(
+     OUTPUT "${_DWMAPI_BLOB}"
+     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
+     COMMAND ${CMAKE_COMMAND}
+-        -DIN=$<TARGET_FILE:dwmapi>
++        -DIN=${_DWMAPI_IN}
+         -DOUT=${_DWMAPI_BLOB}
+         -DSYMBOL=kDwmapiProxy
+         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Bin2Header.cmake"
+-    DEPENDS dwmapi
++    DEPENDS ${_DWMAPI_DEP}
+     COMMENT "Embedding dwmapi proxy into OpenSteamTool"
+     VERBATIM
+ )
 diff --git a/src/Hook/Hooks_CallBack.cpp b/src/Hook/Hooks_CallBack.cpp
 index d9d5edb..74ffedb 100644
 --- a/src/Hook/Hooks_CallBack.cpp

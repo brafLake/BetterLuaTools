@@ -2252,29 +2252,7 @@
             try {
               overlay.remove();
             } catch (_) {}
-            try {
-              Millennium.callServerMethod("luatools", "CheckForUpdatesNow", {
-                contentScriptQuery: "",
-              }).then(function (res) {
-                try {
-                  const payload =
-                    typeof res === "string" ? JSON.parse(res) : res;
-                  // The app only confirms that the check started; it does not know the outcome yet.
-                  const msg =
-                    payload && payload.message
-                      ? String(payload.message)
-                      : payload && payload.success === true
-                        ? lt("Checking\u2026")
-                        : lt("Failed: {error}").replace("{error}", (payload && payload.error) || lt("Unknown error"));
-                  ShowLuaToolsAlert("BetterLuaTools", msg);
-                } catch (_) {}
-              }).catch(function (err) {
-                ShowLuaToolsAlert(
-                  "BetterLuaTools",
-                  lt("Failed: {error}").replace("{error}", (err && err.message) || lt("Unknown error")),
-                );
-              });
-            } catch (_) {}
+            checkForUpdates();
           });
         }
 
@@ -2572,6 +2550,26 @@
   function restartFailed(err) {
     const reason = err && err.message ? ltErrorText(err.message) : "";
     ShowLuaToolsAlert("BetterLuaTools", lt("Could not restart Steam.") + (reason ? "\n" + reason : ""));
+  }
+
+  // Says that it is checking and then, in place of that, what came out of it.
+  function checkForUpdates() {
+    ShowLuaToolsAlert("BetterLuaTools", lt("Checking\u2026"));
+    const waiting = document.querySelector(".luatools-alert-overlay");
+    const answer = function (message) {
+      if (waiting) waiting.remove();
+      ShowLuaToolsAlert("BetterLuaTools", message);
+    };
+    const failed = function (reason) {
+      answer(lt("Failed: {error}").replace("{error}", reason ? ltErrorText(reason) : lt("Unknown error")));
+    };
+    return ltRpc("CheckForUpdatesNow", { contentScriptQuery: "" }, 25000).then(function (res) {
+      const payload = typeof res === "string" ? JSON.parse(res) : res;
+      if (!payload || payload.success !== true) failed(payload && payload.error);
+      else answer(payload.message ? String(payload.message) : lt("No updates available."));
+    }).catch(function (err) {
+      failed(err && err.message);
+    });
   }
 
   function checkRestartReply(raw) {

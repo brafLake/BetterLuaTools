@@ -8,6 +8,11 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 - `scripts/watch-upstream.sh`: a server of your own can look for new LuaTools and BetterSteamTools versions every hour and start the update bot.
 
+### Fixed
+
+- Steam no longer fails to open with an error about `steamui.dll` when Kaspersky removes our `dwmapi.dll`: the file of the original release, which it accepts, is used instead.
+- "Check for updates" in the store says what it found, instead of staying at "Checking…".
+
 ## v1.0.5 - 2026-12-26
 
 ### Added

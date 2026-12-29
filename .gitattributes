@@ -2,3 +2,4 @@
 # was checked out as CRLF and bst/build-bst-release.ps1 failed with "patch does not apply".
 *.patch text eol=lf
 *.sh text eol=lf
+*.dll binary

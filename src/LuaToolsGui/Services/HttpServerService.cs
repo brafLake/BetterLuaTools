@@ -700,26 +700,41 @@ public class HttpServerService : IHostedService
         }
     }
 
-    private Task<(int, string)> HandleCheckUpdates()
+    private async Task<(int, string)> HandleCheckUpdates()
+    {
+        var updates = _services.GetRequiredService<UpdateService>();
+        var reply = await UpdateReply(updates.CheckAndStageAsync(), () => updates.StagedVersion, TimeSpan.FromSeconds(15));
+
+        // Then the exact same update flow as Steam-open (app + plugin, with the sync app-restart), so the
+        // button can't leave the backend out of sync with a freshly updated plugin. It may restart the app:
+        // the answer has to be on its way first. Fall back to the plugin check if the flow isn't wired yet.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (App.RunUpdateFlow is { } flow) await flow();
+            else await _services.GetRequiredService<PluginInstallerService>().AutoUpdateAsync();
+        });
+        return reply;
+    }
+
+    /// <summary>What the page tells the user. Without a message there is nothing new, which the page says in
+    /// Steam's language.</summary>
+    internal static async Task<(int, string)> UpdateReply(Task<UpdateCheckResult> check, Func<string?> version, TimeSpan limit)
     {
         try
         {
-            // Frontend "Check for updates" → run the exact same update flow as Steam-open (app + plugin,
-            // with the sync app-restart), so the button can't leave the backend out of sync with a freshly
-            // updated plugin. Fire-and-forget: the flow may restart Steam and/or the app, so don't block the
-            // HTTP response on it. Fall back to the plain checks if the app flow isn't wired yet.
-            if (App.RunUpdateFlow is { } flow)
-                _ = flow();
-            else
+            var result = await check.WaitAsync(limit);
+            return (200, result switch
             {
-                _ = _services.GetRequiredService<UpdateService>().CheckAndStageAsync();
-                _ = _services.GetRequiredService<PluginInstallerService>().AutoUpdateAsync();
-            }
-            return Task.FromResult((200, Json(new { success = true })));
+                UpdateCheckResult.UpToDate => Json(new { success = true }),
+                UpdateCheckResult.Ready => Json(new { success = true, message = string.Format(Resources.Strings.Settings_Update_Ready, version()) }),
+                UpdateCheckResult.NotInstalled => Json(new { success = true, message = Resources.Strings.Settings_Update_DevBuild }),
+                _ => Json(new { success = false, error = Resources.Strings.Err_UpdateServerUnreachable }),
+            });
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return Task.FromResult((200, Json(new { success = false, error = ex.Message })));
+            return (200, Json(new { success = false, error = Resources.Strings.Err_UpdateServerUnreachable }));
         }
     }
 

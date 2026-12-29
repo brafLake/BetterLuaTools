@@ -13,7 +13,7 @@ BetterLuaTools is a fork of LuaTools and includes or derives from third-party op
 
 - Upstream: https://github.com/madoiscool/BetterSteamTools (base `main` commit `67e90424`, tag `v1.1.1`), a fork of https://github.com/OpenSteam001/OpenSteamTool
 - License: GNU General Public License v3.0 — full text in [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt)
-- What is used: `bst/btl-hotadd.patch` is a patch against the BetterSteamTools source tree, and the compiled `OpenSteamTool.dll` / `dwmapi.dll` in release packages are built from the patched source.
+- What is used: `bst/btl-hotadd.patch` is a patch against the BetterSteamTools source tree, and the compiled `OpenSteamTool.dll` in release packages is built from the patched source. `bst/dwmapi.dll` is the unmodified file of the official v1.1.1 release (source: `src/dwmapi` in the repository above).
 - Because BetterSteamTools is GPL-3.0, the patch and the binaries built with it are distributed under the terms of GPL-3.0. The corresponding source is available from the upstream repository above with the patch applied (see `doc/BUILD.md` for the exact build steps). The patch itself and the build script are included in this repository.
 - No warranty is provided, as stated in the GPL.
 
