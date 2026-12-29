@@ -91,6 +91,9 @@ public class DenuvoFixRecord
     [JsonPropertyName("luaHash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LuaHash { get; set; }
     [JsonPropertyName("appliedAt")] public string AppliedAt { get; set; } = "";
+    /// <summary>The language we last wrote into the fix's own settings, see <c>FixLanguage</c>.</summary>
+    [JsonPropertyName("language"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Language { get; set; }
     [JsonPropertyName("files")] public List<DenuvoFixRecordEntry> Files { get; set; } = [];
 }
 

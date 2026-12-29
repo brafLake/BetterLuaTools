@@ -125,9 +125,13 @@ public class ManifestJobFactory(
                     ? DownloadRyuuFixWithFallbackAsync(fixId, appId, fallbackName, progress, ct)
                     : DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
             },
-            (file, item, ct) => Task.FromResult(isManifestSlot
-                ? InstallDenuvoManifest(file, appId, gameName, fixId)
-                : ApplyDenuvoFix(file, appId, fixId, gameName, ct)),
+            async (file, item, ct) =>
+            {
+                if (isManifestSlot) return InstallDenuvoManifest(file, appId, gameName, fixId);
+                var result = ApplyDenuvoFix(file, appId, fixId, gameName, ct);
+                if (result.Ok) await SyncFixLanguagesAsync(appId, fixId);
+                return result;
+            },
             ConfirmAsync: null,
             OnFinished: onFinished);
     }
@@ -154,6 +158,30 @@ public class ManifestJobFactory(
     private static string ManifestMarkerPath(long appId, string fixId, string? root = null) => Path.Combine(
         root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui"),
         "fixstate", appId.ToString(), SafeFixKey(fixId) + ".json");
+
+    /// <summary>Make the applied online fixes open their games in Steam's language. Runs after one is applied
+    /// (<paramref name="appId"/>) and every time Steam opens, which is when a new language takes effect.</summary>
+    internal async Task SyncFixLanguagesAsync(long? appId = null, string? fixId = null)
+    {
+        try
+        {
+            if (SteamService.SteamLanguage is not { } language || AppUpdateWatcher.GameRunning()) return;
+            foreach (var e in await fixIndex.ListAsync())
+            {
+                if (appId is not null && (e.AppId != appId || e.FixId != fixId)) continue;
+                try
+                {
+                    if (await FixLanguage.SyncAsync(e.InstallDir, GetFixRecordPath(e.InstallDir, e.FixId), language,
+                            fresh: appId is not null, async id => (await depotInfo.GetAsync(id))?.Languages))
+                        PluginLog.Log($"Fix language: {e.AppId} set to {language}");
+                }
+                catch (Exception ex) { PluginLog.Log($"Fix language: {e.AppId} left as it is: {ex.Message}"); }
+            }
+        }
+        catch (Exception ex) { PluginLog.Log("Fix language: " + ex.Message); }
+    }
+
+    internal static void WriteFixRecord(string path, DenuvoFixRecord record) => AtomicFile.WriteAllText(path, SerializeRecord(record));
 
     /// <summary>The fixes with a readable revert record in this game's folder.</summary>
     internal static IReadOnlyList<DenuvoFixRecord> RecordedFixes(long appId, string? installDir)
@@ -1303,7 +1331,7 @@ public class ManifestJobFactory(
     /// different fix key that we would not overwrite. So neither side is trusted; both go through here.
     /// Same containment check as <c>DepotDownloaderService.TryDeleteCreatedFiles</c>.
     /// </remarks>
-    private static string? ResolveInside(string root, string relative)
+    internal static string? ResolveInside(string root, string relative)
     {
         try
         {

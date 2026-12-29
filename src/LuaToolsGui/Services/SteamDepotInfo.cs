@@ -38,7 +38,11 @@ public record ContentDepot(long Id, long Size, long? DlcAppId, bool IsShared, st
 /// behind a pinned lua is (null when the app declares no branches).
 /// </summary>
 public record AppDepotInfo(long AppId, IReadOnlyList<ContentDepot> Depots, IReadOnlyList<long> DlcIds,
-    IReadOnlyList<string> LaunchExes, string? PublicBuildId = null);
+    IReadOnlyList<string> LaunchExes, string? PublicBuildId = null)
+{
+    /// <summary>The languages the game has, in Steam's words ("brazilian"). Null when Steam does not say.</summary>
+    public IReadOnlyCollection<string>? Languages { get; init; }
+}
 
 public class SteamDepotInfo
 {
@@ -158,7 +162,11 @@ public class SteamDepotInfo
 
             var launchExes = ParseLaunchExes(app);
 
-            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId));
+            string[]? languages = app.TryGetProperty("common", out var common) && common.ValueKind == JsonValueKind.Object
+                && common.TryGetProperty("languages", out var langs) && langs.ValueKind == JsonValueKind.Object
+                ? langs.EnumerateObject().Where(l => l.Value.ToString() != "0").Select(l => l.Name.ToLowerInvariant()).ToArray() : null;
+
+            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId) { Languages = languages });
         }
         catch (OperationCanceledException) { return null; } // don't poison the cache on cancel
         catch { return Cache(appId, null); }

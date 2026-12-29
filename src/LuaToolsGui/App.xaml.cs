@@ -380,7 +380,11 @@ public partial class App : Application
         if (Program.RecheckUpdatesSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.RecheckUpdatesSignal,
-                (_, _) => _ = RunUpdateFlowAsync(),
+                (_, _) =>
+                {
+                    _ = RunUpdateFlowAsync();
+                    _ = Task.Run(() => _host.Services.GetRequiredService<Services.Downloads.ManifestJobFactory>().SyncFixLanguagesAsync());
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
 
         // Expose the same flow to non-UI callers (the /check-updates HTTP handler).
@@ -638,6 +642,9 @@ public partial class App : Application
         // Rescue manifests this app used to write into config\depotcache, which Steam never reads. Silent,
         // idempotent, and costs nothing once the folder is gone. See DepotCacheMigrationService.
         _ = _host.Services.GetRequiredService<DepotCacheMigrationService>().RunAsync();
+
+        // Games with an online fix open in Steam's language. Again whenever Steam opens, see the recheck above.
+        _ = Task.Run(() => _host.Services.GetRequiredService<Services.Downloads.ManifestJobFactory>().SyncFixLanguagesAsync());
 
         // Tell the user when a Steam update is not supported yet, and when it is. See the service.
         var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();

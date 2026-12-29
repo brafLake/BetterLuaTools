@@ -4,6 +4,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Added
+
+- Games with an online fix open in Steam's language. Some fixes come with English written in their `OnlineFix.ini`; that line now follows Steam, for the games that have the language. It is checked when a fix is applied and whenever Steam opens. A language you wrote there yourself stays.
+
 ### Fixed
 
 - Steam could ask for maintenance of its service right after the first installation. The welcome screen closed it by force seconds after the installer had restarted it, while it may still have been updating itself. Steam is now closed with its own command, once it has finished opening, and by force only if it does not answer.
