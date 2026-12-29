@@ -309,7 +309,8 @@ try {
         }
         if (Test-Path -LiteralPath $bak -PathType Leaf) {
             $bakHash = (Get-FileHash -LiteralPath $bak -Algorithm SHA256).Hash
-            if ($bakHash -eq $srcHash) {
+            # dwmapi.dll is the file of the original release, so there the backup may well be the same one.
+            if ($bakHash -eq $srcHash -and (Test-OurDll $src)) {
                 Write-Log "backup $bak corresponde ao DLL modificado; abortando para nao perder o original."
                 exit 1
             }

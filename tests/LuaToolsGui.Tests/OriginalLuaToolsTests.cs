@@ -179,6 +179,27 @@ public class OriginalLuaToolsTests
         Assert.Equal("proxy 2", t.Read("dwmapi.dll"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // an earlier version of ours, with its own loader, was installed over the original
+    public void TheOriginalLoaderIsTheSameFileAsOurs(bool afterAnOlderVersion)
+    {
+        using var t = new FakeSteam();
+        t.Put("OpenSteamTool.dll", "official 1"); t.Put("dwmapi.dll", "official proxy");
+        var before = t.Snapshot();
+        if (afterAnOlderVersion)
+        {
+            Assert.Equal(0, t.Patch());
+            File.Delete(Path.Combine(t.Steam, "dwmapi.dll")); // taken away by an antivirus
+        }
+        t.Payload("v1.1.1-btl second build", "official proxy");
+        Assert.Equal(0, t.Patch());
+        Assert.Contains("second", t.Read("OpenSteamTool.dll"));
+        Assert.Equal("official proxy", t.Read("dwmapi.dll"));
+        Assert.Equal(0, t.Restore());
+        Assert.Equal(before, t.Snapshot());
+    }
+
     [Fact]
     public void AnOfficialBuildPutOverOursIsLeftAlone()
     {
@@ -214,11 +235,11 @@ public class OriginalLuaToolsTests
             }
         }
 
-        public void Payload(string dll)
+        public void Payload(string dll, string proxy = "our proxy")
         {
             Directory.CreateDirectory(Pay);
             File.WriteAllText(Path.Combine(Pay, "OpenSteamTool.dll"), dll);
-            File.WriteAllText(Path.Combine(Pay, "dwmapi.dll"), "our proxy");
+            File.WriteAllText(Path.Combine(Pay, "dwmapi.dll"), proxy);
         }
 
         public void Put(string name, string text)

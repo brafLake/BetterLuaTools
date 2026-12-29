@@ -81,6 +81,21 @@ public static class BetterLuaToolsBootstrap
         catch { return false; } // its start time cannot be read: leave Steam alone
     }
 
+    /// <summary>True when Steam has been open for a while: somebody may be using it. An update restarts this
+    /// program also in the first moments of a Steam that is just opening, and then its DLL can be replaced.</summary>
+    public static bool SteamInUse()
+    {
+        try
+        {
+            var steam = Process.GetProcessesByName("steam");
+            try { return InUse(DateTime.Now, steam.Select(p => p.StartTime)); }
+            finally { foreach (var p in steam) p.Dispose(); }
+        }
+        catch { return true; } // its start time cannot be read: leave Steam alone
+    }
+
+    internal static bool InUse(DateTime now, IEnumerable<DateTime> steam) => steam.Any(t => now - t > TimeSpan.FromMinutes(2));
+
     internal static bool OpenedAfter(DateTime self, IEnumerable<DateTime> steam) => steam.All(t => t > self);
 
     /// <summary>Finish what a background start put off. Closes and reopens Steam, and asks for permission

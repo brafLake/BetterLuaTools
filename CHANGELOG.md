@@ -4,6 +4,13 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.0.7 - 2026-12-29
+
+### Fixed
+
+- The Steam part of 1.0.6 was refused on a PC that had the original LuaTools before, because the original `dwmapi.dll` was mistaken for a damaged backup.
+- "Check for updates" with Steam open no longer closes it: the new Steam DLL waits for your click or for the next time you open Steam.
+
 ## v1.0.6 - 2026-12-29
 
 ### Added

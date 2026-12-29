@@ -21,6 +21,14 @@ public class NoSteamRestartTests
         Assert.True(BetterLuaToolsBootstrap.OpenedAfter(Start, [Start.AddMinutes(30)]));
 
     [Fact]
+    public void AnUpdateOnlyTouchesASteamThatIsJustOpening()
+    {
+        Assert.False(BetterLuaToolsBootstrap.InUse(Start, []));
+        Assert.False(BetterLuaToolsBootstrap.InUse(Start, [Start.AddSeconds(-20)]));
+        Assert.True(BetterLuaToolsBootstrap.InUse(Start, [Start.AddMinutes(-7)]));
+    }
+
+    [Fact]
     public void HomeCountsTheGamesWithoutTheirNames()
     {
         using var dir = new TempDir();
