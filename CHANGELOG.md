@@ -8,7 +8,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Added
 
-- Online fixes straight from online-fix.me, listed first: no account and no daily limit. They are looked up by the game's name when the game is installed, and applied and reverted like the others. LuaTools and Ryuu fixes stay below them.
+- Online fixes straight from online-fix.me, listed after those of LuaTools and Ryuu: no account and no daily limit. They are looked up by the game's name when the game is installed, and applied and reverted like the others.
 
 ### Fixed
 

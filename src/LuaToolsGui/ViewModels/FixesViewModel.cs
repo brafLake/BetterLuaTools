@@ -417,11 +417,12 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             try { data = await api.GetDenuvoFixesAsync(game.AppId); }
             catch { /* the other fixes can still be shown */ }
             var ryuu = await ryuuTask;
-            var found = await onlineTask; // first: it has no daily limit
+            var online = await onlineTask;
             if (!ReferenceEquals(SelectedGame, game)) return; // another game was opened meanwhile
-            found.AddRange(data?.Fixes ?? []);
+            var found = data?.Fixes.ToList() ?? [];
             if (long.TryParse(game.AppId, out long ryuuAppId) && ryuu.TryGetValue(ryuuAppId, out var entries))
                 found.AddRange(entries.Select(e => RyuuFixes.ToFix(e, _knownTags)));
+            found.AddRange(online);
             // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
             // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
             long gameAppId = 0;

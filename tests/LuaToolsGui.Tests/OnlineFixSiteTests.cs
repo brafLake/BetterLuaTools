@@ -182,7 +182,7 @@ public sealed class OnlineFixSiteTests : IDisposable
     }
 
     [Fact]
-    public async Task TheSiteComesFirstInTheListAndLuaToolsStaysWhenItIsSlow()
+    public async Task TheSiteComesLastInTheListAndLuaToolsStaysWhenItIsSlow()
     {
         var settings = new SettingsService(Path.Combine(_dir, "settings")) { SteamPathOverride = _dir, RyuuMode = "off" };
         var steam = new SteamService(settings);
@@ -206,7 +206,7 @@ public sealed class OnlineFixSiteTests : IDisposable
         Assert.Contains("\"partial\":true", slow);
         Assert.Contains("\"partial\":false", body);
         Assert.Contains("\"provider\":\"onlinefix\"", body);
-        Assert.InRange(body.IndexOf(Id1, StringComparison.Ordinal), 0, body.IndexOf("lua-1", StringComparison.Ordinal));
+        Assert.InRange(body.IndexOf("lua-1", StringComparison.Ordinal), 0, body.IndexOf(Id1, StringComparison.Ordinal));
 
         async Task<string> List() => (await (Task<(int, string)>)typeof(HttpServerService)
             .GetMethod("HandleGetFixes", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(server, [220L])!).Item2;

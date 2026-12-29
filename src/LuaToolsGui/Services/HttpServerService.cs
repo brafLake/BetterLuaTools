@@ -854,13 +854,15 @@ public class HttpServerService : IHostedService
         if (!apiOk && ryuuFixes.Count == 0 && onlineFixes is not { Count: > 0 } && recorded.Count == 0)
             return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
-        // online-fix.me first, which has no daily limit, then lua.tools and Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
+        // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled), then those of
+        // online-fix.me, which are second without Ryuu. Ryuu fixes are
         // regular file fixes: downloaded from generator.ryuu.lol/fixes with the user's auth_key and
         // applied/reverted by the same ApplyDenuvoFix/RevertDenuvoFix pipeline.
-        var allFixes = new List<DenuvoFix>(onlineFixes ?? []);
+        var allFixes = new List<DenuvoFix>();
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
+        allFixes.AddRange(onlineFixes ?? []);
         ManifestJobFactory.AddUnlisted(allFixes, recorded);
 
         var fixes = new List<object>();
