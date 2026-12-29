@@ -644,8 +644,8 @@ public partial class App : Application
         _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));
 
         // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
-        // that waits for a click here or for the next time Steam opens.
-        if (BetterLuaToolsBootstrap.SteamPatchPending)
+        // that waits for a click here or for the next time Steam opens. The welcome screen does it by itself.
+        if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
             window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
                 () => _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
 

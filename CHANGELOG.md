@@ -4,6 +4,11 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Fixed
+
+- Steam could ask for maintenance of its service right after the first installation. The welcome screen closed it by force seconds after the installer had restarted it, while it may still have been updating itself. Steam is now closed with its own command, once it has finished opening, and by force only if it does not answer.
+- The first installation restarts Steam once instead of twice.
+
 ## v1.1.0 - 2026-12-29
 
 ### Added

@@ -12,7 +12,7 @@ public sealed class LaunchRestoreFailureTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("btl-launch-").FullName;
 
     [Fact]
-    public void AFailedRestoreKeepsTheOriginalLaunchOptions()
+    public async Task AFailedRestoreKeepsTheOriginalLaunchOptions()
     {
         var store = new LaunchModStore(Path.Combine(_root, "mods.json"));
         // No appinfo.vdf: the write fails.
@@ -20,7 +20,7 @@ public sealed class LaunchRestoreFailureTests : IDisposable
         service.Stage(42, 1, [new LaunchOption { Executable = "original.exe" }], [new LaunchOption { Executable = "mine.exe" }]);
         var vm = new LaunchOptionsViewModel(service, new ToastService()) { AppId = 42, Confirm = (_, _) => true };
 
-        vm.RestoreCommand.Execute(null);
+        await vm.RestoreCommand.ExecuteAsync(null);
 
         Assert.Equal("original.exe", Assert.Single(store.Get(42)!.Original).Executable);
     }

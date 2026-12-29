@@ -149,8 +149,6 @@ public class SteamService(SettingsService settings)
         catch { return false; }
     }
 
-    /// <summary>Kill any running steam.exe (and its tree) and wait for it to exit. Safe to call when
-    /// Steam isn't running. Use before changing Steam's files so they aren't locked.</summary>
     /// <summary>True while a Steam client process is running. Appinfo.vdf can't be edited under it.</summary>
     public static bool IsSteamRunning()
     {
@@ -164,7 +162,7 @@ public class SteamService(SettingsService settings)
     public void StopSteam()
     {
         if (IsSteamRunning()) RefuseWhileAGameRuns(AppUpdateWatcher.GameRunning());
-        KillSteam();
+        CloseSteam();
     }
 
     internal static void RefuseWhileAGameRuns(bool gameRunning)
@@ -172,15 +170,9 @@ public class SteamService(SettingsService settings)
         if (gameRunning) throw new InvalidOperationException(Resources.Strings.Steam_GameRunning);
     }
 
-    private static void KillSteam()
-    {
-        foreach (var proc in Process.GetProcessesByName("steam"))
-        {
-            try { proc.Kill(entireProcessTree: true); proc.WaitForExit(8000); }
-            catch { /* already gone / access denied */ }
-            finally { proc.Dispose(); }
-        }
-    }
+    /// <summary>Close Steam and wait until it is gone. Safe to call when it isn't running. May take a while
+    /// when Steam is only just opening, so never call it from the UI thread.</summary>
+    private void CloseSteam() => SteamCloser.For(EffectivePath).Close();
 
     /// <summary>Launch Steam from the effective path. Returns false if it can't be located/launched.</summary>
     public bool StartSteam() => StartSteam(null);
@@ -207,26 +199,26 @@ public class SteamService(SettingsService settings)
     }
 
     /// <summary>
-    /// Kill any running steam.exe and relaunch it from the effective path. lua changes only take
+    /// Close Steam and relaunch it from the effective path. lua changes only take
     /// effect after a Steam restart. Returns false if Steam can't be located/launched.
     /// </summary>
     public bool RestartSteam() => RestartSteam(null);
 
-    /// <summary>Kill Steam and relaunch it with the given steam.exe arguments.</summary>
+    /// <summary>Close Steam and relaunch it with the given steam.exe arguments.</summary>
     public bool RestartSteam(string? arguments)
     {
-        KillSteam(); // the person asked for it, and was told games close too
+        CloseSteam(); // the person asked for it, and was told games close too
         return StartSteam(arguments);
     }
 
     /// <summary>
-    /// Kill Steam and relaunch it straight into Big Picture (GamepadUI). Used by the Big Picture mod's
+    /// Close Steam and relaunch it straight into Big Picture (GamepadUI). Used by the Big Picture mod's
     /// "Restart Steam" buttons, because the normal RestartSteam() launches steam.exe without arguments,
     /// which opens in desktop mode when Steam's permanent StartupMode isn't Big Picture.
     /// </summary>
     public bool RestartSteamBigPicture(long refreshAppId = 0)
     {
-        KillSteam();
+        CloseSteam();
         ClearStaleStartupOverride();
         // Big Picture mod: when the restart is for a specific app (add -> "Reiniciar e abrir", or the
         // row's "Reiniciar Steam"), drop its cached appinfo shard now that Steam is stopped so the

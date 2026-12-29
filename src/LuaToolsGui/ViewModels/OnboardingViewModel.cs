@@ -45,6 +45,10 @@ public partial class OnboardingViewModel : ObservableObject
     internal Func<bool> SteamCannotBeClosed { get; init; } =
         () => SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning();
 
+    /// <summary>Puts our DLL into Steam if the start left that to this screen. Asks for permission (UAC).</summary>
+    internal Action FinishSteamPatch { get; init; } =
+        () => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuest))]
     private bool _isSignedIn;
@@ -103,6 +107,8 @@ public partial class OnboardingViewModel : ObservableObject
 
         if (applyRecommended || installPlugin)
             _ = ApplyChoicesAsync(applyRecommended, installPlugin);
+        else
+            _ = Task.Run(FinishSteamPatch); // closes and reopens Steam itself
     }
 
     /// <summary>Applies the recommended-settings / plugin choices in the background (best-effort, with
@@ -118,6 +124,7 @@ public partial class OnboardingViewModel : ObservableObject
             // (The plugin installer only relaunches Steam if it was up when it ran; since we pre-stopped it,
             // it won't, and our StartSteam below is the single relaunch.)
             await Task.Run(_steam.StopSteam);
+            await Task.Run(FinishSteamPatch); // before the mode below, which keeps our DLL when it finds it
 
             if (applyRecommended)
             {

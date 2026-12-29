@@ -93,7 +93,34 @@ function Get-SteamBigPictureMode {
     return $false
 }
 
+# Steam updates itself when it opens, its Windows service included. Closed right then, the service stays half
+# updated and Steam asks for maintenance. The same rules as SteamCloser.cs in the app.
+function Wait-SteamSettled {
+    $row = 0
+    for ($i = 0; $i -lt 120 -and $row -lt 6; $i++) {
+        $steam = @(Get-Process -Name 'steam' -ErrorAction SilentlyContinue)
+        if (-not $steam.Count) { return }
+        $since = $null
+        try { $since = ($steam | Sort-Object StartTime | Select-Object -First 1).StartTime } catch { }
+        if (-not $since -or ((Get-Date) - $since).TotalSeconds -gt 120) { return }
+        $service = Get-Service -Name 'Steam Client Service' -ErrorAction SilentlyContinue
+        $ready = @(Get-Process -Name 'steamwebhelper' -ErrorAction SilentlyContinue).Count -and
+            (-not $service -or $service.Status -eq 'Running')
+        if ($ready) { $row++ } else { $row = 0 }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Wait-SteamServiceStopped {
+    for ($i = 0; $i -lt 16; $i++) {
+        $service = Get-Service -Name 'Steam Client Service' -ErrorAction SilentlyContinue
+        if (-not $service -or $service.Status -eq 'Stopped') { return }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
 function Stop-SteamProcesses([string]$SteamRoot) {
+    Wait-SteamSettled
     $steamExe = Join-Path $SteamRoot 'steam.exe'
     try { Start-Process -FilePath $steamExe -ArgumentList '-shutdown' -WorkingDirectory $SteamRoot -Wait } catch { }
     for ($i = 0; $i -lt 40; $i++) {
@@ -103,6 +130,7 @@ function Stop-SteamProcesses([string]$SteamRoot) {
     foreach ($pn in @('steam', 'steamwebhelper')) {
         Get-Process -Name $pn -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
     }
+    Wait-SteamServiceStopped
     Start-Sleep -Milliseconds 1200
 }
 

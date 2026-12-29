@@ -118,8 +118,10 @@ public static class BetterLuaToolsBootstrap
 
     /// <summary>Run from Program.Main before the single-instance mutex and before WPF starts.
     /// <paramref name="background"/>: restarted by an update nobody asked for, so Steam must not be closed and
-    /// no permission prompt may appear.</summary>
-    public static void RunOnStartup(bool background = false)
+    /// no permission prompt may appear.
+    /// <paramref name="welcomeAhead"/>: the welcome screen is about to open. It restarts Steam as well, so the
+    /// DLL goes in with it: one restart instead of two, seconds apart.</summary>
+    public static void RunOnStartup(bool background = false, bool welcomeAhead = false)
     {
         try
         {
@@ -137,6 +139,12 @@ public static class BetterLuaToolsBootstrap
             {
                 SteamPatchPending = true;
                 Log("updated in the background; the new Steam DLL waits for a click or for Steam to open");
+                return;
+            }
+            if (welcomeAhead && SteamService.IsSteamRunning() && ResolveSteamDir() is { } dir && !IsSteamPatched(dir, bstSrc))
+            {
+                SteamPatchPending = true;
+                Log("first start with Steam open; its DLL goes in together with the choices of the welcome screen");
                 return;
             }
             EnsureSteamPatch(payload, bstSrc);

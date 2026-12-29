@@ -49,5 +49,19 @@ public sealed class OnboardingWithAGameOpenTests : IDisposable
         Assert.False(cache.OnboardingComplete);
     }
 
+    [Fact]
+    public async Task TheSteamDllIsNotForgottenWhenNothingIsChosen()
+    {
+        var auth = new AuthService(Path.Combine(_root, "auth.dat"), new System.Net.Http.HttpClientHandler());
+        var patched = new TaskCompletionSource();
+        var welcome = new LuaToolsGui.ViewModels.OnboardingViewModel(auth, new CacheService(_root), null!, null!, null!, null!, new ToastService())
+            { IsOpen = true, ApplyRecommended = false, InstallPlugin = false, FinishSteamPatch = patched.SetResult };
+
+        welcome.FinishCommand.Execute(null);
+
+        await patched.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(welcome.IsOpen);
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

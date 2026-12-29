@@ -40,7 +40,8 @@ public static class Program
         // before the single-instance mutex so this fork can take over from an official LuaTools.
         Services.BetterLuaToolsBootstrap.RunOnStartup(
             background: args.Contains(Services.AppUpdateWatcher.BackgroundArg, StringComparer.OrdinalIgnoreCase)
-                || (args.Contains(Services.UpdateService.TriedArg) && Services.BetterLuaToolsBootstrap.SteamInUse()));
+                || (args.Contains(Services.UpdateService.TriedArg) && Services.BetterLuaToolsBootstrap.SteamInUse()),
+            welcomeAhead: args.Length == 0 && !new Services.CacheService().OnboardingComplete);
 
         // Set the UI culture before any WPF element is created, so x:Static resource lookups (which
         // resolve once at parse time) pick up the right language from the first frame.

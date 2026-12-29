@@ -74,9 +74,9 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Confirm, then kill + relaunch Steam so newly added/removed luas take effect.</summary>
+    /// <summary>Confirm, then close + relaunch Steam so newly added/removed luas take effect.</summary>
     [RelayCommand]
-    private void RestartSteam()
+    private async Task RestartSteam()
     {
         var result = MessageBox.Show(
             Resources.Strings.Main_RestartSteam_Ask,
@@ -85,7 +85,7 @@ public partial class MainViewModel : ObservableObject
             MessageBoxImage.Question);
         if (result != MessageBoxResult.OK) return;
 
-        if (!_steam.RestartSteam())
+        if (!await Task.Run(() => _steam.RestartSteam()))
             MessageBox.Show(
                 Resources.Strings.Manage_RestartSteam_Failed,
                 Resources.Strings.Manage_RestartSteam_Title,
