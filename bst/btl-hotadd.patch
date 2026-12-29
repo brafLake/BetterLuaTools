@@ -705,7 +705,7 @@ index a48d491..f7a20ef 100644
      }
  }
 diff --git a/src/Hook/Hooks_SteamUI.cpp b/src/Hook/Hooks_SteamUI.cpp
-index b6fcd0e..291648a 100644
+index b6fcd0e..3342495 100644
 --- a/src/Hook/Hooks_SteamUI.cpp
 +++ b/src/Hook/Hooks_SteamUI.cpp
 @@ -4,6 +4,7 @@
@@ -773,7 +773,7 @@ index b6fcd0e..291648a 100644
          }
      }
  
-@@ -111,17 +131,87 @@ namespace
+@@ -111,17 +131,98 @@ namespace
                  }
                  if (CSteamApp *pApp = oGetAppByID(g_pController, appId, false))
                  {
@@ -858,6 +858,17 @@ index b6fcd0e..291648a 100644
 +                    LOG_STEAMUI_DEBUG("RunFrame: skip touch for appId {} (no longer in LuaConfig)", appId);
 +                    continue;
 +                }
++                // Steam may already keep a record of the app from before it was added (it asked for its
++                // appinfo at startup), marked as not owned. It never checks that record again, so the app
++                // stayed out of the library until Steam was reopened. Give it the flags Steam itself gives
++                // an app that is added without a record.
++                if (CSteamApp *pApp = oGetAppByID(g_pController, appId, false);
++                    pApp && pApp->OwnershipFlags == k_EAppOwnershipFlags_None)
++                {
++                    pApp->OwnershipFlags = static_cast<EAppOwnershipFlags>(k_EAppOwnershipFlags_OwnsLicense |
++                        k_EAppOwnershipFlags_LicensePermanent | k_EAppOwnershipFlags_LegacyFreeSub);
++                    LOG_STEAMUI_INFO("RunFrame: appId {} had a record without a license; marked as owned", appId);
++                }
 +                oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
 +                LOG_STEAMUI_DEBUG("RunFrame: appId {} touched for live library refresh", appId);
 +            }
@@ -865,7 +876,7 @@ index b6fcd0e..291648a 100644
              // Self-heal: re-eval apps whose depot config came back unusable.
              // Throttled so each MarkAppChange has a few seconds to let appinfo
              // settle before the guard can re-queue the app.
-@@ -129,14 +219,22 @@ namespace
+@@ -129,14 +230,22 @@ namespace
              if (now - g_lastReeval >= kReevalInterval)
              {
                  std::vector<AppId_t> reeval;
@@ -891,7 +902,7 @@ index b6fcd0e..291648a 100644
                  }
                  for (AppId_t appId : reeval)
                  {
-@@ -184,7 +282,16 @@ namespace Hooks_SteamUI
+@@ -184,7 +293,16 @@ namespace Hooks_SteamUI
      void QueueRemoval(AppId_t appId)
      {
          std::lock_guard<std::mutex> lock(g_removalMutex);
@@ -908,7 +919,7 @@ index b6fcd0e..291648a 100644
      }
  
      void CancelRemoval(AppId_t appId)
-@@ -192,6 +299,30 @@ namespace Hooks_SteamUI
+@@ -192,6 +310,30 @@ namespace Hooks_SteamUI
          std::lock_guard<std::mutex> lock(g_removalMutex);
          std::erase(g_pendingRemovals, appId);
          g_removedAppIds.erase(appId);

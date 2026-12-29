@@ -4,6 +4,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Fixed
+
+- Some games (seen with Portal and Half-Life) appeared in the library only after Steam was reopened: Steam already kept a record of them as not owned. They appear at once now, like the others.
+
 ## v1.0.8 - 2026-12-29
 
 ### Fixed
