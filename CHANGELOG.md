@@ -4,6 +4,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.0.6 - 2026-12-29
+
 ### Added
 
 - `scripts/watch-upstream.sh`: a server of your own can look for new LuaTools and BetterSteamTools versions every hour and start the update bot.
