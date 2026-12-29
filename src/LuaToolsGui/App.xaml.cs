@@ -253,8 +253,8 @@ public partial class App : Application
         {
             // 1) App update from THIS fork's Velopack feed (AppConfig.GithubReleasesRepos). Packaged releases
             //    ship BetterLuaTools itself (patched LuaTools + btl payload), so updating keeps our
-            //    modifications; app-before-plugin ordering still applies. Portable/dev builds report
-            //    NotInstalled and simply continue to the plugin check below.
+            //    modifications; app-before-plugin ordering still applies. The portable zip updates the
+            //    same way; dev builds report NotInstalled and simply continue to the plugin check below.
             try
             {
                 var appUpdate = await Updates.CheckAndStageAsync();

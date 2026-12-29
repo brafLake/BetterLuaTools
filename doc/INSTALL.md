@@ -91,12 +91,13 @@ BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to i
 
 ## 3. Portable option: `BetterLuaTools-win-Portable.zip`
 
-1. Download **`BetterLuaTools-win-Portable.zip`** and extract it anywhere (for example
-   `D:\BetterLuaTools-portable`). Do not run it from inside the zip.
+1. Download **`BetterLuaTools-win-Portable.zip`** and extract it anywhere you can write to (for
+   example `D:\BetterLuaTools-portable`), so it can update itself. Do not run it from inside the zip.
 2. Run **`BetterLuaTools.exe`** in the extracted folder (the portable entry stub; the real app is in
    `current\LuaTools.exe`).
 3. It is a true portable layout (`.portable` marker): no installer, no registry entry, no Desktop /
-   Start Menu shortcuts, no Velopack update feed. Settings and caches still live in
+   Start Menu shortcuts. It updates itself from the same feed as the installed copy: the `Update.exe`
+   next to `BetterLuaTools.exe` replaces `current\` in the folder you extracted. Settings and caches live in
    `%APPDATA%\LuaToolsGui`, and the **same first-launch bootstrap** runs: `bpm-mod` frontends are
    deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
    `luatools://` links open the installed copy when there is one; the portable copy takes them only
@@ -231,7 +232,7 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 | Game installed only a tiny size / `missing executable` (e.g. GTA Vice City DE) | This was caused by the old bare `?file_type=lua` Ryuu response (commented pins, no manifests) and is fixed: remove the broken install and add the game again; BetterLuaTools now installs Ryuu's manifest ZIP (`?file_type=manifest`). |
 | `Invalid content configuration` / 0 usable depots after a hot-add | Wait up to ~90 s (self-heal) or use **Restart Steam** on the game page. |
 | Uninstall left Steam files patched | Run the restore helper manually as administrator (section 4). The backup stays in `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original`. |
-| Portable app shows "not installed" in update checks | Expected: the portable build does not use the Velopack update feed. |
+| Portable copy does not update | It needs the whole extracted folder (`Update.exe`, `.portable` and `current\`) in a place you can write to. If only `current\` was copied, or it runs from inside the zip, extract the zip again. |
 | Antivirus flags the unsigned Setup/DLLs | Neither this fork nor the official LuaTools release is code-signed; the Setup is built from the source in this repository (see `doc/BUILD.md`). Check the release SHA-256 shown in the release notes. |
 
 ---
