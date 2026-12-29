@@ -226,6 +226,7 @@ Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved fr
 ### online-fix.me fix download — `DownloadOnlineFixAsync`
 
 - `OnlineFixSite.DownloadAsync` opens the folder again (the file must still be listed), then gets the file with that folder as `Referer` and the anonymous cookie the folder set (kept in memory by the shared HTTP handler, never logged). The RAR/7z/ZIP, protected by the site's public password, is repacked as a ZIP with SharpCompress and goes through the same `ApplyDenuvoFix`. A copy stays in `fixcache` for when the site fails.
+- The site's archives start at the game itself, which some games keep in a subfolder of the install folder (How to Fish): `GameRoot` finds the one folder, at most two levels down, that has a file the fix replaces.
 - All three sources hand out the same files for an online fix, so a second one is refused while one is applied (`OtherOnlineFixApplied`): before the download when the id tells it is an online fix, otherwise when its files are planned.
 
 ### Ryuu's Manifest fix download — `DownloadRyuuFixWithFallbackAsync`

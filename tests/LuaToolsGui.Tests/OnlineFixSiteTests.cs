@@ -246,6 +246,28 @@ public sealed class OnlineFixSiteTests : IDisposable
         Assert.Equal("original", File.ReadAllText(api));
     }
 
+    [Theory]
+    [InlineData("Game_Data/steam_api64.dll", "")]
+    [InlineData("Test Game/Game_Data/steam_api64.dll", "Test Game/")]
+    [InlineData("a/b/Game_Data/steam_api64.dll", "a/b/")]
+    [InlineData("other.dll", "")]
+    [InlineData("a/Game_Data/steam_api64.dll|b/Game_Data/steam_api64.dll", "")] // not clear which
+    public void AGameInASubfolderGetsTheFixThere(string gameFiles, string root)
+    {
+        string game = Path.Combine(_dir, "game");
+        foreach (string file in gameFiles.Split('|'))
+        {
+            string path = Path.Combine(game, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "");
+        }
+        using var zip = new ZipArchive(new MemoryStream(), ZipArchiveMode.Update);
+        zip.CreateEntry("winmm.dll");
+        zip.CreateEntry("Game_Data/steam_api64.dll");
+
+        Assert.Equal(root, ManifestJobFactory.GameRoot(game, zip));
+    }
+
     private sealed class Services(params object[] all) : IServiceProvider
     {
         public object? GetService(Type t) => all.FirstOrDefault(t.IsInstanceOfType);

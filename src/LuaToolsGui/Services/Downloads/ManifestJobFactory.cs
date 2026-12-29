@@ -171,6 +171,25 @@ public class ManifestJobFactory(
         catch { return []; }
     }
 
+    /// <summary>Where in the install folder the game is: "" or a subfolder with a trailing slash. The site's
+    /// archives start at the game itself, which some games keep one or two folders down. It is the only folder
+    /// that has a file the fix replaces.</summary>
+    internal static string GameRoot(string installDir, ZipArchive archive)
+    {
+        var files = archive.Entries.Where(e => e.Name.Length > 0).Select(e => e.FullName).ToList();
+        bool IsRoot(string dir) => files.Any(f => ResolveInside(dir, f) is { } path && File.Exists(path));
+        if (IsRoot(installDir)) return "";
+        string[] level = [installDir];
+        for (int depth = 0; depth < 2; depth++)
+        {
+            level = level.SelectMany(Directory.GetDirectories).Where(d => Path.GetFileName(d) != FixRecordDir).ToArray();
+            var roots = level.Where(IsRoot).ToList();
+            if (roots.Count > 0)
+                return roots.Count == 1 ? Path.GetRelativePath(installDir, roots[0]).Replace('\\', '/') + "/" : "";
+        }
+        return "";
+    }
+
     /// <summary>A file of the kind every fix by online-fix.me has, whoever hands it out.</summary>
     private static bool IsOnlineFixFile(string path) =>
         Path.GetFileName(path).StartsWith("OnlineFix", StringComparison.OrdinalIgnoreCase);
@@ -1036,6 +1055,7 @@ public class ManifestJobFactory(
 
             // ── Phase 1: plan. File.Exists only; nothing on disk changes yet. ──────────────────────
             using var archive = ZipFile.OpenRead(file.FilePath);
+            string gameRoot = OnlineFixSite.IsOnlineFix(fixId) ? GameRoot(installDir, archive) : "";
             var plan = new List<(string RelPath, string Dest, string? BakRel, ZipArchiveEntry Entry)>();
             int failed = 0;
             // Upper bounds against a hostile/corrupt zip (zip bomb filling the disk).
@@ -1046,7 +1066,7 @@ public class ManifestJobFactory(
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
-                string relPath = entry.FullName.Replace('\\', '/');
+                string relPath = gameRoot + entry.FullName.Replace('\\', '/');
 
                 // Never let a fix archive write into the revert-record folder: a planted record could
                 // forge another fix's backup mapping (or its own record with null hashes). Real game
@@ -1058,7 +1078,7 @@ public class ManifestJobFactory(
 
                 // A zip entry naming its way out of the game folder is never legitimate; skip it and
                 // count it, rather than writing wherever it points.
-                if (ResolveInside(installDir, entry.FullName) is not { } dest) { failed++; continue; }
+                if (ResolveInside(installDir, gameRoot + entry.FullName) is not { } dest) { failed++; continue; }
                 if (entry.Length > MaxEntryBytes || (plannedBytes += entry.Length) > MaxTotalBytes) { failed++; continue; }
 
                 // Backups are keyed by the FULL relative path, not just the file name: fix archives
