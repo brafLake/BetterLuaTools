@@ -5,7 +5,8 @@
     Steam with our DLL inside, uninstalls. Logs and screenshots go to -Evidence, where Confirm-Release.ps1 has the
     AI look at them.
 
-    With -Migrate it is somebody who already used the original LuaTools: installs that one first, gives it a
+    Steam is open, and only just, when ours is installed: that is when the welcome screen closes it to put the DLL in.
+    With -Migrate it is closed, and it is somebody who already used the original LuaTools: installs that one first, gives it a
     library, and checks that nothing of it is lost when ours is installed, used and uninstalled.
 
     Not covered: signing in, and seeing an added game in the library. There is no Steam account here.
@@ -16,7 +17,7 @@ param([Parameter(Mandatory = $true)][string]$Dist, [Parameter(Mandatory = $true)
 $ErrorActionPreference = 'Stop'
 # It installs programs, kills Steam and changes its files: never on somebody's own computer.
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Este teste so roda no GitHub Actions.' }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
 $steps = Join-Path $Evidence 'steps.txt'
 $steam = 'C:\Program Files (x86)\Steam'
@@ -71,6 +72,16 @@ function Wait-SteamStable([int]$Seconds, [bool]$WithDll) {
     }
     return $false
 }
+function Find-WelcomeButton {
+    $id = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), 'Welcome.Finish'
+    foreach ($p in @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })) {
+        try {
+            $button = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $id)
+            if ($button -and -not $button.Current.IsOffscreen) { return $button }
+        } catch { }
+    }
+}
+function Get-ServiceStarts { @(Get-Content -LiteralPath 'C:\Program Files (x86)\Common Files\Steam\service_log.txt' -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Startup' }).Count }
 function Invoke-App([string]$Method, [string]$Path) {
     $request = @{ Uri = "http://127.0.0.1:6767$Path"; Method = $Method; TimeoutSec = 60; UseBasicParsing = $true }
     if ($Method -eq 'POST') { $request.Body = '{}'; $request.ContentType = 'application/json' }
@@ -148,6 +159,12 @@ try {
     }
 
     Write-Step '== 2. Instalar o BetterLuaTools'
+    $welcome = $steamWorks -and -not $Migrate
+    if ($welcome) {
+        Start-Process -FilePath "$steam\steam.exe"
+        Assert-That (Wait-Until { Get-Process steamwebhelper -ErrorAction SilentlyContinue } 120) 'a Steam acabou de abrir, e o nosso e instalado por cima'
+        $steamId = (Get-Process steam | Select-Object -First 1).Id
+    }
     $p = Start-Process -FilePath (Join-Path $Dist 'BetterLuaTools-win-Setup.exe') -ArgumentList '--silent' -PassThru
     Assert-That ($p.WaitForExit(300000)) 'o instalador terminou'
     $install = Join-Path $env:LOCALAPPDATA 'BetterLuaTools'
@@ -156,13 +173,31 @@ try {
     Assert-That (Test-Path -LiteralPath $exe) 'o programa foi instalado'
     # By path: the original, still open, has the same name and answers at the same address.
     $ours = { @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count -gt 0 }
-    if (-not (& $ours)) { Start-Process -FilePath $exe -ArgumentList '--minimized' }
+    if (-not (& $ours)) { if ($welcome) { Start-Process -FilePath $exe } else { Start-Process -FilePath $exe -ArgumentList '--minimized' } }
     if ($Migrate) {
         Assert-That (Wait-Until { (& $ours) -and @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
     }
     Assert-That (Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:6767/has/480' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } } 240) 'o programa abriu e responde'
     foreach ($js in @('luatools.js', 'luatools-bpm.js')) {
         Assert-That (Test-Hash (Join-Path $app "btl\frontend\$js") (Join-Path $appData "bpm-mod\$js")) "$js no lugar"
+    }
+
+    if ($welcome) {
+        Write-Step '== 2b. Tela de boas-vindas, com a Steam aberta'
+        Assert-That (Wait-Until { Find-WelcomeButton } 60) 'a tela de boas-vindas apareceu'
+        Save-Screen 'boas-vindas'
+        Assert-That ((Get-Process -Id $steamId -ErrorAction SilentlyContinue) -and -not (Test-Path "$steam\OpenSteamTool.dll")) 'a Steam ainda nao foi fechada nem mudada'
+        $starts = Get-ServiceStarts
+        (Find-WelcomeButton).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Assert-That (Wait-Until { Test-Hash (Join-Path $app 'btl\bst\OpenSteamTool.dll') "$steam\OpenSteamTool.dll" } 180) 'concluir as boas-vindas colocou a DLL na Steam'
+        Assert-That (Wait-SteamStable 300 $true) 'a Steam reabriu sozinha e ficou um minuto aberta com a nossa DLL'
+        Save-Screen 'depois-das-boas-vindas'
+        Assert-That ((Get-Service 'Steam Client Service').Status -eq 'Running') 'o servico da Steam esta funcionando'
+        $titles = @(Get-Process steam*, SteamService* -ErrorAction SilentlyContinue | ForEach-Object { $_.MainWindowTitle } | Where-Object { $_ })
+        Write-Step "     janelas da Steam: $($titles -join ' | ')"
+        Assert-That (-not ($titles -match 'Service|Error')) 'a Steam nao pede manutencao do servico'
+        $restarts = (Get-ServiceStarts) - $starts
+        if ($restarts -eq 1) { Write-Step '[ok] a Steam reiniciou uma vez so' } else { Write-Step "[!!] a Steam reiniciou $restarts vezes" }
     }
 
     if ($Migrate) {

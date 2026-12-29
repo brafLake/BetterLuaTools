@@ -2,7 +2,7 @@
 
 All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
-## Unreleased
+## v1.1.1 - 2026-12-29
 
 ### Added
 
