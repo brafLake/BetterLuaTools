@@ -73,8 +73,11 @@ function Resolve-SteamInstallDir([string]$Explicit) {
 function Get-RunningSteamAppId {
     try {
         $v = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -Name RunningAppID -ErrorAction Stop).RunningAppID
-        if ($v -is [int] -or $v -is [long]) { return [long]$v }
+        if (($v -is [int] -or $v -is [long]) -and $v -ne 0) { return [long]$v }
     } catch { }
+    # A game with an online fix tells Steam it is Spacewar (480), and the value goes back to 0 while it is still
+    # open. Steam's overlay runs next to every game, that one included.
+    if (@(Get-Process -Name 'gameoverlayui64', 'gameoverlayui' -ErrorAction SilentlyContinue).Count) { return 480 }
     return 0
 }
 

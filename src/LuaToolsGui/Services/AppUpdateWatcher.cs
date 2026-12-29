@@ -68,9 +68,24 @@ public sealed class AppUpdateWatcher(UpdateService updates)
         }
     }
 
+    internal static readonly string[] OverlayProcesses = ["gameoverlayui64", "gameoverlayui"];
+
+    private static bool IsRunning(string name)
+    {
+        var found = System.Diagnostics.Process.GetProcessesByName(name);
+        foreach (var p in found) p.Dispose();
+        return found.Length > 0;
+    }
+
     internal static bool GameRunning()
     {
-        try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "RunningAppID", 0) is int id && id != 0; }
-        catch { return false; }
+        try
+        {
+            if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "RunningAppID", 0) is int id && id != 0) return true;
+        }
+        catch { /* look at the overlay */ }
+        // A game with an online fix tells Steam it is Spacewar, and the number above goes back to 0 while it
+        // is still open. Steam's overlay runs next to every game, that one included.
+        return OverlayProcesses.Any(IsRunning);
     }
 }
