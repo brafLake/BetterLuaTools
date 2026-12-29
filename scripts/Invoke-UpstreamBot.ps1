@@ -18,7 +18,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Model = 'openrouter/deepseek/deepseek-v4.1-flash-1214',
+    [string]$Model = '', # empty = see Get-AiSources in OpenCode.ps1
     [string]$Reasoning = 'max',
     [string]$OpenCode = '',
     [string]$Repository = 'brafLake/BetterLuaTools',
@@ -49,8 +49,7 @@ if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 # Only the AI gets the key. The code we compile and test comes from other people and must not see it.
-$aiKey = $env:OPENROUTER_API_KEY
-Remove-Item Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+$sources = @(if (-not $CheckOnly) { Get-AiSources $Model })
 
 function Write-Step([string]$Text) {
     Write-Host $Text
@@ -150,9 +149,10 @@ function Invoke-Ai([string]$Dir, [string]$Task, [string[]]$Files, [bool]$CanEdit
     $promptFile = Join-Path $work 'task.md'
     Write-Text $promptFile "$Task`n`n$rules"
     Copy-AiContext $Dir (@($promptFile) + $context + $Files)
-    for ($n = 1; $n -le 3; $n++) {
-        Write-Step "[..] Chamando $Model ($Reasoning)..."
-        $result = Invoke-OpenCode -Exe $OpenCode -Dir $Dir -Model $Model -Reasoning $Reasoning -Title "BetterLuaTools bot: $title" -CanEdit $CanEdit -Key $aiKey -Minutes $AiMinutes
+    for ($n = 1; $n -le 4; $n++) {
+        $source = $sources[($n - 1) % $sources.Count]
+        Write-Step "[..] Chamando $($source.Model) ($Reasoning)..."
+        $result = Invoke-OpenCode -Exe $OpenCode -Dir $Dir -Source $source -Reasoning $Reasoning -Title "BetterLuaTools bot: $title" -CanEdit $CanEdit -Minutes $AiMinutes
         Add-Content -LiteralPath (Join-Path $out 'ai.log') -Value "===== $(Get-Date -Format s)`n$($result.Text)" -Encoding UTF8
         # An answer without the line we asked for means it stopped halfway, even when the exit code is 0.
         if ($result.Code -eq 0 -and $result.Text -cmatch $MustMatch) { return $result.Text }

@@ -6,13 +6,12 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Evidence,
-    [string]$Model = 'openrouter/deepseek/deepseek-v4.1-flash-1214',
+    [string]$Model = '', # empty = see Get-AiSources
     [string]$Reasoning = 'max'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'OpenCode.ps1')
-$key = $env:OPENROUTER_API_KEY
-Remove-Item Env:OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+$sources = @(Get-AiSources $Model)
 
 # "Migrate" runs start from the original LuaTools, so its windows and files are expected there.
 $files = @(Get-ChildItem -LiteralPath $Evidence -File | ForEach-Object { $_.Name })
@@ -44,9 +43,10 @@ VERDICT: REJECTED
 "@)
 Copy-AiContext $Evidence @($task)
 $exe = Find-OpenCode
-for ($n = 1; $n -le 3; $n++) {
-    Write-Host "[..] $Model ($Reasoning) conferindo o teste..."
-    $result = Invoke-OpenCode -Exe $exe -Dir $Evidence -Model $Model -Reasoning $Reasoning -Title 'BetterLuaTools bot: test' -CanEdit $false -Key $key -Minutes 30
+for ($n = 1; $n -le 4; $n++) {
+    $source = $sources[($n - 1) % $sources.Count]
+    Write-Host "[..] $($source.Model) ($Reasoning) conferindo o teste..."
+    $result = Invoke-OpenCode -Exe $exe -Dir $Evidence -Source $source -Reasoning $Reasoning -Title 'BetterLuaTools bot: test' -CanEdit $false -Minutes 30
     [IO.File]::WriteAllText((Join-Path $Evidence 'ai-verdict.txt'), $result.Text, (New-Object System.Text.UTF8Encoding($false)))
     $verdict = [regex]::Matches($result.Text, 'VERDICT:\W*(APPROVED|REJECTED)') | Select-Object -Last 1
     if ($result.Code -eq 0 -and $verdict) {

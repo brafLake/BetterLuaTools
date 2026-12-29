@@ -293,7 +293,8 @@ BetterSteamTools (GitHub's own schedule never fired). When there is one it start
 Any failure stops everything before step 4. GitHub sends an e-mail, and the same version is tried again the next day.
 What no step can see: a logged-in Steam account, so a game showing up in the library is not tested there.
 
-- Needs the repository secret `KEY` (OpenRouter). Only the AI process gets it; the job that runs third-party code
+- Needs the repository secret `OPENCODE_KEY` (OpenCode Go, a monthly subscription) or `KEY` (OpenRouter, paid by use).
+  With both, the first one answers and the other takes over when it fails. Only the AI process gets them; the job that runs third-party code
   cannot write to the repository. The AI has no shell and no network.
 - Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal, tick
   *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.

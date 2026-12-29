@@ -11,6 +11,21 @@ function Find-OpenCode {
     return $exe
 }
 
+# Who answers, in order: the OpenCode Go subscription, then OpenRouter, which is paid by use. The same model in both.
+# Each one only when its key is there. The keys leave the environment: only the AI process may have them.
+function Get-AiSources([string]$Model) {
+    $sources = @(
+        [pscustomobject]@{ Model = 'opencode-go/deepseek-v4.1-flash'; Variable = 'OPENCODE_API_KEY'; Key = $env:OPENCODE_API_KEY }
+        [pscustomobject]@{ Model = 'openrouter/deepseek/deepseek-v4.1-flash-1214'; Variable = 'OPENROUTER_API_KEY'; Key = $env:OPENROUTER_API_KEY }
+    )
+    foreach ($s in $sources) { Remove-Item "Env:$($s.Variable)" -ErrorAction SilentlyContinue }
+    # On somebody's own computer opencode may be signed in already, so a model asked for by name needs no key.
+    if ($Model) { $sources = @($sources | Where-Object { $Model.Split('/')[0] -eq $_.Model.Split('/')[0] } | ForEach-Object { $_.Model = $Model; $_ }) }
+    else { $sources = @($sources | Where-Object { $_.Key }) }
+    if ($sources.Count -eq 0) { throw 'Falta a chave da IA: OPENCODE_API_KEY (OpenCode Go) ou OPENROUTER_API_KEY.' }
+    return $sources
+}
+
 # Files the AI may read go in here, inside its folder: attachments are cut after a few hundred lines, while files
 # can be read in parts. The folder is hidden from git, so it never ends up in a commit.
 $AiFolder = 'ai-context'
@@ -27,7 +42,8 @@ function Copy-AiContext([string]$Dir, [string[]]$Files) {
 }
 
 function Invoke-OpenCode {
-    param([string]$Exe, [string]$Dir, [string]$Model, [string]$Reasoning, [string]$Title, [bool]$CanEdit, [string]$Key, [int]$Minutes)
+    param([string]$Exe, [string]$Dir, $Source, [string]$Reasoning, [string]$Title, [bool]$CanEdit, [int]$Minutes)
+    $Model = $Source.Model
     # The desktop service, when running, would not see these permissions: v2 needs --standalone.
     $edit = if ($CanEdit) { '{"*":"allow","**/.git/**":"deny",".git/**":"deny",".github/**":"deny","scripts/**":"deny"}' } else { '"deny"' }
     $config = '{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","list":"allow","edit":' + $edit +
@@ -47,7 +63,7 @@ function Invoke-OpenCode {
         $psi.StandardOutputEncoding = $utf8
         $psi.StandardErrorEncoding = $utf8
         foreach ($name in @('GH_TOKEN', 'GITHUB_TOKEN')) { $psi.EnvironmentVariables.Remove($name) }
-        if ($Key) { $psi.EnvironmentVariables['OPENROUTER_API_KEY'] = $Key }
+        if ($Source.Key) { $psi.EnvironmentVariables[$Source.Variable] = $Source.Key }
         $psi.EnvironmentVariables['OPENCODE_CONFIG_CONTENT'] = $config
         $p = [System.Diagnostics.Process]::Start($psi)
         $p.StandardInput.Close() # it would wait for more input

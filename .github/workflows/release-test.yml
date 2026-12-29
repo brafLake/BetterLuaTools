@@ -76,7 +76,7 @@ jobs:
         from: [nothing, luatools]
     needs: try-it
     runs-on: windows-2022
-    timeout-minutes: 110
+    timeout-minutes: 130
     permissions:
       contents: read
     steps:
@@ -90,6 +90,7 @@ jobs:
       - run: npm install -g opencode-ai@1.19.6
       - shell: powershell
         env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.KEY }}
         run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
       - if: always()
