@@ -1107,7 +1107,8 @@
   }
 
   // Provider prefix so the fix buttons/details clearly say which source a fix comes from:
-  // lua.tools fixes -> "LuaTools Fix"; Ryuu's Manifest fixes (id "ryuu:...") -> "Ryuu's Manifest Fix".
+  // lua.tools fixes -> "LuaTools Fix"; Ryuu's Manifest fixes (id "ryuu:...") -> "Ryuu's Manifest Fix";
+  // those of the site itself (id "onlinefix:...") -> "Online-Fix.me".
   function isRyuuFix(f) {
     var id = f && f.id ? String(f.id) : "";
     var prov = f && f.provider ? String(f.provider).toLowerCase() : "";
@@ -1115,6 +1116,7 @@
   }
 
   function fixProviderLabel(f) {
+    if (String((f && f.id) || "").indexOf("onlinefix:") === 0) return "Online-Fix.me";
     return isRyuuFix(f) ? "Ryuu's Manifest Fix" : "LuaTools Fix";
   }
 

@@ -55,8 +55,9 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
     public string Id { get; } = f.Id;
     public string Title { get; } = f.Title;
 
-    /// <summary>lua.tools titles a fix with its build id, Ryuu with its file name.</summary>
+    /// <summary>lua.tools titles a fix with its build id, the others with its file name.</summary>
     public string Heading { get; } =
+        OnlineFixSite.IsOnlineFix(f.Id) ? OnlineFixSite.Label + " \u2014 " + f.Title :
         RyuuFixes.IsRyuu(f.Id) ? "Ryuu's Manifest \u2014 " + f.Title
         : string.IsNullOrWhiteSpace(f.Title) ? "LuaTools Fix"
         : string.Format(Resources.Strings.Fixes_Build, f.Title);
@@ -126,11 +127,12 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private readonly SteamLibraryService library;
     private readonly SteamService steam;
     private readonly AppliedFixIndexService applied;
+    private readonly OnlineFixSite? onlineFix;
 
     public FixesViewModel(
         LuaToolsApiClient api, AuthService auth, CoverCache covers, ToastService toast,
         SettingsService settings, DownloadQueue queue, ManifestJobFactory jobs,
-        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied)
+        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied, OnlineFixSite? onlineFix = null)
     {
         this.api = api;
         this.auth = auth;
@@ -142,6 +144,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         this.library = library;
         this.steam = steam;
         this.applied = applied;
+        this.onlineFix = onlineFix;
         InitPageSize(settings.FixesPageSize);
     }
 
@@ -307,6 +310,14 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         return await api.GetAllRyuuFixesAsync(cts.Token);
     }
 
+    /// <summary>online-fix.me has no list of games: it is asked for the opened one, by its name in Steam.</summary>
+    private async Task<List<DenuvoFix>> LoadOnlineFixesAsync(string appId)
+    {
+        if (onlineFix is null || !long.TryParse(appId, out long id)) return [];
+        return await Task.Run(() => library.GetInstalledName(id)) is { } name
+            ? (await onlineFix.FindAsync(name, TimeSpan.FromSeconds(8)))?.ToList() ?? [] : [];
+    }
+
     [RelayCommand]
     private Task Refresh() => RefreshWithCooldownAsync(async () =>
     {
@@ -401,12 +412,14 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         try
         {
             var ryuuTask = LoadRyuuAsync();
+            var onlineTask = LoadOnlineFixesAsync(game.AppId);
             DenuvoFixesResponse? data = null;
             try { data = await api.GetDenuvoFixesAsync(game.AppId); }
-            catch { /* Ryuu's fixes can still be shown */ }
+            catch { /* the other fixes can still be shown */ }
             var ryuu = await ryuuTask;
+            var found = await onlineTask; // first: it has no daily limit
             if (!ReferenceEquals(SelectedGame, game)) return; // another game was opened meanwhile
-            var found = data?.Fixes.ToList() ?? [];
+            found.AddRange(data?.Fixes ?? []);
             if (long.TryParse(game.AppId, out long ryuuAppId) && ryuu.TryGetValue(ryuuAppId, out var entries))
                 found.AddRange(entries.Select(e => RyuuFixes.ToFix(e, _knownTags)));
             // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
@@ -517,8 +530,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     /// </summary>
     private async Task RunDownload(FixItemVm fix, string slot)
     {
-        // Ryuu uses its own key, not the lua.tools account.
-        if (!RyuuFixes.IsRyuu(fix.Id) && await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
+        // Ryuu uses its own key, not the lua.tools account, and online-fix.me needs neither.
+        if (!RyuuFixes.IsRyuu(fix.Id) && !OnlineFixSite.IsOnlineFix(fix.Id) && await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
         if (SelectedGame is not { } game) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 

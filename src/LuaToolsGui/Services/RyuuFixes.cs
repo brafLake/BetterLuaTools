@@ -29,7 +29,7 @@ internal static class RyuuFixes
     };
 
     /// <summary>Ryuu's "Online" is what lua.tools calls "Online Fix": same tag, so one filter finds both.</summary>
-    private static DenuvoTag ToTag(string badge, IReadOnlyList<DenuvoTag>? known)
+    internal static DenuvoTag ToTag(string badge, IReadOnlyList<DenuvoTag>? known)
     {
         bool online = badge.Equals("Online", StringComparison.OrdinalIgnoreCase);
         string slug = online ? "online-fix" : badge.ToLowerInvariant().Replace(' ', '-');

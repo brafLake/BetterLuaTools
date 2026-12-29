@@ -27,7 +27,8 @@ public class ManifestJobFactory(
     SteamDepotInfo depotInfo,
     SteamAutoCrackService sac,
     AppliedFixIndexService fixIndex,
-    LuaVault vault)
+    LuaVault vault,
+    OnlineFixSite? onlineFix = null)
 {
     // ── Job builders ─────────────────────────────────────────────────
 
@@ -112,8 +113,14 @@ public class ManifestJobFactory(
                 if (!isManifestSlot && library.GetInstallDir(appId) is null)
                     throw new DownloadAbortedException(
                         string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName));
+                // The three sources hand out the same online fix: a second one would only cost a download.
+                if (!isManifestSlot && (OnlineFixSite.IsOnlineFix(fixId) || fixId.StartsWith("online-fix:", StringComparison.OrdinalIgnoreCase))
+                    && OtherOnlineFixApplied(appId, library.GetInstallDir(appId), fixId))
+                    throw new DownloadAbortedException(Resources.Strings.Fixes_Applied_Hint);
                 // Ryuu's Manifest fixes (ids prefixed "ryuu:") come from generator.ryuu.lol/fixes with the
-                // user's auth_key; everything else uses the lua.tools Denuvo fix endpoint + fallbacks.
+                // user's auth_key, those of online-fix.me from the site itself; everything else uses the
+                // lua.tools Denuvo fix endpoint + fallbacks.
+                if (OnlineFixSite.IsOnlineFix(fixId)) return DownloadOnlineFixAsync(fixId, appId, fallbackName, progress, ct);
                 return fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase)
                     ? DownloadRyuuFixWithFallbackAsync(fixId, appId, fallbackName, progress, ct)
                     : DownloadDenuvoWithFallbackAsync(fixId, slot, fallbackName, appId, fixTitle, progress, ct);
@@ -164,6 +171,16 @@ public class ManifestJobFactory(
         catch { return []; }
     }
 
+    /// <summary>A file of the kind every fix by online-fix.me has, whoever hands it out.</summary>
+    private static bool IsOnlineFixFile(string path) =>
+        Path.GetFileName(path).StartsWith("OnlineFix", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when another online fix is in the game. Two on top of each other cannot be undone: each
+    /// one's backups are the other's files.</summary>
+    private static bool OtherOnlineFixApplied(long appId, string? installDir, string fixId) =>
+        RecordedFixes(appId, installDir).Any(r => !string.Equals(r.FixId, fixId, StringComparison.OrdinalIgnoreCase)
+            && r.Files.Any(f => IsOnlineFixFile(f.RelativePath)));
+
     /// <summary>Add the applied fixes no source lists now (provider off, offline, taken down), so both the
     /// app and the page in Steam can still revert them.</summary>
     internal static void AddUnlisted(List<DenuvoFix> listed, IReadOnlyList<DenuvoFixRecord> recorded)
@@ -174,7 +191,8 @@ public class ManifestJobFactory(
                 {
                     Id = record.FixId,
                     // A lua.tools id says nothing to a person: the generic name is used instead.
-                    Title = RyuuFixes.IsRyuu(record.FixId) ? Path.GetFileNameWithoutExtension(record.FixId[RyuuFixes.IdPrefix.Length..]) : "",
+                    Title = OnlineFixSite.IsOnlineFix(record.FixId) ? OnlineFixSite.TitleOf(record.FixId)
+                        : RyuuFixes.IsRyuu(record.FixId) ? Path.GetFileNameWithoutExtension(record.FixId[RyuuFixes.IdPrefix.Length..]) : "",
                     HasFix = true,
                 });
     }
@@ -414,6 +432,28 @@ public class ManifestJobFactory(
             return new DownloadedFile(staged, fileName);
         }
         throw new ApiException("Ryuu's Manifest: " + failure);
+    }
+
+    /// <summary>Download from online-fix.me; the copy of an earlier download serves when the site fails.</summary>
+    private async Task<DownloadedFile> DownloadOnlineFixAsync(
+        string fixId, long appId, string fallbackName, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        string cache = FixCachePath(appId, fixId, "fix", fallbackName);
+        try
+        {
+            var file = await onlineFix!.DownloadAsync(fixId, progress, ct);
+            SaveFixCache(cache, file.FilePath);
+            return file;
+        }
+        catch (ApiException) when (File.Exists(cache))
+        {
+            string dir = Path.Combine(HttpFileDownloader.StagingFolder, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string staged = Path.Combine(dir, fallbackName);
+            File.Copy(cache, staged);
+            PluginLog.Log($"OnlineFixDownload appid={appId} fix={fixId}: using local fixcache");
+            return new DownloadedFile(staged, fallbackName);
+        }
     }
 
     private async Task<DownloadedFile> DownloadDenuvoWithFallbackAsync(
@@ -1036,6 +1076,12 @@ public class ManifestJobFactory(
                 plan.Add((relPath, dest, bak, entry));
             }
 
+            if (plan.Any(p => IsOnlineFixFile(p.RelPath)) && OtherOnlineFixApplied(appId, installDir, fixId))
+            {
+                toast.Show(Resources.Strings.Fixes_Toast_CouldntApply, Resources.Strings.Fixes_Applied_Hint, error: true);
+                return new JobResult(false, Resources.Strings.Fixes_Applied_Hint);
+            }
+
             // ── Phase 2: commit. Nothing has been touched yet, so failing here costs nothing. ──────
             foreach (var (relPath, _, bakRel, _) in plan)
                 record.Files.Add(new DenuvoFixRecordEntry
@@ -1404,8 +1450,11 @@ public class ManifestJobFactory(
                         if (File.Exists(dest))
                         {
                             // This fix created the file, so deleting it is normally right — but not if
-                            // someone has since replaced it. Then the file is theirs, not ours.
-                            if (!FileHash.Matches(dest, entry.HashAfter))
+                            // someone has since replaced it. Then the file is theirs, not ours. Except
+                            // OnlineFix.ini, which the online fix itself writes to once the game starts.
+                            if (!FileHash.Matches(dest, entry.HashAfter)
+                                && !(Path.GetFileName(dest).Equals("OnlineFix.ini", StringComparison.OrdinalIgnoreCase)
+                                    && !OtherOnlineFixApplied(appId, installDir, fixId)))
                             {
                                 conflicts++;
                                 conflictFile ??= entry.RelativePath;

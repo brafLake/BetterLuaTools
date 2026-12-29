@@ -56,6 +56,7 @@ public partial class App : Application
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
+                services.AddSingleton<OnlineFixSite>();
                 services.AddSingleton<HubcapService>();
                 services.AddSingleton<UpdateService>();
                 services.AddSingleton<AppUpdateWatcher>();

@@ -211,6 +211,7 @@ The manifest job itself (`CreateManifestJob`):
 
 - `DenuvoFixLookup.GetAsync(appId, patience)`: returns `(Ok, Data)`; one request per appid at a time (30 s limit), joined by whoever asks meanwhile. The list route waits 6.5 s (the page gives up at 8 s) and Apply 12 s (page: 15 s). Remembered for 120 s (list) or 15 s (nothing or failure); on failure a list younger than 10 min stays. Without lua.tools the route answers Ryuu's fixes with `partial:true` and the page asks again after 3 s. 404 → `Ok=true, Data=null` ("no fixes"); timeout/network → `Ok=false` → route returns `{success:false,error}`.
 - **Ryuu's Manifest fixes (`GetRyuuFixesForAppAsync`)**: when `Settings.RyuuAuthKey` is set and `RyuuMode != "off"`, `api.GetRyuuFixesAsync(appId)` reads the public `https://generator.ryuu.lol/files/fixes.json` (cached ~10 min in memory; listing needs no auth) and maps each entry `{filename, href, size, badges}` to a `DenuvoFix` with `Id = "ryuu:" + filename`, `HasFix = true`, `HasManifest = false`, `FixFilename = filename`, `Title = filename without extension`, tags = badges, description "Ryuu's Manifest: …". These entries are appended **after** the lua.tools fixes in the response (the lua.tools list stays authoritative; any Ryuu listing failure returns none). Only Ryuu's https host is accepted for the download URL (`ResolveRyuuFixUrlAsync` validates scheme + host `generator.ryuu.lol`).
+- **online-fix.me fixes (`OnlineFixSite`)**: only for an installed game, whose appmanifest name is the only thing the site gets. `GET https://uploads.online-fix.me:2053/uploads/<name>/Fix%20Repair/` is a public folder listing (401 = no such folder); when no spelling of the name exists, the site's own search is used and only a page with exactly the same title counts. Offered: single-volume `*fix*` archives, except those for other stores (GDK/Xbox, Epic, GOG). `Id = "onlinefix:<folder>/<file>"`, listed **before** the others. The list waits 2.5 s, then answers with `partial:true`; the lookup goes on and is remembered for 10 min (1 min after a failure).
 - For each fix: `applied = ManifestJobFactory.IsFixApplied(appId, installDir, fix)`:
   - record file `<installDir>\.luatools-fix\<SafeFixKey(fixId)>.json` exists (fix slot), or
   - for **manifest-only** fixes (`!HasFix && HasManifest`): marker `%APPDATA%\LuaToolsGui\fixstate\<appid>\<SafeFixKey(fixId)>.json` exists.
@@ -220,7 +221,12 @@ The manifest job itself (`CreateManifestJob`):
 
 ### Apply — `POST /fixes/{appid}/apply`
 
-Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved from `GetRyuuFixesForAppAsync`), has at least one slot; **if `HasFix`, the game must be installed** (even when a manifest slot also exists); not already applied (`IsFixApplied`); if a tracker for `(appid, fixId)` is active → reuse its status. The check-and-insert of the tracker is atomic under `_bpmFixJobsGate`.
+Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved from `GetRyuuFixesForAppAsync`, an `onlinefix:` one from `OnlineFixSite`), has at least one slot; **if `HasFix`, the game must be installed** (even when a manifest slot also exists); not already applied (`IsFixApplied`); if a tracker for `(appid, fixId)` is active → reuse its status. The check-and-insert of the tracker is atomic under `_bpmFixJobsGate`.
+
+### online-fix.me fix download — `DownloadOnlineFixAsync`
+
+- `OnlineFixSite.DownloadAsync` opens the folder again (the file must still be listed), then gets the file with that folder as `Referer` and the anonymous cookie the folder set (kept in memory by the shared HTTP handler, never logged). The RAR/7z/ZIP, protected by the site's public password, is repacked as a ZIP with SharpCompress and goes through the same `ApplyDenuvoFix`. A copy stays in `fixcache` for when the site fails.
+- All three sources hand out the same files for an online fix, so a second one is refused while one is applied (`OtherOnlineFixApplied`): before the download when the id tells it is an online fix, otherwise when its files are planned.
 
 ### Ryuu's Manifest fix download — `DownloadRyuuFixWithFallbackAsync`
 
@@ -263,7 +269,7 @@ Validation: fix exists (fresh API lookup with cache; a `ryuu:` id is resolved fr
 
 - Record must exist (`Fixes_Revert_NoRecord` otherwise). For each entry:
   - `modified` with `BackupPath`: backup must exist (else error — original gone); restore only if the current file hash matches `HashAfter` or `HashBefore` (null = legacy, no check); otherwise conflict.
-  - `added`: delete only if the file hash matches `HashAfter`; otherwise conflict.
+  - `added`: delete only if the file hash matches `HashAfter`; otherwise conflict. `OnlineFix.ini` is deleted even when changed: the fix writes to it when the game starts.
 - Conflicts reported first (`Fixes_Revert_Conflict_Body` with file + count); then errors (`Fixes_Revert_Partial_Body`) keeping backups/record for retry; on full success deletes `<fixKey>` backups, the record, the `fixstate` marker, and `fixIndex.Remove`.
 - Serialization: `HandleRevertFix` and `FixesViewModel.ConfirmRevert` call `DownloadQueue.RunInstallExclusiveAsync(() => jobs.RevertDenuvoFix(...))`, which waits on the same `_installGate` used by job installs.
 

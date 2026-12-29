@@ -10,7 +10,7 @@
 Adicione ou remova um jogo do LuaTools direto na **página do jogo no Big Picture** (ou no popup da loja). Com o **BetterSteamTools** patchado (`v1.1.1-btl` hot-add / hot-remove), o jogo entra na biblioteca e instala na hora - **sem reiniciar a Steam, sem resetar o Big Picture**. Funciona no Big Picture e no desktop, com controle (D-pad / A / B).
 
 ### 2. Suporte total ao modo Big Picture, sem resets
-Adicione, instale, remova e corrija jogos com o controle, **sem sair do Big Picture e sem reiniciar a Steam**. O botão **Corrigir** na página do jogo tem seletor de correções, detalhes, progresso ao vivo, cancelar com confirmação real, **aplicar e reverter**. Cada item aparece claramente como **LuaTools Fix** ou **Ryuu's Manifest Fix**. No **desktop**, o mesmo botão aparece na página do jogo na biblioteca, ao lado da engrenagem.
+Adicione, instale, remova e corrija jogos com o controle, **sem sair do Big Picture e sem reiniciar a Steam**. O botão **Corrigir** na página do jogo tem seletor de correções, detalhes, progresso ao vivo, cancelar com confirmação real, **aplicar e reverter**. As correções online vêm primeiro do próprio **Online-Fix.me**, sem conta e sem limite diário. Cada item aparece claramente como **Online-Fix.me**, **LuaTools Fix** ou **Ryuu's Manifest Fix**. No **desktop**, o mesmo botão aparece na página do jogo na biblioteca, ao lado da engrenagem.
 
 ### 3. Fallback Ryuu's Manifest: +50 downloads grátis/dia
 Provedor opcional para downloads de `.lua`, manifestos e correções - **+50 downloads grátis/dia** além dos 25/dia do lua.tools (provedor separado, com limites e termos próprios; a cota do lua.tools nunca é burlada).

@@ -828,24 +828,36 @@ public class HttpServerService : IHostedService
         return entries.Select(e => RyuuFixes.ToFix(e)).ToList();
     }
 
+    // The page is not kept waiting for a slow site: it asks again in 3 s, when the answer is known.
+    private static readonly TimeSpan OnlineFixPatience = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>The fixes online-fix.me has for an installed game (only its name leads to them). Null while
+    /// the site has not answered yet.</summary>
+    private Task<List<DenuvoFix>?> GetOnlineFixesForAppAsync(long appId, TimeSpan patience) => Task.Run(async () =>
+        _services.GetService<OnlineFixSite>() is { } site
+        && _services.GetRequiredService<SteamLibraryService>().GetInstalledName(appId) is { } name
+            ? await site.FindAsync(name, patience) : []);
+
     private async Task<(int, string)> HandleGetFixes(long appId)
     {
         var api = _services.GetRequiredService<LuaToolsApiClient>();
         var library = _services.GetRequiredService<SteamLibraryService>();
-        // Both providers at once: Ryuu's list must neither delay the lua.tools one nor disappear with it.
+        // All providers at once: no list must delay the others or disappear with them.
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
+        var onlineTask = GetOnlineFixesForAppAsync(appId, OnlineFixPatience);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
+        var onlineFixes = await onlineTask;
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
         var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);
-        if (!apiOk && ryuuFixes.Count == 0 && recorded.Count == 0)
+        if (!apiOk && ryuuFixes.Count == 0 && onlineFixes is not { Count: > 0 } && recorded.Count == 0)
             return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
-        // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
+        // online-fix.me first, which has no daily limit, then lua.tools and Ryuu's Manifest fixes (when configured/enabled). Ryuu fixes are
         // regular file fixes: downloaded from generator.ryuu.lol/fixes with the user's auth_key and
         // applied/reverted by the same ApplyDenuvoFix/RevertDenuvoFix pipeline.
-        var allFixes = new List<DenuvoFix>();
+        var allFixes = new List<DenuvoFix>(onlineFixes ?? []);
         if (data?.Fixes is { Count: > 0 } list)
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
@@ -867,9 +879,8 @@ public class HttpServerService : IHostedService
                 fixes.Add(new
                 {
                     id = f.Id,
-                    // "ryuu" for Ryuu's Manifest entries (ids "ryuu:<file>"), "luatools" for lua.tools fixes.
-                    // The BPM frontend uses this (plus the id prefix) to label "LuaTools Fix" vs "Ryuu's Manifest Fix".
-                    provider = f.Id.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? "ryuu" : "luatools",
+                    // The page names the source of each fix by this (or by the id's prefix).
+                    provider = OnlineFixSite.IsOnlineFix(f.Id) ? "onlinefix" : f.Id.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? "ryuu" : "luatools",
                     title = f.Title ?? "",
                     description = f.Description ?? "",
                     tags = (f.Tags ?? new()).Where(t => t is not null).Select(t => new { id = t.Id, name = t.Name, slug = t.Slug, color = t.Color }).ToList(),
@@ -892,8 +903,8 @@ public class HttpServerService : IHostedService
             name = data?.Name ?? "",
             headerImage = data?.HeaderImage ?? "",
             installed = installDir is not null,
-            // Only Ryuu's part: lua.tools did not answer yet, so the page asks again soon.
-            partial = !apiOk,
+            // lua.tools or online-fix.me did not answer yet, so the page asks again soon.
+            partial = !apiOk || onlineFixes is null,
             fixes,
         }));
     }
@@ -917,10 +928,11 @@ public class HttpServerService : IHostedService
         var queue = _services.GetRequiredService<DownloadQueue>();
         var jobs = _services.GetRequiredService<ManifestJobFactory>();
 
-        // A Ryuu fix does not depend on lua.tools being reachable, which only knows the game's name here.
+        // A fix from elsewhere does not depend on lua.tools being reachable, which only knows the game's name here.
         bool isRyuu = fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase);
-        var (apiOk, data) = await _fixLookup.GetAsync(appId, isRyuu ? TimeSpan.FromSeconds(2) : ApplyPatience);
-        if (!apiOk && !isRyuu)
+        bool isOnline = OnlineFixSite.IsOnlineFix(fixId);
+        var (apiOk, data) = await _fixLookup.GetAsync(appId, isRyuu || isOnline ? TimeSpan.FromSeconds(2) : ApplyPatience);
+        if (!apiOk && !isRyuu && !isOnline)
             return (200, JsonErr(Resources.Strings.Fixes_Err_Load));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
         if (fix is null && isRyuu)
@@ -929,6 +941,7 @@ public class HttpServerService : IHostedService
             try { fix = (await GetRyuuFixesForAppAsync(api, appId)).FirstOrDefault(f => string.Equals(f.Id, fixId, StringComparison.OrdinalIgnoreCase)); }
             catch { }
         }
+        if (isOnline) fix = (await GetOnlineFixesForAppAsync(appId, ApplyPatience))?.FirstOrDefault(f => f.Id == fixId);
         if (fix is null) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
         if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
 

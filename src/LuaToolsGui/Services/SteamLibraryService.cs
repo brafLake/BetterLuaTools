@@ -57,6 +57,9 @@ public partial class SteamLibraryService(SteamService steam)
         return null;
     }
 
+    /// <summary>The name Steam gives an installed game, or null.</summary>
+    public string? GetInstalledName(long appId) => EnumerateInstalled().FirstOrDefault(g => g.AppId == appId)?.Name;
+
     /// <summary>
     /// Every installed game across every library, from the appmanifests. Lazy, and skips anything whose
     /// folder isn't actually on disk.

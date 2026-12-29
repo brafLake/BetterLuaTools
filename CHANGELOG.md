@@ -4,6 +4,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.0 - 2026-12-29
+
+### Added
+
+- Online fixes straight from online-fix.me, listed first: no account and no daily limit. They are looked up by the game's name when the game is installed, and applied and reverted like the others. LuaTools and Ryuu fixes stay below them.
+
+### Fixed
+
+- An online fix could no longer be reverted once the game had been played, because the fix itself changes `OnlineFix.ini`.
+- A second online fix is refused while one is applied, before the download is spent. Undoing two on top of each other left files behind.
+
 ## v1.0.9 - 2026-12-29
 
 ### Fixed

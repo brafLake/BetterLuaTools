@@ -44,6 +44,13 @@ BetterLuaTools can optionally talk to **Ryuu's Manifest** (`https://generator.ry
 - Used as an alternative/fallback for `.lua` downloads (`/api/download/{appid}?file_type=manifest` - a ZIP with the generated lua and its depot `.manifest` files; `/request?appid=` on 404) and to list/download the fixes published at `generator.ryuu.lol/fixes` (`/files/fixes.json`, `/fixes/<file>.zip`).
 - Ryuu's free tier allows 50 downloads/day; its own limits, rules and terms of service apply. BetterLuaTools does not bypass them, does not bundle or redistribute Ryuu's content beyond the user's own downloads, and is not affiliated with Ryuu or allsteamtools.com.
 
+## Online-Fix.me (optional third-party source — not affiliated)
+
+For an installed game, BetterLuaTools looks up the public "Fix Repair" folder of `https://uploads.online-fix.me:2053` (and, when needed, the search of `https://online-fix.me`) by the game's name, and downloads a fix from there only when the user applies it. Nothing of the site is bundled or redistributed, and no account is used.
+
+- **SharpCompress 0.50.7** (MIT, https://github.com/adamhathcock/sharpcompress) opens the archives.
+- **MRoiban/LuaTools** (MIT, https://github.com/MRoiban/LuaTools) was the reference for the site's folder layout and download steps; one of its test archives is used in our tests.
+
 ## Trademarks
 
 Steam is a trademark of Valve Corporation. LuaTools, BetterSteamTools and OpenSteamTool are projects of their respective authors. This project is not affiliated with Valve, LuaTools or the BetterSteamTools/OpenSteamTool authors.
