@@ -77,7 +77,7 @@ public class AuthService
             AuthStateChanged?.Invoke();
             return true;
         }
-        catch (AuthException ex) when (ex.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        catch (AuthException ex) when (IsRejection(ex))
         {
             ClearSession(); // revoked/expired. Fall back to guest
             AuthStateChanged?.Invoke();
@@ -268,7 +268,37 @@ public class AuthService
         return _accessToken!;
     }
 
+    private static bool IsRejection(AuthException ex) =>
+        ex.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    /// <summary>A refresh token works only once, and the original LuaTools keeps its session in the same file.
+    /// When it renewed the session first, the one it saved is used, instead of signing the person out.</summary>
     private async Task RefreshAsync()
+    {
+        if (AdoptSavedSession() && StillValid) return;
+        try { await RequestRefreshAsync(); }
+        catch (AuthException ex) when (IsRejection(ex) && AdoptSavedSession())
+        {
+            if (!StillValid) await RequestRefreshAsync();
+        }
+    }
+
+    private bool StillValid => _expiresAt > DateTimeOffset.UtcNow.AddMinutes(2);
+
+    /// <summary>Take over the saved session if it is a newer one of the same account.</summary>
+    private bool AdoptSavedSession()
+    {
+        StoredAuth? saved = LoadStored();
+        if (saved is null || string.IsNullOrEmpty(saved.RefreshToken) || string.IsNullOrEmpty(saved.AccessToken)
+            || saved.RefreshToken == _refreshToken || saved.ExpiresAt <= _expiresAt
+            || !string.Equals(saved.Email, Email, StringComparison.OrdinalIgnoreCase)) return false;
+        _accessToken = saved.AccessToken;
+        _refreshToken = saved.RefreshToken;
+        _expiresAt = saved.ExpiresAt;
+        return true;
+    }
+
+    private async Task RequestRefreshAsync()
     {
         var req = new HttpRequestMessage(HttpMethod.Post, $"{AppConfig.SupabaseUrl}/auth/v1/token?grant_type=refresh_token")
         {

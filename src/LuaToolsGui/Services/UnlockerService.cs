@@ -467,6 +467,9 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         }
         try { SetOpenSteamToolCloudEnabled(root, true); }
         catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
+        // Startup leaves it alone while it is off. Best effort: the next startup tries again.
+        try { await MigrateLegacyCloudRedirectAsync(ct); }
+        catch (Exception ex) { PluginLog.Log($"CloudRedirect: migration failed: {ex.Message}"); }
         return ModeInstallResult.Ok();
     }
 
@@ -552,7 +555,30 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     internal static bool IsForkBuild(byte[] dll) =>
         dll.AsSpan().IndexOf(Encoding.Unicode.GetBytes($"/repos/{AppConfig.CloudRedirectRepo}/releases")) >= 0;
 
-    /// <summary>Startup migration: replace a cloud_redirect.dll that isn't a fork build with the fork's latest
+    private static readonly string[] RetiredCloudRedirectRepos = ["crghofficial/cloudredirect", "Selectively11/CloudRedirect"];
+
+    /// <summary>True for a build that updates itself from a repository that is neither
+    /// <see cref="AppConfig.CloudRedirectRepo"/> nor a retired upstream: somebody chose it, so it stays. Builds
+    /// without an address are old ones.</summary>
+    internal static bool IsThirdPartyBuild(byte[] dll) =>
+        // One char per byte, so the wide string is found at odd offsets too.
+        Regex.Matches(Encoding.Latin1.GetString(dll),
+                "/\0r\0e\0p\0o\0s\0/\0((?:[A-Za-z0-9_.-]\0)+/\0(?:[A-Za-z0-9_.-]\0)+)/\0r\0e\0l\0e\0a\0s\0e\0s\0")
+            .Select(m => m.Groups[1].Value.Replace("\0", ""))
+            .Any(repo => !repo.Equals(AppConfig.CloudRedirectRepo, StringComparison.OrdinalIgnoreCase)
+                && !RetiredCloudRedirectRepos.Contains(repo, StringComparer.OrdinalIgnoreCase));
+
+    internal static bool IsRetiredBuild(byte[] dll) => !IsForkBuild(dll) && !IsThirdPartyBuild(dll);
+
+    /// <summary>Whether startup replaces this Steam folder's cloud_redirect.dll. Never while the add-on is
+    /// turned off.</summary>
+    internal static async Task<bool> NeedsCloudRedirectMigrationAsync(string steamRoot, CancellationToken ct = default)
+    {
+        string dll = Path.Combine(steamRoot, CloudRedirectDll);
+        return File.Exists(dll) && ReadOpenSteamToolCloudEnabled(steamRoot) && IsRetiredBuild(await File.ReadAllBytesAsync(dll, ct));
+    }
+
+    /// <summary>Startup migration: replace a retired cloud_redirect.dll with the fork's latest
     /// release. Upstream builds only ever update from upstream, which doesn't sync on current Steam, so this
     /// is the only way to move those installs over. Works with Steam running (the new dll loads on the next
     /// Steam start). Fork builds are left alone: they update themselves, and a newer local build must never
@@ -562,8 +588,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid) return;
 
-        string dll = Path.Combine(root, CloudRedirectDll);
-        if (!File.Exists(dll) || IsForkBuild(await File.ReadAllBytesAsync(dll, ct))) return;
+        if (!await NeedsCloudRedirectMigrationAsync(root, ct)) return;
 
         var result = await DownloadCloudRedirectDllAsync(root, progress: null, ct);
         PluginLog.Log(result.Success

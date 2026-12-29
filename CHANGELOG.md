@@ -4,6 +4,14 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.0.8 - 2026-12-29
+
+### Fixed
+
+- A `bst://refreshachievements` link on a web page could delete a `.bin` file outside Steam's achievement cache. Only a game's AppID, or `all`, is accepted now.
+- You are no longer signed out when the original LuaTools renewed the same session first.
+- A `cloud_redirect.dll` is no longer replaced at startup while CloudRedirect is turned off, or when it is another developer's version. Retired versions that are turned on are still updated.
+
 ## v1.0.7 - 2026-12-29
 
 ### Fixed

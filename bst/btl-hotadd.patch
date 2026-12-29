@@ -1443,6 +1443,23 @@ index 40d5e1c..2a03d1e 100644
  }
  
  #endif // LUACONFIG_H
+diff --git a/src/Utils/Tokeer/TokeerBridge.cpp b/src/Utils/Tokeer/TokeerBridge.cpp
+index 311f99a..3422433 100644
+--- a/src/Utils/Tokeer/TokeerBridge.cpp
++++ b/src/Utils/Tokeer/TokeerBridge.cpp
+@@ -122,6 +122,12 @@ namespace {
+                     ++removed;
+             }
+         } else {
++            // arg comes from a bst:// link, which any web page can open. Only an appid may become part of
++            // the file name: "..\\" would delete a file somewhere else.
++            if (arg.size() > 10 || arg.find_first_not_of("0123456789") != std::string::npos) {
++                LOG_WARN("TokeerBridge: RefreshAchievements refused, not an appid");
++                return;
++            }
+             const fs::path f = statsDir / ("UserGameStatsSchema_" + arg + ".bin");
+             if (fs::remove(f, ec)) ++removed;
+         }
 diff --git a/src/dllmain.cpp b/src/dllmain.cpp
 index a8aa34e..53c6405 100644
 --- a/src/dllmain.cpp
