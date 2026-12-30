@@ -318,6 +318,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         {
             IsLoading = false;
             Loaded = true; // gates the filter pills: they appear only once the listing settled
+            OnPropertyChanged(nameof(CanFilter)); // a Refresh after a failed load: Loaded was already true
         }
     }
 
