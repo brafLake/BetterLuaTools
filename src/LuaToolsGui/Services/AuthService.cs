@@ -73,7 +73,9 @@ public class AuthService
         }
         try
         {
-            await RefreshAsync();
+            // Behind the same lock as every other call: a refresh token works only once, so a second
+            // refresh started beside this one was rejected and signed the person out.
+            await GetValidAccessTokenAsync();
             AuthStateChanged?.Invoke();
             return true;
         }
