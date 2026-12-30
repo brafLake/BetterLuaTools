@@ -368,7 +368,7 @@ index 3730ac0..eee194b 100644
              return;
          }
 diff --git a/src/Hook/Hooks_Package.cpp b/src/Hook/Hooks_Package.cpp
-index a48d491..f7a20ef 100644
+index a48d491..24d1c4e 100644
 --- a/src/Hook/Hooks_Package.cpp
 +++ b/src/Hook/Hooks_Package.cpp
 @@ -1,9 +1,12 @@
@@ -492,32 +492,37 @@ index a48d491..f7a20ef 100644
          if (!appIds.empty()) {
              uint32 oldSize = pPkg->AppIdVec.m_Size;
              uint32 numToAdd = static_cast<uint32>(appIds.size());
-@@ -72,12 +127,12 @@ namespace {
+@@ -72,12 +127,11 @@ namespace {
          }
  
          g_licenseInitialized = true;
 -        g_licenseRefreshPending = true;
 -        TryProcessPendingLicenseRefresh();
-+        ScheduleLicenseRetryIfNeeded(MarkLicenseAsChangedAndProcessUpdates());
          return true;
      }
  
      bool TryInitFakeLicenseOnce() {
-+        std::lock_guard<std::recursive_mutex> lock(g_injectMutex);
++        std::unique_lock<std::recursive_mutex> lock(g_injectMutex);
          if (g_licenseInitialized) return true;
          if(CAPTURE_READY(GetPackageInfo)){
              PackageInfo* pPkg = oGetPackageInfo(g_pCPackageInfo, kInjectedPackageId, kInjectedPkgAccessToken);
-@@ -85,7 +140,8 @@ namespace {
+@@ -85,8 +139,13 @@ namespace {
                  LOG_PACKAGE_WARN("TryInitFakeLicenseOnce: GetPackageInfo returned null for injected package");
                  return false;
              }
 -            if(!g_pInjectedPackageInfo) g_pInjectedPackageInfo = pPkg;
+-            return InitFakeLicenseOnce(pPkg);
 +            if(!g_pInjectedPackageInfo.load(std::memory_order_relaxed))
 +                g_pInjectedPackageInfo.store(pPkg, std::memory_order_release);
-             return InitFakeLicenseOnce(pPkg);
++            if (!InitFakeLicenseOnce(pPkg)) return false;
++            // Not while holding the lock: Steam may wait here on another CheckAppOwnership thread.
++            lock.unlock();
++            ScheduleLicenseRetryIfNeeded(MarkLicenseAsChangedAndProcessUpdates());
++            return true;
          }
          return false;
-@@ -198,19 +254,22 @@ namespace {
+     }
+@@ -198,19 +257,22 @@ namespace {
  
          bool result = oCheckAppOwnership(pObj, appId, pOwn);
          TryInitFakeLicenseOnce();
@@ -546,7 +551,7 @@ index a48d491..f7a20ef 100644
                  return true;
              }
          }
-@@ -260,65 +319,81 @@ namespace Hooks_Package {
+@@ -260,65 +322,86 @@ namespace Hooks_Package {
      }
  
      void NotifyLicenseChanged() {
@@ -562,9 +567,15 @@ index a48d491..f7a20ef 100644
          }
  
 -        // ── Remove depots that were unloaded ──
-         std::vector<AppId_t> removals = LuaConfig::TakePendingRemovals();
+-        std::vector<AppId_t> removals = LuaConfig::TakePendingRemovals();
 -        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: processing {} removals", removals.size());
-+        std::vector<AppId_t> additions = LuaConfig::TakePendingAdditions();
++        // The two watchers can get here together. Changes are applied in the order they were taken, and
++        // taken only between two files: a file is unloaded before it is parsed again, and that removal on
++        // its own would take out a game that is still loaded.
++        static std::mutex notifyMutex;
++        std::unique_lock<std::mutex> notifyLock(notifyMutex);
++        std::vector<AppId_t> removals, additions;
++        LuaConfig::TakePendingChanges(removals, additions);
 +        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: processing {} removals, {} additions", removals.size(), additions.size());
 +
          uint32_t removedCount = 0;
@@ -669,10 +680,11 @@ index a48d491..f7a20ef 100644
              if (!addedIds.contains(id)) {
                  Hooks_SteamUI::QueueRemoval(id);
                  ++queuedRemovalCount;
-@@ -326,5 +401,34 @@ namespace Hooks_Package {
+@@ -326,5 +409,35 @@ namespace Hooks_Package {
          }
          LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued {} UI removals, skipped {} transient removals",
                            queuedRemovalCount, removals.size() - queuedRemovalCount);
++        notifyLock.unlock();
 +
 +        if (addedIds.empty() && removedCount == 0) {
 +            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: no package changes{}", growFailed ? " (grow failed)" : "");
@@ -977,7 +989,7 @@ index cf53941..4ed83d6 100644
      // UpdateRunning/UpdateStarted bit). Fed from FillInAppOverview on the UI
      // thread and safe to read from any thread. Used to tell "a real download is
 diff --git a/src/Utils/Config/LuaConfig.cpp b/src/Utils/Config/LuaConfig.cpp
-index 1094579..d085349 100644
+index 1094579..5ce3bcd 100644
 --- a/src/Utils/Config/LuaConfig.cpp
 +++ b/src/Utils/Config/LuaConfig.cpp
 @@ -8,10 +8,12 @@
@@ -1283,33 +1295,35 @@ index 1094579..d085349 100644
          auto depotsIt = g_fileDepots.find(filePath);
          auto manifestIt = g_fileManifestOverrides.find(filePath);
          if (depotsIt == g_fileDepots.end() && manifestIt == g_fileManifestOverrides.end()) return;
-@@ -765,17 +838,25 @@ namespace LuaConfig{
+@@ -764,16 +837,19 @@ namespace LuaConfig{
+         g_fileMtime.erase(filePath);
      }
  
-     std::vector<AppId_t> TakePendingRemovals() {
+-    std::vector<AppId_t> TakePendingRemovals() {
+-        std::vector<AppId_t> result;
+-        result.swap(g_pendingRemovals);
+-        return result;
++    void TakePendingChanges(std::vector<AppId_t>& removals, std::vector<AppId_t>& additions) {
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex); // never in the middle of a file
 +        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
-         std::vector<AppId_t> result;
-         result.swap(g_pendingRemovals);
-         return result;
++        removals.clear();
++        additions.clear();
++        removals.swap(g_pendingRemovals);
++        additions.swap(g_pendingAdditions);
      }
  
-     std::vector<AppId_t> TakePendingAdditions() {
-+        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
-         std::vector<AppId_t> result;
-         result.swap(g_pendingAdditions);
-         return result;
-     }
- 
+-    std::vector<AppId_t> TakePendingAdditions() {
+-        std::vector<AppId_t> result;
+-        result.swap(g_pendingAdditions);
+-        return result;
 +    void RequeuePendingAdditions(const std::vector<AppId_t>& ids) {
 +        if (ids.empty()) return;
 +        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
 +        g_pendingAdditions.insert(g_pendingAdditions.end(), ids.begin(), ids.end());
-+    }
-+
-     static std::vector<std::string> CollectLuaFiles(const std::string& directory) {
-         std::vector<std::string> files;
+     }
  
-@@ -789,27 +870,42 @@ namespace LuaConfig{
+     static std::vector<std::string> CollectLuaFiles(const std::string& directory) {
+@@ -789,27 +865,42 @@ namespace LuaConfig{
              if (ec) break;
              if (!entry.is_regular_file()) continue;
              if (entry.path().extension() != ".lua") continue;
@@ -1355,7 +1369,7 @@ index 1094579..d085349 100644
          
          // Capture the file's last-modified time (unix epoch, seconds) so
          // lua_addappid can stamp it onto every appId this file contributes.
-@@ -823,6 +919,7 @@ namespace LuaConfig{
+@@ -823,6 +914,7 @@ namespace LuaConfig{
                      ftime - decltype(ftime)::clock::now() + std::chrono::system_clock::now());
                  mtime = static_cast<uint32_t>(std::chrono::system_clock::to_time_t(sctp));
              }
@@ -1363,7 +1377,7 @@ index 1094579..d085349 100644
              g_fileMtime[filePath] = mtime;
          }
  
-@@ -872,7 +969,10 @@ namespace LuaConfig{
+@@ -872,7 +964,10 @@ namespace LuaConfig{
          }
          lua_pop(g_lua_state, 1);
  
@@ -1375,7 +1389,7 @@ index 1094579..d085349 100644
      }
  
      // ── directory scanner ────────────────────────────────────────
-@@ -911,6 +1011,7 @@ namespace LuaConfig{
+@@ -911,6 +1006,7 @@ namespace LuaConfig{
      }
  
      void ParseDirectory(const std::string& directory) {
@@ -1383,7 +1397,7 @@ index 1094579..d085349 100644
          if (!Initialize()) return;
  
          for (const auto& filePath : CollectLuaFiles(directory)) {
-@@ -919,10 +1020,12 @@ namespace LuaConfig{
+@@ -919,10 +1015,12 @@ namespace LuaConfig{
  
          // Initial parse — discard pending additions so NotifyLicenseChanged
          // only sees changes that happen after startup.
@@ -1396,7 +1410,7 @@ index 1094579..d085349 100644
          if (!Initialize()) return;
  
          std::unordered_set<std::string> activeFiles;
-@@ -944,11 +1047,14 @@ namespace LuaConfig{
+@@ -944,11 +1042,14 @@ namespace LuaConfig{
              }
          };
  
@@ -1416,7 +1430,7 @@ index 1094579..d085349 100644
          }
  
          for (const auto& filePath : trackedFiles) {
-@@ -962,6 +1068,7 @@ namespace LuaConfig{
+@@ -962,6 +1063,7 @@ namespace LuaConfig{
          }
  
          if (clearPendingAdditions) {
@@ -1425,7 +1439,7 @@ index 1094579..d085349 100644
          }
      }
 diff --git a/src/Utils/Config/LuaConfig.h b/src/Utils/Config/LuaConfig.h
-index 40d5e1c..2a03d1e 100644
+index 40d5e1c..c85ddd3 100644
 --- a/src/Utils/Config/LuaConfig.h
 +++ b/src/Utils/Config/LuaConfig.h
 @@ -14,6 +14,9 @@ namespace LuaConfig{
@@ -1438,7 +1452,7 @@ index 40d5e1c..2a03d1e 100644
      std::vector<uint8> GetDecryptionKey(AppId_t appId);
      uint64_t GetAccessToken(AppId_t appId);
      // Legacy third-party CD key override for an app, if the user set one via
-@@ -27,13 +30,18 @@ namespace LuaConfig{
+@@ -27,13 +30,17 @@ namespace LuaConfig{
            uint64_t gid;
            uint64_t size;
      };
@@ -1450,15 +1464,16 @@ index 40d5e1c..2a03d1e 100644
      void ParseFile(const std::string& filePath);
      void UnloadFile(const std::string& filePath);
      // Returns and clears the list of depot IDs removed/added since last call.
-     std::vector<AppId_t> TakePendingRemovals();
-     std::vector<AppId_t> TakePendingAdditions();
+-    std::vector<AppId_t> TakePendingRemovals();
+-    std::vector<AppId_t> TakePendingAdditions();
++    void TakePendingChanges(std::vector<AppId_t>& removals, std::vector<AppId_t>& additions);
 +    // Put additions that could not be applied to package 0 back in the pending list (e.g. the
 +    // CUtlVector grow failed), so the next NotifyLicenseChanged retries them instead of losing them.
 +    void RequeuePendingAdditions(const std::vector<AppId_t>& ids);
      void ParseDirectory(const std::string& directory);
      void ReloadDirectories(const std::vector<std::string>& directories, bool clearPendingAdditions = false);
  
-@@ -62,7 +70,8 @@ namespace LuaConfig{
+@@ -62,7 +69,8 @@ namespace LuaConfig{
      // On-demand eticket backend URL set via seteticketurl() in Lua config.
      // Empty string means the feature is disabled and EticketClient falls
      // back to the static credential-store ticket (original behaviour).
