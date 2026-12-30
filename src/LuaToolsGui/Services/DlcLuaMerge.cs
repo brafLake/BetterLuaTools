@@ -23,7 +23,8 @@ internal static partial class DlcLuaMerge
         var lines = (ansi ? Encoding.Latin1 : Encoding.UTF8).GetString(old).Split('\n');
         for (int i = 0; i < lines.Length; i++)
             if (SwitchedOffRegex().Match(lines[i]) is { Success: true } m
-                && long.TryParse(m.Groups[2].Value, out long id) && ids.Contains(id))
+                && long.TryParse(m.Groups[2].Value, out long id) && ids.Contains(id)
+                && LuaEditor.IsCode(lines[i][m.Length..]))
                 lines[i] = m.Groups[1].Value + lines[i][m.Length..];
         return LuaEditor.ToBytes(string.Join('\n', lines), ansi);
     }

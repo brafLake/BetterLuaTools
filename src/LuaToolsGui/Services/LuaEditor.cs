@@ -57,6 +57,11 @@ public static class LuaEditor
         new(CommentPrefix + @"(?<body>addappid\s*\(\s*" + depotId + @"\s*[,)])",
             RegexOptions.IgnoreCase);
 
+    /// <summary>True when what follows a "--" is only calls, with or without a comment after them. Uncommenting
+    /// anything else would break the whole lua.</summary>
+    internal static bool IsCode(string text) =>
+        Regex.IsMatch(text, @"^\s*(\w+\s*\((?:[^()""]|""[^""]*"")*\)\s*;?\s*)+(--.*)?$");
+
     /// <summary>Lock (pin) or unlock a depot by commenting its setManifestid line in/out.</summary>
     public static string SetDepotLocked(string lua, long depotId, bool locked) =>
         Rewrite(lua, PinLine(depotId), active: locked);
@@ -76,6 +81,11 @@ public static class LuaEditor
         // (it rides along at the end of each element).
         var lines = lua.Split('\n');
 
+        // Switching on uncomments code only, never a remark that names the call. Lines switched off here start
+        // with a bare "--": when there are some, only those come back, not an older one commented out by hand.
+        bool ours = active && lines.Any(l => line.Match(l) is { Success: true } hit && hit.Groups["comment"].Value == "--"
+            && IsCode(l[hit.Groups["body"].Index..]));
+
         for (int i = 0; i < lines.Length; i++)
         {
             var m = line.Match(lines[i]);
@@ -83,6 +93,8 @@ public static class LuaEditor
 
             bool isCommented = m.Groups["comment"].Success;
             if (isCommented == !active) continue; // already in the requested state
+            if (active && (!IsCode(lines[i][m.Groups["body"].Index..]) || (ours && m.Groups["comment"].Value != "--")))
+                continue;
 
             lines[i] = active
                 // Uncomment: drop just the leading "--" run, keep everything after it.
