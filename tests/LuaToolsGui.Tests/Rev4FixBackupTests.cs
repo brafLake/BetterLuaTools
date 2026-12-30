@@ -37,6 +37,26 @@ public sealed class Rev4FixBackupTests : IDisposable
     }
 
     [Fact]
+    public void AFileThatWasLockedThenUpdatedComesBackAsUpdatedAfterTheRetry()
+    {
+        var factory = Factory();
+        string locked = Path.Combine(Game, "game.dll"), other = Path.Combine(Game, "other.dll");
+        File.WriteAllText(locked, "version 1");
+        File.WriteAllText(other, "other");
+
+        // What a running game does: the file can be read, not replaced.
+        using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.False(Apply(factory, ("game.dll", "fixed"), ("other.dll", "fixed")).Ok);
+
+        File.WriteAllText(locked, "version 2"); // the game is updated
+        Assert.True(Apply(factory, ("game.dll", "fixed"), ("other.dll", "fixed")).Ok);
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+
+        Assert.Equal("version 2", File.ReadAllText(locked));
+        Assert.Equal("other", File.ReadAllText(other));
+    }
+
+    [Fact]
     public void ARevertThatCannotReadItsBackupLeavesTheGameFileAlone()
     {
         var factory = Factory();

@@ -1159,6 +1159,7 @@ public class ManifestJobFactory(
             // ── Phase 3: apply, recording what really happened rather than what was planned. ───────
             var applied = new List<DenuvoFixRecordEntry>(plan.Count);
             bool interrupted = false;
+            var newBackups = new List<string>();
 
             foreach (var (relPath, dest, bakRel, entry) in plan)
             {
@@ -1172,7 +1173,8 @@ public class ManifestJobFactory(
                         if (!File.Exists(bakAbs)) // never clobber a known-good .bak
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
-                            File.Copy(dest, bakAbs, overwrite: false);
+                            AtomicFile.Copy(dest, bakAbs); // a torn backup would pass for the original
+                            newBackups.Add(bakRel);
                         }
                         // Hash the ORIGINAL before it is overwritten; there is no second chance.
                         recordEntry = new DenuvoFixRecordEntry
@@ -1262,6 +1264,12 @@ public class ManifestJobFactory(
             record.Files = [.. applied, .. carried];
             BeforeSettle?.Invoke();
             SettleFixRecord(recordPath, record);
+
+            // A backup of a file that was never replaced would pass for its original in a later attempt,
+            // even after the game was updated.
+            var kept = record.Files.Select(f => f.BackupPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string unused in newBackups.Where(b => !kept.Contains(b)))
+                try { File.Delete(Path.Combine(fixDir, unused)); } catch { /* best effort */ }
 
             // Index it even on partial failure, for the same reason the record is written: files were
             // backed up, so the fix IS applied and must be listable and revertable. The index is only a
