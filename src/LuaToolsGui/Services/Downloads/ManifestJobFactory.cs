@@ -1174,6 +1174,9 @@ public class ManifestJobFactory(
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
                             AtomicFile.Copy(dest, bakAbs); // a torn backup would pass for the original
+                            // Windows does not delete a read-only copy, and one left behind would stand
+                            // for the original after the next game update.
+                            File.SetAttributes(bakAbs, FileAttributes.Normal);
                             newBackups.Add(bakRel);
                         }
                         // Hash the ORIGINAL before it is overwritten; there is no second chance.

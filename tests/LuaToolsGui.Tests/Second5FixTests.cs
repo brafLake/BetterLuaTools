@@ -1,0 +1,66 @@
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using LuaToolsGui.Services;
+using LuaToolsGui.Services.Downloads;
+using LuaToolsGui.ViewModels;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace LuaToolsGui.Tests;
+
+public sealed class Second5FixTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("btl-second5-").FullName;
+    private string Game => Path.Combine(_root, "steamapps", "common", "TestGame");
+
+    private (SettingsService, SteamService, SteamLibraryService, AppliedFixIndexService) Steam()
+    {
+        Directory.CreateDirectory(Game);
+        File.WriteAllText(Path.Combine(_root, "steamapps", "appmanifest_42.acf"), "\"appid\" \"42\" \"name\" \"Test Game\" \"installdir\" \"TestGame\"");
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root, RyuuMode = "off" };
+        var steam = new SteamService(settings);
+        var library = new SteamLibraryService(steam);
+        return (settings, steam, library, new AppliedFixIndexService(library, NullLogger<AppliedFixIndexService>.Instance, _root));
+    }
+
+    private JobResult Apply(ManifestJobFactory factory, string text)
+    {
+        string zipPath = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".zip");
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(zip.CreateEntry("game.dll").Open()))
+            writer.Write(text);
+        var apply = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return (JobResult)apply.Invoke(factory,
+            [new DownloadedFile(zipPath, "fix.zip"), 42L, "test", "TestGame", CancellationToken.None])!;
+    }
+
+    [Fact]
+    public void AReadOnlyFileLeavesNoBackupBehindToStandForALaterVersion()
+    {
+        var (settings, _, library, index) = Steam();
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        string dll = Path.Combine(Game, "game.dll");
+        File.WriteAllText(dll, "version 1");
+        File.SetAttributes(dll, FileAttributes.ReadOnly);
+
+        Assert.False(Apply(factory, "fixed").Ok);
+
+        File.SetAttributes(dll, FileAttributes.Normal);
+        File.WriteAllText(dll, "version 2"); // the game is updated
+        Assert.True(Apply(factory, "fixed").Ok);
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        Assert.Equal("version 2", File.ReadAllText(dll));
+    }
+
+    public void Dispose()
+    {
+        foreach (string file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(_root, recursive: true);
+    }
+}
