@@ -1,6 +1,6 @@
 /*
  * ALTERED for LuaTools from gibbed/SteamAchievementManager @ de8b71048a0c (zlib licence, below).
- * Changes: #nullable disable for this project's nullable context; Int64 (0x0A) support; WriteAsBinary/SaveAsBinary added so files can be written back.
+ * Changes: #nullable disable for this project's nullable context; Int64 (0x0A) support; WriteAsBinary/SaveAsBinary added so files can be written back; a broken section fails the whole read.
  */
 /* Copyright (c) 2024 Rick (rick 'at' gibbed 'dot' us)
  *
@@ -317,7 +317,12 @@ namespace SAM.Game
                     {
                         case KeyValueType.None:
                         {
+                            // LuaTools: a section that failed must fail the file, or a save would drop the rest.
                             current.ReadAsBinary(input);
+                            if (current.Valid == false)
+                            {
+                                throw new FormatException();
+                            }
                             break;
                         }
 

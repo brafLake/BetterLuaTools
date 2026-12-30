@@ -68,4 +68,15 @@ public sealed class Rev6SteamFilesTests : IDisposable
         row.Text = typed;
         Assert.False(row.IsValid);
     }
+
+    [Fact]
+    public void A_stats_file_with_an_unreadable_section_is_refused()
+    {
+        // cache { <unknown type 9> "x" } : the rest of the file still ends like a valid one.
+        byte[] bytes = [0, .. "cache\0"u8, 9, .. "x\0"u8, 8];
+        string path = Path.Combine(_dir, "UserGameStats_1_10.bin");
+        File.WriteAllBytes(path, bytes);
+
+        Assert.Null(KeyValue.LoadAsBinary(path));
+    }
 }
