@@ -6,6 +6,11 @@
 (function () {
   "use strict";
 
+  // The app injects this file again until the page says it is ready. A second copy of this layer would
+  // press every controller button twice.
+  if (window.__LuaToolsGamepadInjected) return;
+  window.__LuaToolsGamepadInjected = true;
+
   // Inject gamepad navigation CSS
   const gamepadCSS = document.createElement("style");
   gamepadCSS.id = "gamepad-navigation-styles";
