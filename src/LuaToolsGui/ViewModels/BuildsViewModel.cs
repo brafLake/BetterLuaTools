@@ -597,10 +597,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     [RelayCommand]
     private void CommitRename()
     {
-        if (ActiveGame is { } game && SelectedVariant?.Variant is { } v)
-            _vault.Rename(game.AppId, v.Hash, RenameText);
+        string? renamed = SelectedVariant?.Hash;
+        if (ActiveGame is { } game && renamed is not null)
+            _vault.Rename(game.AppId, renamed, RenameText);
         IsRenaming = false;
         RefreshVariants();
+        // The refresh selects the running variant; the one just renamed stays the selected one.
+        SelectedVariant = Variants.FirstOrDefault(v => v.Hash == renamed) ?? SelectedVariant;
     }
 
     [RelayCommand]
