@@ -586,7 +586,8 @@ public class LuaVault
                     index.Variants[i] = result;
                 }
 
-                index.EditBaseHash = null; // live now matches a stored variant again
+                // Only the edited variant's own pending edit ends here: the live lua may be an edit of another.
+                if (index.EditBaseHash == oldHash) index.EditBaseHash = null;
                 SaveIndex(appId, index);
 
                 if (newHash != oldHash) DeleteVariantFile(appId, oldHash);
