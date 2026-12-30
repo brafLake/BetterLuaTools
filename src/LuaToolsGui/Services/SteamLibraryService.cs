@@ -23,7 +23,7 @@ public partial class SteamLibraryService(SteamService steam)
     [GeneratedRegex(@"""appid""\s*""(\d+)""", RegexOptions.IgnoreCase)]
     private static partial Regex AppIdRegex();
 
-    [GeneratedRegex(@"""name""\s*""([^""]*)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"""name""\s*""((?:\\.|[^""\\])*)""", RegexOptions.IgnoreCase)]
     private static partial Regex NameRegex();
 
     /// <summary>An installed game, as its appmanifest describes it.</summary>
@@ -101,7 +101,7 @@ public partial class SteamLibraryService(SteamService steam)
                     if (!Directory.Exists(full)) continue;
 
                     var nm = NameRegex().Match(text);
-                    game = new InstalledGame(appId, nm.Success ? nm.Groups[1].Value : appId.ToString(), full);
+                    game = new InstalledGame(appId, nm.Success ? Unescape(nm.Groups[1].Value) : appId.ToString(), full);
                 }
                 catch { /* unreadable or malformed acf: skip this one, not the whole library */ }
 
@@ -131,6 +131,6 @@ public partial class SteamLibraryService(SteamService steam)
         }
     }
 
-    /// <summary>VDF strings escape backslashes as "\\"; collapse to a real path.</summary>
-    private static string Unescape(string s) => s.Replace(@"\\", @"\");
+    /// <summary>VDF strings escape backslashes as "\\" and quotes as "\""; undo both.</summary>
+    private static string Unescape(string s) => s.Replace("\\\"", "\"").Replace(@"\\", @"\");
 }

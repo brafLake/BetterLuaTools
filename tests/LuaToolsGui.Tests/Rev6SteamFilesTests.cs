@@ -79,4 +79,16 @@ public sealed class Rev6SteamFilesTests : IDisposable
 
         Assert.Null(KeyValue.LoadAsBinary(path));
     }
+
+    [Fact]
+    public void A_quote_in_a_game_name_does_not_cut_it()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "steamapps", "common", "g"));
+        File.WriteAllText(Path.Combine(_dir, "steamapps", "appmanifest_10.acf"),
+            "\"AppState\" { \"appid\" \"10\" \"name\" \"The \\\"Best\\\" Game\" \"installdir\" \"g\" }");
+        var settings = new SettingsService(_dir) { SteamPathOverride = _dir };
+        var library = new SteamLibraryService(new SteamService(settings));
+
+        Assert.Equal("The \"Best\" Game", library.GetInstalledName(10));
+    }
 }
