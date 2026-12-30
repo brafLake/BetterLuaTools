@@ -11,6 +11,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private Action? _balloonClick;
     private bool _reallyExiting; // true once the user picks tray "Exit". Lets the close go through
+    private bool _closed;
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
     {
@@ -26,6 +27,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         InitializeTrayIcon();
         Closing += OnWindowClosing;
+        Closed += (_, _) => _closed = true;
 
         Loaded += async (_, _) =>
         {
@@ -96,6 +98,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     /// being turned off in Settings).</summary>
     public void RestoreFromTray()
     {
+        // Closing can take some seconds (a download being stopped), and a relaunch in that time asks for
+        // the window. Show() on a closed window throws, which ended the process halfway through stopping.
+        if (_closed) return;
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // maximized stays so
         if (_trayIcon is not null) _trayIcon.Visible = false;
