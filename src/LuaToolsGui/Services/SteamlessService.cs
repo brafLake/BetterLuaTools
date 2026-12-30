@@ -173,11 +173,11 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
     }
 
     /// <summary>Put the unpacked exe in place of the original in one step, so a failure leaves the game with
-    /// its exe. The original is backed up first (only once, never clobbering a known-good .bak).</summary>
+    /// its exe. The original is backed up first, over an older .bak: Steamless only unpacks an exe that still
+    /// has the DRM, so this one is the game's own, and after a game update it is the newer of the two.</summary>
     internal static void SwapIn(string exe, string unpacked)
     {
-        string bak = exe + ".bak";
-        if (!File.Exists(bak)) AtomicFile.Copy(exe, bak); // a torn one would be kept as the original for ever
+        AtomicFile.Copy(exe, exe + ".bak"); // a torn one would be worse than none
         File.Move(unpacked, exe, overwrite: true);
     }
 

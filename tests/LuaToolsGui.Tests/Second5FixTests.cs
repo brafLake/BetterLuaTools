@@ -57,6 +57,20 @@ public sealed class Second5FixTests : IDisposable
         Assert.Equal("version 2", File.ReadAllText(dll));
     }
 
+    [Fact]
+    public void TheDrmBackupIsTheExeThatWasJustReplaced()
+    {
+        string exe = Path.Combine(_root, "game.exe"), unpacked = exe + ".unpacked.exe";
+        foreach (string version in new[] { "1", "2" }) // a game update brings a protected exe back
+        {
+            File.WriteAllText(exe, "PROTECTED " + version);
+            File.WriteAllText(unpacked, "UNPACKED " + version);
+            SteamlessService.SwapIn(exe, unpacked);
+        }
+        Assert.Equal("UNPACKED 2", File.ReadAllText(exe));
+        Assert.Equal("PROTECTED 2", File.ReadAllText(exe + ".bak"));
+    }
+
     public void Dispose()
     {
         foreach (string file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
