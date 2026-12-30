@@ -120,7 +120,7 @@ public partial class DownloadsViewModel : ObservableObject
             MessageBoxResult.Yes);
 
         if (choice == MessageBoxResult.Cancel) return; // leave the download running
-        if (!item.IsActive) return; // it finished while the question was open: nothing to stop, and the files are complete
+        if (item.Status == DownloadStatus.Completed) return; // it finished while the question was open: the files are complete
 
         _queue.Cancel(item);
         if (choice != MessageBoxResult.Yes) return;

@@ -86,6 +86,11 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
     /// <summary>The game's folder, where an applied fix leaves its record.</summary>
     internal string? InstallDir { get; set; }
 
+    internal void RefreshApplied()
+    {
+        if (InstallDir is { } dir) IsApplied = File.Exists(ManifestJobFactory.GetFixRecordPath(dir, Id));
+    }
+
     private void Watch(DownloadItem? item)
     {
         if (item is null) return;
@@ -93,8 +98,7 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
         {
             if (e.PropertyName != nameof(DownloadItem.IsActive)) return;
             // A fix that failed halfway is in the game too, and needs its Revert button.
-            if (item == FixItem && !item.IsActive && InstallDir is { } dir)
-                IsApplied = File.Exists(ManifestJobFactory.GetFixRecordPath(dir, Id));
+            if (item == FixItem && !item.IsActive) RefreshApplied();
             OnPropertyChanged(nameof(CanDownloadManifest));
             OnPropertyChanged(nameof(CanDownloadFix));
         };
@@ -601,6 +605,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         var job = jobs.CreateDenuvoJob(fix.Id, slot, fallback, appId, game.Name, fix.Title,
             onFinished: (item, result) =>
             {
+                if (slot == "fix") fix.RefreshApplied(); // a retry in Downloads is another item, not watched here
                 // The factory already toasts success and install failures. A download that never got
                 // that far (network, auth, daily limit) still needs to say something.
                 if (result is null && item.Status == DownloadStatus.Failed)
