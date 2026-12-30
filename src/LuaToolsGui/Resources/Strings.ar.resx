@@ -246,7 +246,7 @@
   <data name="Drop_Title" xml:space="preserve"><value>أفلِت ملفات ‎.lua أو ‎.manifest أو ‎.zip هنا</value></data>
   <data name="Drop_BrowseFiles" xml:space="preserve"><value>تصفّح الملفات…</value></data>
   <data name="Drop_Picker_Title" xml:space="preserve"><value>اختر ملفات ‎.lua / ‎.manifest / ‎.zip</value></data>
-  <data name="Drop_Picker_Filter" xml:space="preserve"><value>Lua / manifest / zip|*.lua;*.manifest;*.zip|All files|*.*</value></data>
+  <data name="Drop_Picker_Filter" xml:space="preserve"><value>Lua / manifest / zip|*.lua;*.manifest;*.zip|كل الملفات|*.*</value></data>
   <!-- Drop installer C# strings -->
   <data name="Drop_Nothing" xml:space="preserve"><value>لا شيء لتثبيته — أفلِت ملفات ‎.lua أو ‎.manifest أو ‎.zip.</value></data>
   <data name="Drop_Confirm_Replace" xml:space="preserve"><value>استبدال "{0}"؟</value></data>
