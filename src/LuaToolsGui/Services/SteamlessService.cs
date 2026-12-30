@@ -140,9 +140,10 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
             ct.ThrowIfCancellationRequested();
             try
             {
+                string unpacked = exe + ".unpacked.exe";
+                File.Delete(unpacked); // left by a run that was stopped halfway
                 await RunCliAsync(cli, exe, ct);
 
-                string unpacked = exe + ".unpacked.exe";
                 if (File.Exists(unpacked))
                 {
                     try
@@ -215,6 +216,12 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
             WorkingDirectory = Path.GetDirectoryName(cliPath) ?? Environment.CurrentDirectory,
         };
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Steamless.");
-        await proc.WaitForExitAsync(ct);
+        try { await proc.WaitForExitAsync(ct); }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); proc.WaitForExit(5000); } catch { /* already gone */ }
+            try { File.Delete(exePath + ".unpacked.exe"); } catch { /* deleted before the next run */ }
+            throw;
+        }
     }
 }

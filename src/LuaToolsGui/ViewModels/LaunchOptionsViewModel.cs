@@ -290,7 +290,8 @@ public partial class LaunchOptionsViewModel : ObservableObject
         LaunchOption.Renumber(desired);   // list order becomes 0,1,2… so Up/Down actually applies
         if (desired.Any(o => string.IsNullOrWhiteSpace(o.Executable)))
         {
-            Error = Resources.Strings.Launch_ExecutableRequired;
+            // Not Error: that one hides the editor for good, and everything typed with it.
+            _toast.Show(Resources.Strings.Launch_Title, Resources.Strings.Launch_ExecutableRequired, error: true);
             return;
         }
 

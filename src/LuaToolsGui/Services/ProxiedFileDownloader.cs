@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using LuaToolsGui.Services.Downloads;
 using System.Net.Http;
 using Velopack.Sources;
 
@@ -73,7 +74,7 @@ public class ProxiedFileDownloader : IFileDownloader
 
         while (true)
         {
-            int n = await src.ReadAsync(buffer, ct);
+            int n = await src.ReadOrStallAsync(buffer, HttpFileDownloader.StallLimit, ct);
             if (n == 0) break;
             await dst.WriteAsync(buffer.AsMemory(0, n), ct);
             read += n;

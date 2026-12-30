@@ -83,6 +83,19 @@ public class LaunchOptionsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_WithAnEmptyProgramKeepsTheEditorOpen()
+    {
+        await _vm.LoadAsync(AppId, "Raft");
+        _vm.Entries[0].Executable = "";
+
+        await _vm.SaveCommand.ExecuteAsync(null);
+        Assert.Null(_vm.Error); // an error hides the editor
+
+        _vm.Entries[0].Executable = "Raft_new.exe";
+        Assert.True(_vm.CanSave);
+    }
+
+    [Fact]
     public async Task Save_StaysDisabledWhenAFailedReadLeavesNoState()
     {
         await _vm.LoadAsync(999999, "Nothing");

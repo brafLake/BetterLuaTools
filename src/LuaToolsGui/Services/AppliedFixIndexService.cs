@@ -54,16 +54,18 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         {
             var index = Load();
             var live = new List<AppliedFixIndexEntry>(index.Entries.Count);
+            var kept = new List<AppliedFixIndexEntry>();
             bool pruned = false;
 
             foreach (var e in index.Entries)
             {
-                if (ct.IsCancellationRequested) break;
+                ct.ThrowIfCancellationRequested(); // a partial list must not be saved as the whole one
                 if (RecordExists(e)) live.Add(e);
+                else if (DriveIsMissing(e.InstallDir)) kept.Add(e); // back when the drive is
                 else pruned = true;
             }
 
-            if (pruned) Save(new AppliedFixIndex { Entries = live });
+            if (pruned) Save(new AppliedFixIndex { Entries = [.. live, .. kept] });
 
             return live
                 .OrderByDescending(e => e.AppliedAt, StringComparer.Ordinal) // ISO-8601, so ordinal is chronological
@@ -143,7 +145,8 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
             return JsonSerializer.Deserialize<AppliedFixIndex>(File.ReadAllText(FilePath), JsonOpts)
                    ?? new AppliedFixIndex();
         }
-        catch { return new AppliedFixIndex(); } // corrupt or half-written: start clean, a rebuild restores it
+        catch (JsonException) { return new AppliedFixIndex(); } // corrupt: start clean
+        // Only locked: whoever asked must not save an empty list over it.
     }
 
     private void Save(AppliedFixIndex index)
@@ -151,9 +154,15 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(index, JsonOpts));
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(index, JsonOpts));
         }
         catch { /* best effort: this is a cache */ }
+    }
+
+    private static bool DriveIsMissing(string installDir)
+    {
+        try { return Path.GetPathRoot(installDir) is { Length: > 0 } root && !Directory.Exists(root); }
+        catch { return false; }
     }
 
     /// <summary>Confirm an index entry against the record that actually governs the fix.</summary>

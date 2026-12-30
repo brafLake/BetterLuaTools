@@ -4,6 +4,21 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.3 - 2026-12-30
+
+### Fixed
+
+- Saving a launch option without a program hid the editor, and everything typed was lost.
+- A download whose connection died without closing waited for ever. After a minute without receiving anything it now fails, or tries the next mirror when it comes from GitHub, and no half file stays on the disk.
+- A dropped archive with files of more than one game could show the comparison of the wrong one.
+- Leaving a page while a game's depots were loading could make another page say there were none.
+- If replacing the plugin's files failed, Steam stayed closed. It is opened again.
+- Updating the plugin forgot what has to be given back to Millennium when it is uninstalled.
+- Fixes on a drive that was unplugged were forgotten, and no longer followed Steam's language.
+- Cancelling the removal of Steam's protection left its tool running.
+- A frozen Steam could stop the store page buttons until the program was opened again.
+- A maximized window came back from the tray in its normal size.
+
 ## v1.1.2 - 2026-12-29
 
 ### Fixed

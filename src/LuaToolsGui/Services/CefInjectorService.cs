@@ -563,7 +563,8 @@ public class CefInjectorService : IHostedService
         }
 
         var ws = new ClientWebSocket();
-        await ws.ConnectAsync(new Uri(wsUrl), ct);
+        try { await ws.ConnectAsync(new Uri(wsUrl), ct); }
+        catch { ws.Dispose(); throw; }
         _sockets[tabId] = ws;
         return ws;
     }
@@ -586,15 +587,17 @@ public class CefInjectorService : IHostedService
         {
             await _cdpGate.WaitAsync(ct);
             acquired = true;
-            var ws = await GetSocketAsync(tabId, wsUrl, ct);
+            // Connecting and sending count too: a frozen Steam accepts the connection and never answers, and
+            // everyone else waits for this gate.
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+            var ws = await GetSocketAsync(tabId, wsUrl, linked.Token);
             int id = ++_cdpId;
             var cmd = new { id, method = "Runtime.evaluate", @params = new { expression, returnByValue = true, awaitPromise } };
             var json = JsonSerializer.Serialize(cmd);
-            await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json)), WebSocketMessageType.Text, true, ct);
+            await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json)), WebSocketMessageType.Text, true, linked.Token);
 
             var buffer = new byte[65536];
-            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
 
             // Each CDP message is one WS message (possibly multi-frame). Accumulate the raw bytes and
             // decode UTF-8 once at the end of the message: decoding each frame separately corrupts

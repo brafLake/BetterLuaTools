@@ -25,7 +25,7 @@ internal static class HttpFileDownloader
     /// <summary>Stream the response body to a staged file, reporting byte counts as it goes.</summary>
     public static async Task<DownloadedFile> SaveResponseAsync(
         HttpResponseMessage res, string fallbackName,
-        IProgress<DownloadProgress>? progress, CancellationToken ct)
+        IProgress<DownloadProgress>? progress, CancellationToken ct, TimeSpan? stallLimit = null)
     {
         string fileName = res.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? fallbackName;
         foreach (char c in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
@@ -38,23 +38,47 @@ internal static class HttpFileDownloader
         string filePath = Path.Combine(folder, fileName);
 
         long? total = res.Content.Headers.ContentLength;
-        await using var src = await res.Content.ReadAsStreamAsync(ct);
-        await using var dst = File.Create(filePath);
-
-        var buffer = new byte[81920];
         long written = 0;
-        int read;
-        while ((read = await src.ReadAsync(buffer, ct)) > 0)
+        try
         {
-            await dst.WriteAsync(buffer.AsMemory(0, read), ct);
-            written += read;
-            progress?.Report(new DownloadProgress(written, total));
+            await using var src = await res.Content.ReadAsStreamAsync(ct);
+            await using var dst = File.Create(filePath);
+
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await src.ReadOrStallAsync(buffer, stallLimit ?? StallLimit, ct)) > 0)
+            {
+                await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                written += read;
+                progress?.Report(new DownloadProgress(written, total));
+            }
+        }
+        catch
+        {
+            DeleteStaged(filePath); // half a file is of no use, and can be gigabytes
+            throw;
         }
 
         // One final report so a zero-length or single-chunk body still settles the bar at 100%.
         progress?.Report(new DownloadProgress(written, total ?? written));
 
         return new DownloadedFile(filePath, fileName);
+    }
+
+    /// <summary>How long a download may go without receiving anything. HttpClient's own limit ends with the
+    /// headers, so a connection that died in silence kept its download waiting for ever.</summary>
+    internal static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(60);
+
+    internal static async ValueTask<int> ReadOrStallAsync(
+        this Stream src, Memory<byte> buffer, TimeSpan limit, CancellationToken ct)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stall.CancelAfter(limit);
+        try { return await src.ReadAsync(buffer, stall.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException(Resources.Strings.Fixes_Toast_DownloadFailed_Body);
+        }
     }
 
     /// <summary>Best-effort delete of a staged file, along with its own folder when it has one.</summary>

@@ -97,7 +97,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     public void RestoreFromTray()
     {
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // maximized stays so
         if (_trayIcon is not null) _trayIcon.Visible = false;
 
         // Activate() alone often loses to Windows' foreground rules when the request comes from another

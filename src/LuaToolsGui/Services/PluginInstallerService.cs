@@ -357,6 +357,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             // 1) Frontend → %AppData%\LuaToolsGui\plugin (fresh).
             if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
             Directory.CreateDirectory(FrontendDir);
+            if (previous is not null) WriteManifest(previous); // anything below can fail
             ZipFile.ExtractToDirectory(zipPath, FrontendDir);
             NormalizeFrontendLayout();
             if (!File.Exists(LuatoolsJsPath))
@@ -385,32 +386,34 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             {
                 bool wasRunning = SteamIsOpen;
                 steam.StopSteam();
-                await Task.Delay(1200, ct); // let file handles on the loader DLLs release after the kill
-
-                foreach (var slot in Slots)
+                try
                 {
-                    File.Copy(slotDlPaths[slot], Path.Combine(steamDir, slot.DllAsset), overwrite: true);
-                    // Each proxy forwards to <name>_real.dll. A copy of the machine's own matching
-                    // System32 file. Refresh it on every DLL update so it always matches the current OS build.
-                    if (SlotRealPath(slot) is { } real && File.Exists(slot.SystemSourcePath))
-                        File.Copy(slot.SystemSourcePath, real, overwrite: true);
-                }
-                // Remove any legacy slot (psapi/dbghelp + their _real). Leaving one would run the loader
-                // payload an extra time (double LuaTools launch / CDP hook).
-                foreach (var legacy in LegacyDllPaths)
-                    if (File.Exists(legacy)) { try { File.Delete(legacy); } catch { /* locked/again next time */ } }
+                    await Task.Delay(1200, ct); // let file handles on the loader DLLs release after the kill
 
-                // 3) A live Millennium luatools plugin would inject the frontend redundantly. Disable it in
-                //    Millennium's config (reversibly) so LuaLoader is the sole injector (leaves the Millennium
-                //    mod itself alone). Steam is stopped here, so the edit can't be clobbered and takes effect
-                //    on the restart below. Also migrate away any leftover folder-rename from older builds.
-                if (MillenniumPresent)
-                {
-                    RestoreMillenniumPluginFolder(steamDir);
-                    disabledMillenniumEntries = SetMillenniumLuatoolsEnabled(enable: false);
-                }
+                    foreach (var slot in Slots)
+                    {
+                        File.Copy(slotDlPaths[slot], Path.Combine(steamDir, slot.DllAsset), overwrite: true);
+                        // Each proxy forwards to <name>_real.dll. A copy of the machine's own matching
+                        // System32 file. Refresh it on every DLL update so it always matches the current OS build.
+                        if (SlotRealPath(slot) is { } real && File.Exists(slot.SystemSourcePath))
+                            File.Copy(slot.SystemSourcePath, real, overwrite: true);
+                    }
+                    // Remove any legacy slot (psapi/dbghelp + their _real). Leaving one would run the loader
+                    // payload an extra time (double LuaTools launch / CDP hook).
+                    foreach (var legacy in LegacyDllPaths)
+                        if (File.Exists(legacy)) { try { File.Delete(legacy); } catch { /* locked/again next time */ } }
 
-                if (wasRunning) steam.StartSteam();
+                    // 3) A live Millennium luatools plugin would inject the frontend redundantly. Disable it in
+                    //    Millennium's config (reversibly) so LuaLoader is the sole injector (leaves the Millennium
+                    //    mod itself alone). Steam is stopped here, so the edit can't be clobbered and takes effect
+                    //    on the restart below. Also migrate away any leftover folder-rename from older builds.
+                    if (MillenniumPresent)
+                    {
+                        RestoreMillenniumPluginFolder(steamDir);
+                        disabledMillenniumEntries = SetMillenniumLuatoolsEnabled(enable: false);
+                    }
+                }
+                finally { if (wasRunning) steam.StartSteam(); } // also when a file could not be replaced
             }
 
             // Ensure the CDP marker junction exists: independent of whether the DLL itself changed (a
@@ -426,7 +429,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
                 Tag = latest.TagName,
                 DllShas = slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value),
                 ZipSha = zipSha,
-                DisabledMillenniumEntries = disabledMillenniumEntries ?? previous?.DisabledMillenniumEntries,
+                DisabledMillenniumEntries = Merge(previous?.DisabledMillenniumEntries, disabledMillenniumEntries),
             });
             return (true, null);
         }
@@ -468,31 +471,44 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
 
                 bool wasRunning = Process.GetProcessesByName("steam").Length > 0;
                 steam.StopSteam();
-                await Task.Delay(1200, ct);
-
-                foreach (var slot in Slots)
+                try
                 {
-                    if (SlotPath(slot) is { } bp && File.Exists(bp)) File.Delete(bp);
-                    if (SlotRealPath(slot) is { } br && File.Exists(br)) File.Delete(br);
+                    await Task.Delay(1200, ct);
+
+                    foreach (var slot in Slots)
+                    {
+                        if (SlotPath(slot) is { } bp && File.Exists(bp)) File.Delete(bp);
+                        if (SlotRealPath(slot) is { } br && File.Exists(br)) File.Delete(br);
+                    }
+                    foreach (var legacy in LegacyDllPaths)
+                        if (File.Exists(legacy)) File.Delete(legacy);
+                    if (CdpMarkerPath is { } markerPath) RemoveCdpMarkerJunction(markerPath);
+                    if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
+
+                    // Give Millennium its luatools plugin back: we're the ones who disabled it. Steam is
+                    // stopped here, so the edit sticks and applies on the restart below.
+                    if (MillenniumPresent)
+                        SetMillenniumLuatoolsEnabled(enable: true, restore: manifest?.DisabledMillenniumEntries);
+
+                    // Stop injecting the now-deleted content immediately, same reasoning as InstallAsync.
+                    await injector.ReloadPluginFilesAsync();
                 }
-                foreach (var legacy in LegacyDllPaths)
-                    if (File.Exists(legacy)) File.Delete(legacy);
-                if (CdpMarkerPath is { } markerPath) RemoveCdpMarkerJunction(markerPath);
-                if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
-
-                // Give Millennium its luatools plugin back: we're the ones who disabled it. Steam is
-                // stopped here, so the edit sticks and applies on the restart below.
-                if (MillenniumPresent)
-                    SetMillenniumLuatoolsEnabled(enable: true, restore: manifest?.DisabledMillenniumEntries);
-
-                // Stop injecting the now-deleted content immediately, same reasoning as InstallAsync.
-                await injector.ReloadPluginFilesAsync();
-
-                if (wasRunning) steam.StartSteam();
+                finally { if (wasRunning) steam.StartSteam(); }
                 return (true, (string?)null);
             }
             catch (Exception ex) { return (false, (string?)ex.Message); }
         }, ct);
+    }
+
+    /// <summary>What was taken out of Millennium's settings, over all the updates: only the first one finds
+    /// the entries, and a later one must not forget them.</summary>
+    internal static Dictionary<string, List<string>>? Merge(
+        Dictionary<string, List<string>>? before, Dictionary<string, List<string>>? now)
+    {
+        if (before is null || now is null) return now ?? before;
+        var all = new Dictionary<string, List<string>>(before);
+        foreach (var (path, entries) in now) all[path] = entries;
+        return all;
     }
 
     // ── Millennium coexistence: disable its luatools plugin via config (reversible), not folder-rename ──

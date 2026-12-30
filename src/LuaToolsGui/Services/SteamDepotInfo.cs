@@ -69,13 +69,15 @@ public class SteamDepotInfo
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
 
     /// <summary>Fetch + parse the content depots (memory-cached, deduped). Null on failure.</summary>
-    public Task<AppDepotInfo?> GetAsync(long appId, CancellationToken ct = default)
+    public async Task<AppDepotInfo?> GetAsync(long appId, CancellationToken ct = default)
     {
         if (_cache.TryGetValue(appId, out var hit) &&
             (hit.Info is not null || UtcNow() - hit.At < FailureTtl))
-            return Task.FromResult(hit.Info);
+            return hit.Info;
 
-        var task = _inFlight.GetOrAdd(appId, id => FetchAsync(id, ct));
+        // The request belongs to nobody in particular: a page that gives up must not take it away from
+        // the others waiting for the same game.
+        var task = _inFlight.GetOrAdd(appId, FetchAsync);
 
         // FetchAsync drops its own de-dupe entry in a finally, which is correct ONLY when it actually
         // suspends: GetOrAdd stores the task after the factory returns, so a fetch that completes
@@ -83,7 +85,8 @@ public class SteamDepotInfo
         // before the entry exists, and the completed task then sits in _inFlight forever. Served in
         // place of every future fetch. Sweep it here, where the entry is known to be stored.
         if (task.IsCompleted) _inFlight.TryRemove(appId, out _);
-        return task;
+        try { return await task.WaitAsync(ct); }
+        catch (OperationCanceledException) { return null; }
     }
 
     /// <summary>
@@ -97,14 +100,14 @@ public class SteamDepotInfo
         _inFlight.TryRemove(appId, out _); // a settled de-dupe entry would be re-served as if it were fresh
     }
 
-    private async Task<AppDepotInfo?> FetchAsync(long appId, CancellationToken ct)
+    private async Task<AppDepotInfo?> FetchAsync(long appId)
     {
         try
         {
-            using var res = await _http.GetAsync($"https://api.steamcmd.net/v1/info/{appId}", ct);
+            using var res = await _http.GetAsync($"https://api.steamcmd.net/v1/info/{appId}");
             if (!res.IsSuccessStatusCode) return Cache(appId, null);
 
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             if (!doc.RootElement.TryGetProperty("data", out var data) ||
                 !data.TryGetProperty(appId.ToString(), out var app))
                 return Cache(appId, null);
@@ -168,7 +171,6 @@ public class SteamDepotInfo
 
             return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId) { Languages = languages });
         }
-        catch (OperationCanceledException) { return null; } // don't poison the cache on cancel
         catch { return Cache(appId, null); }
         finally { _inFlight.TryRemove(appId, out _); }
     }
