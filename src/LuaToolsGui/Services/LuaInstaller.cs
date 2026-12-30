@@ -97,6 +97,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         try
         {
+            // The file an unsaved edit lived in was just replaced: nothing is left to save back.
+            vault.SetEditBase(appId, null);
             if (buildId is not null)
                 vault.Capture(appId, installedPath, LuaVariantKind.Build, buildId, source);
             else
@@ -125,7 +127,11 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// <summary>Post-install bookkeeping for a lua written outside <see cref="InstallLua"/> (e.g. a luavault
     /// fallback copied straight into stplug-in): records the appid for the popup, invalidates the appinfo
     /// shard and raises <see cref="Installed"/>.</summary>
-    public void NotifyExternalLuaInstalled(long appId) => RecordLoaded(appId);
+    public void NotifyExternalLuaInstalled(long appId)
+    {
+        try { vault.SetEditBase(appId, null); } catch { /* the vault is a convenience */ }
+        RecordLoaded(appId);
+    }
 
     // setManifestid(depot, "manifestid", ...). Pins a depot to a fixed version. Commenting it out
     // (and skipping the .manifest) lets Steam fetch the latest, so the app auto-updates.
