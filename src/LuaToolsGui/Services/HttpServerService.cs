@@ -109,33 +109,51 @@ public class HttpServerService : IHostedService
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _appCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _listener = new HttpListener();
-        _listener.Prefixes.Add("http://127.0.0.1:6767/");
-        try { _listener.Start(); }
-        catch (HttpListenerException)
+        try { _listener = Listen("http://127.0.0.1:6767/", ReserveAddress); }
+        catch (Exception ex)
         {
-            _log.LogWarning("HttpListener could not start on 127.0.0.1:6767, attempting netsh reservation");
-            try
-            {
-                var psi = new System.Diagnostics.ProcessStartInfo("netsh", "http add urlacl url=http://127.0.0.1:6767/ user=Everyone")
-                {
-                    Verb = "runas",
-                    UseShellExecute = true,
-                    CreateNoWindow = true,
-                };
-                System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
-                _listener.Start();
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Failed to start HTTP server on :6767");
-                return Task.CompletedTask;
-            }
+            _log.LogError(ex, "Failed to start HTTP server on :6767");
+            return Task.CompletedTask;
         }
 
         _log.LogInformation("HTTP server listening on http://127.0.0.1:6767");
         _ = Task.Run(() => ListenLoop(_appCts.Token), _appCts.Token);
         return Task.CompletedTask;
+    }
+
+    private const int ErrorAccessDenied = 5;
+
+    /// <summary>A reservation, which asks for administrator rights, only helps when Windows refused the
+    /// address: not when another program already holds the port.</summary>
+    internal static HttpListener Listen(string prefix, Action<string> reserve)
+    {
+        try { return Open(prefix); }
+        catch (HttpListenerException ex) when (ex.ErrorCode == ErrorAccessDenied)
+        {
+            reserve(prefix);
+            return Open(prefix);
+        }
+
+        // A listener that failed to start is closed for good, so each attempt takes a new one.
+        static HttpListener Open(string prefix)
+        {
+            var listener = new HttpListener();
+            listener.Prefixes.Add(prefix);
+            listener.Start();
+            return listener;
+        }
+    }
+
+    private void ReserveAddress(string prefix)
+    {
+        _log.LogWarning("HttpListener could not start on 127.0.0.1:6767, attempting netsh reservation");
+        var psi = new System.Diagnostics.ProcessStartInfo("netsh", $"http add urlacl url={prefix} user=Everyone")
+        {
+            Verb = "runas",
+            UseShellExecute = true,
+            CreateNoWindow = true,
+        };
+        System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
