@@ -275,7 +275,8 @@ public class DownloadQueue : IHostedService
     public void ClearHistory() => Dispatcher.Invoke(() =>
     {
         History.Clear();
-        PersistHistory();
+        try { _cache.ClearDownloadHistory(); }
+        catch (Exception ex) { _log.LogDebug(ex, "Clearing download history failed"); }
     });
 
     /// <summary>Drop one finished download from the history. Nothing on disk is touched.</summary>

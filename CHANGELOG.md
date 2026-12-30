@@ -4,6 +4,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+### Fixed
+
+- When the program's own records were in use by something else at startup, download history or recent games cleared by the user could come back, and older history could be lost after the next downloads.
+
 ## v1.1.4 - 2026-12-30
 
 ### Fixed

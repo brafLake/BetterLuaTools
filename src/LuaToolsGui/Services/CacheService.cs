@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -156,7 +157,11 @@ public class CacheService
 
     public void SaveLoadedAppIds(IEnumerable<long> ids)
     {
-        lock (_gate) _cache.LoadedAppIds = ids.Distinct().ToList();
+        lock (_gate)
+        {
+            _cache.LoadedAppIds = ids.Distinct().ToList();
+            _loadedCleared = true;
+        }
         Save();
     }
 
@@ -169,6 +174,7 @@ public class CacheService
         {
             changed = !_cache.LoadedAppIds.Contains(id);
             if (changed) _cache.LoadedAppIds.Add(id);
+            _loadedRemoved.Remove(id);
         }
         if (changed) Save();
     }
@@ -176,16 +182,40 @@ public class CacheService
     // ── Downloads tab history ────────────────────────────────────────
 
     /// <summary>Finished downloads, newest first.</summary>
-    public IReadOnlyList<Downloads.DownloadHistoryRecord> GetDownloadHistory() => _cache.DownloadHistory;
+    public IReadOnlyList<Downloads.DownloadHistoryRecord> GetDownloadHistory()
+    {
+        lock (_gate)
+        {
+            _lateHistory = []; // the caller has them all from here on
+            return _cache.DownloadHistory.ToArray();
+        }
+    }
 
-    /// <summary>Replace the history, keeping only the newest <paramref name="cap"/> entries.</summary>
+    /// <summary>Replace the history, keeping only the newest <paramref name="cap"/> entries. Records read
+    /// too late for the caller to know about are kept; use <see cref="ClearDownloadHistory"/> to drop all.</summary>
     public void SaveDownloadHistory(IEnumerable<Downloads.DownloadHistoryRecord> records, int cap = 100)
     {
-        _cache.DownloadHistory = records
-            .OrderByDescending(r => r.CompletedAtMs)
-            .Take(cap)
-            .ToList();
-        Save();
+        lock (_gate)
+        {
+            _cache.DownloadHistory = records
+                .Union(_lateHistory)
+                .OrderByDescending(r => r.CompletedAtMs)
+                .Take(cap)
+                .ToList();
+            SaveLocked();
+        }
+    }
+
+    /// <summary>Forget every finished download, also those in a file that could not be read yet.</summary>
+    public void ClearDownloadHistory()
+    {
+        lock (_gate)
+        {
+            _cache.DownloadHistory = [];
+            _lateHistory = [];
+            _historyCleared = true;
+            SaveLocked();
+        }
     }
 
     // ── Downloaded tool fingerprints ─────────────────────────────────
@@ -235,7 +265,11 @@ public class CacheService
     /// <summary>Clear the loaded-apps notification list (ReadLoadedApps → DismissLoadedApps).</summary>
     public void ClearLoadedAppIds()
     {
-        lock (_gate) _cache.LoadedAppIds = [];
+        lock (_gate)
+        {
+            _cache.LoadedAppIds = [];
+            _loadedCleared = true;
+        }
         Save();
     }
 
@@ -244,7 +278,11 @@ public class CacheService
     public void RemoveLoadedAppId(long id)
     {
         bool removed;
-        lock (_gate) removed = _cache.LoadedAppIds.Remove(id);
+        lock (_gate)
+        {
+            removed = _cache.LoadedAppIds.Remove(id);
+            if (!_adopted) removed = _loadedRemoved.Add(id) || removed; // it may be in the file
+        }
         if (removed) Save();
     }
 
@@ -280,7 +318,12 @@ public class CacheService
     {
         try
         {
-            _cache = Merge(Parse(File.ReadAllText(_filePath)), _cache);
+            var disk = Parse(File.ReadAllText(_filePath));
+            if (_historyCleared) disk.DownloadHistory.Clear();
+            if (_loadedCleared) disk.LoadedAppIds.Clear();
+            disk.LoadedAppIds.RemoveAll(_loadedRemoved.Contains);
+            _lateHistory = disk.DownloadHistory.ToList();
+            _cache = Merge(disk, _cache, _assigned);
             return _adopted = true;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -299,9 +342,18 @@ public class CacheService
 
     private bool _adopted;
 
+    // What was cleared, removed or set before the file could be read. An empty list or a zero alone does
+    // not tell "cleared" from "never loaded", and what the user cleared must not come back.
+    private bool _historyCleared, _loadedCleared;
+    private readonly HashSet<long> _loadedRemoved = [];
+    private readonly HashSet<string> _assigned = [];
+
+    /// <summary>History from the file that whoever keeps the list has not been given yet.</summary>
+    private List<Downloads.DownloadHistoryRecord> _lateHistory = [];
+
     /// <summary>What the file says plus what this session recorded before it could be read. This session
-    /// wins where both have a value; lists keep the entries of both.</summary>
-    internal static CacheData Merge(CacheData disk, CacheData session)
+    /// wins where it has a value or is in <paramref name="assigned"/>; lists keep the entries of both.</summary>
+    private static CacheData Merge(CacheData disk, CacheData session, HashSet<string> assigned)
     {
         foreach (var p in typeof(CacheData).GetProperties())
         {
@@ -312,7 +364,7 @@ public class CacheService
                 foreach (object? item in items)
                     if (!all.Contains(item)) all.Add(item);
             }
-            else if (mine is not (null or false or 0L)) p.SetValue(disk, mine);
+            else if (mine is not (null or false or 0L) || assigned.Contains(p.Name)) p.SetValue(disk, mine);
         }
         return disk;
     }
@@ -331,9 +383,14 @@ public class CacheService
         return data;
     }
 
-    private void Save()
+    /// <param name="what">The property being set, filled in by the compiler.</param>
+    private void Save([CallerMemberName] string what = "")
     {
-        lock (_gate) { SaveLocked(); }
+        lock (_gate)
+        {
+            if (!_adopted) _assigned.Add(what);
+            SaveLocked();
+        }
     }
 
     private void SaveLocked()

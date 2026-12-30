@@ -77,4 +77,93 @@ public class CacheServiceTests
         }
         Assert.Empty(new CacheService(dir.Path).GetDownloadHistory());
     }
+
+    /// <summary>A cache whose file was in use at startup and is free again, so the next save reads it.</summary>
+    private static CacheService OpenedWhileInUse(TempDir dir, Action<CacheService>? meanwhile = null)
+    {
+        using var held = new FileStream(dir.File("cache.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        var cache = new CacheService(dir.Path);
+        meanwhile?.Invoke(cache);
+        return cache;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHistoryClearedBeforeTheFileCouldBeReadStaysCleared(bool whileInUse)
+    {
+        using var dir = new TempDir();
+        new CacheService(dir.Path).SaveDownloadHistory([Record("old")]);
+
+        var cache = OpenedWhileInUse(dir, c =>
+        {
+            c.SaveDownloadHistory([Record("new")]);
+            if (whileInUse) c.ClearDownloadHistory();
+        });
+        if (!whileInUse) cache.ClearDownloadHistory();
+        cache.OnboardingComplete = true;
+
+        Assert.Empty(new CacheService(dir.Path).GetDownloadHistory());
+    }
+
+    [Fact]
+    public void AHistoryReadLateIsNotLostToTheNextDownloads()
+    {
+        using var dir = new TempDir();
+        new CacheService(dir.Path).SaveDownloadHistory([Record("old")]);
+
+        var cache = OpenedWhileInUse(dir);
+        cache.SaveDownloadHistory([Record("a")]);
+        cache.SaveDownloadHistory([Record("a"), Record("b")]); // the queue only knows its own
+        cache.SaveDownloadHistory([Record("b")]);              // "a" removed by the user
+
+        var ids = new CacheService(dir.Path).GetDownloadHistory().Select(r => r.Id).Order();
+        Assert.Equal(["b", "old"], ids);
+    }
+
+    [Fact]
+    public void AnEntryReadLateButShownCanBeRemoved()
+    {
+        using var dir = new TempDir();
+        new CacheService(dir.Path).SaveDownloadHistory([Record("old"), Record("older")]);
+
+        var cache = OpenedWhileInUse(dir);
+        cache.OnboardingComplete = true;                       // read now
+        Assert.Equal(2, cache.GetDownloadHistory().Count);     // and shown
+        cache.SaveDownloadHistory([Record("old")]);
+
+        Assert.Equal("old", Assert.Single(new CacheService(dir.Path).GetDownloadHistory()).Id);
+    }
+
+    [Fact]
+    public void RecentGamesDismissedOrRemovedBeforeTheFileCouldBeReadStayGone()
+    {
+        using var dir = new TempDir();
+        var before = new CacheService(dir.Path);
+        before.AddLoadedAppId(440);
+        before.AddLoadedAppId(570);
+
+        OpenedWhileInUse(dir, c => c.RemoveLoadedAppId(440)).OnboardingComplete = true;
+        Assert.Equal([570L], new CacheService(dir.Path).GetLoadedAppIds());
+
+        OpenedWhileInUse(dir, c => { c.ClearLoadedAppIds(); c.AddLoadedAppId(730); }).OnboardingComplete = true;
+        Assert.Equal([730L], new CacheService(dir.Path).GetLoadedAppIds());
+
+        OpenedWhileInUse(dir, c => { c.RemoveLoadedAppId(730); c.AddLoadedAppId(730); }).OnboardingComplete = true;
+        Assert.Equal([730L], new CacheService(dir.Path).GetLoadedAppIds());
+    }
+
+    [Fact]
+    public void AValueTurnedOffBeforeTheFileCouldBeReadStaysOff()
+    {
+        using var dir = new TempDir();
+        var before = new CacheService(dir.Path) { OstMigrationPending = true, SteamlessVersion = "v1" };
+        before.AddLoadedAppId(440);
+
+        OpenedWhileInUse(dir, c => c.OstMigrationPending = false).OnboardingComplete = true;
+
+        var after = new CacheService(dir.Path);
+        Assert.False(after.OstMigrationPending);
+        Assert.Equal("v1", after.SteamlessVersion); // not touched, so kept
+    }
 }
