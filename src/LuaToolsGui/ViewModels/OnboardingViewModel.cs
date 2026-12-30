@@ -68,6 +68,9 @@ public partial class OnboardingViewModel : ObservableObject
     /// <summary>Sign-in error text (shown under the sign-in button); null when none.</summary>
     [ObservableProperty] private string? _statusLine;
 
+    /// <summary>Why "Let's go!" did nothing. In the card itself: a toast would be behind it, blurred.</summary>
+    [ObservableProperty] private string? _finishBlocked;
+
     [RelayCommand]
     private void SetApplyRecommended(bool value) => ApplyRecommended = value;
 
@@ -98,9 +101,10 @@ public partial class OnboardingViewModel : ObservableObject
         // Stay open rather than mark the welcome done with nothing applied.
         if ((applyRecommended || installPlugin) && SteamCannotBeClosed())
         {
-            _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Steam_GameRunning, error: true);
+            FinishBlocked = Resources.Strings.Steam_GameRunning;
             return;
         }
+        FinishBlocked = null;
 
         _cache.OnboardingComplete = true; // seen, never show again
         IsOpen = false;                    // dismiss now, before any slow work

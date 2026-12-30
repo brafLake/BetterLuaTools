@@ -166,6 +166,14 @@
                     </StackPanel>
                 </Grid>
 
+                <TextBlock
+                    Margin="0,20,0,0"
+                    FontSize="12"
+                    Foreground="#f87171"
+                    Text="{Binding FinishBlocked}"
+                    TextWrapping="Wrap"
+                    Visibility="{Binding FinishBlocked, Converter={StaticResource NullToCollapsed}}" />
+
                 <!-- Let's go! -->
                 <ui:Button
                     Margin="0,28,0,0"

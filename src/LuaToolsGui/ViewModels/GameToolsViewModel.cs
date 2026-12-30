@@ -259,7 +259,7 @@ public partial class GameToolsViewModel : ObservableObject
     [ObservableProperty][NotifyPropertyChangedFor(nameof(StatsRestartNote))] private bool _cloudRedirectManaged;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveStatsCommand), nameof(UnlockAllCommand), nameof(LockAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveStatsCommand), nameof(RevertStatsCommand), nameof(UnlockAllCommand), nameof(LockAllCommand))]
     [NotifyPropertyChangedFor(nameof(StatsRestartNote))]
     private bool _isSaving;
 
@@ -281,7 +281,8 @@ public partial class GameToolsViewModel : ObservableObject
         OnPropertyChanged(nameof(PlaytimeRestartNote));
     }
 
-    private async Task LoadGameAsync(LuaTileViewModel game)
+    /// <param name="keepHours">Reloading because of the achievements: hours typed and not saved stay.</param>
+    private async Task LoadGameAsync(LuaTileViewModel game, bool keepHours = false)
     {
         SteamRunning = SteamService.IsSteamRunning();
         var snap = await Task.Run(() => _stats.Load(game.AppId));
@@ -290,9 +291,10 @@ public partial class GameToolsViewModel : ObservableObject
 
         ShowStats(snap);
         RefreshLaunchOverrides();
+        string? typed = keepHours && PlaytimeDirty ? PlaytimeHours : null;
         _originalMinutes = minutes;
         _shownHours = minutes is { } m ? (m / 60.0).ToString("0.#", CultureInfo.CurrentCulture) : "0";
-        PlaytimeHours = _shownHours;
+        PlaytimeHours = typed ?? _shownHours;
         PlaytimeMessage = minutes is null ? Resources.Strings.GameTools_Playtime_None : null;
         OnPropertyChanged(nameof(PlaytimeDirty));
         OnPropertyChanged(nameof(PlaytimeRestartNote));
@@ -456,7 +458,7 @@ public partial class GameToolsViewModel : ObservableObject
     private bool CanRevertStats() => !IsSaving && HasStatChanges;
 
     [RelayCommand(CanExecute = nameof(CanRevertStats))]
-    private Task RevertStatsAsync() => ActiveGame is { } g ? LoadGameAsync(g) : Task.CompletedTask;
+    private Task RevertStatsAsync() => ActiveGame is { } g ? LoadGameAsync(g, keepHours: true) : Task.CompletedTask;
 
     private async Task HandleSave(LuaTileViewModel game, GameStatsEdit edit, StatsSaveResult r)
     {
@@ -478,7 +480,7 @@ public partial class GameToolsViewModel : ObservableObject
 
             case StatsSaveOutcome.SavedToFile:
                 _toast.Show(Resources.Strings.Nav_GameTools, Resources.Strings.GameTools_Saved_File);
-                await LoadGameAsync(game);
+                await LoadGameAsync(game, keepHours: true);
                 break;
 
             case StatsSaveOutcome.LiveRejected:

@@ -318,6 +318,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
                 EmptyMessage = dir is null
                     ? Resources.Strings.Manage_Empty_NoSteam
                     : Resources.Strings.Manage_Empty_NoLuas;
+                ActiveGame = null; // its panel would stay open beside an empty list
+                SelectedGame = null;
                 ApplyGameFilter();
                 return;
             }
@@ -1099,7 +1101,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
 
     // ── Depot / DLC breakdown (moved here from the Manage flyout) ───
 
-    [ObservableProperty] private bool _isLoadingDepots;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(HasNoDepotMatches))] private bool _isLoadingDepots;
     [ObservableProperty] private string? _depotError;
 
     /// <summary>True while inspecting a build that ISN'T the one Steam is running. The switches still
