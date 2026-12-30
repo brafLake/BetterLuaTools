@@ -109,5 +109,68 @@ public sealed class AppInfoShardTests : IDisposable
         Assert.DoesNotContain(Directory.GetFiles(Folder), f => f.EndsWith(".tmp"));
     }
 
+    [Fact]
+    public void HiddenDetailsStayWithTheirOptionThroughEditsAndTheReturn()
+    {
+        // Steam numbers with gaps (Portal 2: 0, 2, 3).
+        string file = Path.Combine(Folder, "appinfo_0b.vdf");
+        var shard = new AppInfoShard(File.ReadAllBytes(file));
+        var root = shard.ReadApp(30);
+        var launch = root.GetTable("appinfo")!.GetTable("config")!.GetTable("launch")!;
+        launch.Items.Clear();
+        foreach (string n in new[] { "0", "2", "3" })
+        {
+            var e = new VdfTable();
+            e.SetText("executable", n + ".exe");
+            e.SetText("hidden", "of " + n);
+            launch.Items.Add(VdfProperty.Table(n, e));
+        }
+        root.GetTable("appinfo")!.GetTable("config")!.SetText("after", "launch");
+        File.WriteAllBytes(file, shard.With(new Dictionary<int, VdfTable> { [30] = root }));
+        byte[] original = Blob(file);
+
+        for (int round = 0; round < 2; round++) // the second edit starts from the first, as the editor does
+        {
+            var state = _service.Read(30)!;
+            var desired = (_service.Store.Get(30)?.Desired ?? state.Current).Select(o => o.Clone()).Reverse().ToList();
+            desired.Insert(0, new LaunchOption { Executable = $"new{round}.exe" });
+            LaunchOption.Renumber(desired);
+            _service.Stage(30, state.ChangeNumber, state.Current, desired);
+            Assert.True(_service.Reapply([30]).Ok);
+            foreach (var e in new AppInfoShard(File.ReadAllBytes(file)).ReadApp(30).GetTable("appinfo")!.GetTable("config")!.GetTable("launch")!.Items)
+            {
+                string exe = e.AsTable()!.GetText("executable")!;
+                Assert.Equal(exe.StartsWith("new") ? null : "of " + exe[..1], e.AsTable()!.GetText("hidden"));
+            }
+        }
+
+        Assert.True(_service.RestoreAll().Ok);
+        Assert.Equal(original, Blob(file));
+
+        static byte[] Blob(string path)
+        {
+            using var s = new MemoryStream();
+            BinaryVdf.Write(s, new AppInfoShard(File.ReadAllBytes(path)).ReadApp(30), _ => 0, indexedKeys: false);
+            return s.ToArray();
+        }
+    }
+
+    [Fact]
+    public void AGameUpdatedSinceTheEditIsNotSentBackToItsOldVersion()
+    {
+        var state = _service.Read(30)!;
+        _service.Stage(30, state.ChangeNumber, state.Current, [new LaunchOption { Executable = "mine.exe" }]);
+        Assert.True(_service.Reapply([30]).Ok);
+        byte[] updated = Shard((30, "updated.exe"));
+        BitConverter.GetBytes(5000).CopyTo(updated, 60); // change number
+        int body = 44 + BitConverter.ToInt32(updated, 20) + BitConverter.ToInt32(updated, 28);
+        BitConverter.GetBytes(AppInfoShard.Crc(updated.AsSpan(44, body - 44))).CopyTo(updated, 36);
+        BitConverter.GetBytes(AppInfoShard.Crc(updated.AsSpan(0, 40))).CopyTo(updated, 40);
+        File.WriteAllBytes(Path.Combine(Folder, "appinfo_0b.vdf"), updated);
+
+        Assert.True(_service.RestoreAll().Ok);
+        Assert.Equal("updated.exe", _service.Read(30)!.Current[0].Executable);
+    }
+
     public void Dispose() => Directory.Delete(_root, recursive: true);
 }

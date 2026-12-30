@@ -121,11 +121,21 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult Reapply(IReadOnlyList<int> appIds, bool restartSteam = true)
     {
+        RebaseAll(appIds);
         var edits = new Dictionary<int, IReadOnlyList<LaunchOption>>();
         foreach (int appId in appIds)
             if (_store.Get(appId) is { } mod) edits[appId] = mod.Desired;
 
         return Apply(edits, restartSteam);
+    }
+
+    /// <summary>A game updated since its edit must not get the entries of its old version. Reading does that;
+    /// what cannot be read is reported by the write that follows.</summary>
+    private void RebaseAll(IEnumerable<int> appIds)
+    {
+        foreach (int appId in appIds)
+            try { Read(appId); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or AppInfoFormatException) { }
     }
 
     /// <summary>
@@ -135,6 +145,7 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult RestoreAll(bool restartSteam = true)
     {
+        RebaseAll(_store.All.Select(m => m.AppId));
         var mods = _store.All;
         var result = Apply(mods.ToDictionary(m => m.AppId, m => (IReadOnlyList<LaunchOption>)m.Original), restartSteam);
         if (result.Ok)
@@ -180,7 +191,7 @@ public class LaunchOptionsService
                     var root = file.ReadApp(appId);
                     var body = root?.GetTable("appinfo");
                     if (root is null || body is null) continue;   // app vanished from appinfo. Skip it
-                    LaunchOption.WriteAll(body, options);
+                    WriteOptions(appId, body, options);
                     replacements[appId] = root;
                 }
 
@@ -204,9 +215,25 @@ public class LaunchOptionsService
         }
     }
 
+    /// <summary>Always built from Steam's own entries: after the first write those in the file are ours, with other
+    /// numbers, and their hidden details would end up on the wrong option.</summary>
+    private void WriteOptions(int appId, VdfTable body, IReadOnlyList<LaunchOption> options)
+    {
+        var mod = _store.Get(appId);
+        if (mod is { OriginalTable: null } && body.GetTable("config")?.GetTable("launch") is { } launch
+            && !LaunchModStore.Differs(LaunchOption.ReadAll(body), mod.Original))
+        {
+            using var copy = new MemoryStream();
+            BinaryVdf.Write(copy, launch, _ => 0, indexedKeys: false);
+            _store.KeepOriginalTable(appId, copy.ToArray());
+        }
+        using var kept = mod?.OriginalTable is { } table ? new MemoryStream(table) : null;
+        LaunchOption.WriteAll(body, options, kept is null ? null : BinaryVdf.Read(kept, [], indexedKeys: false));
+    }
+
     /// <summary>No copy is kept: only the edited apps change, their originals are in <see cref="LaunchModStore"/>,
     /// and Steam fetches a piece that is missing again.</summary>
-    private static void ApplyToShards(IReadOnlyList<string> files, IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
+    private void ApplyToShards(IReadOnlyList<string> files, IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
     {
         foreach (var piece in AppInfoShard.Find(files, edits.Keys.ToList()).GroupBy(f => f.Value.File))
         {
@@ -216,7 +243,7 @@ public class LaunchOptionsService
             {
                 var root = shard.ReadApp(appId);
                 if (root.GetTable("appinfo") is not { } body) continue;
-                LaunchOption.WriteAll(body, edits[appId]);
+                WriteOptions(appId, body, edits[appId]);
                 replacements[appId] = root;
             }
             if (replacements.Count > 0) AtomicFile.WriteAllBytes(piece.Key, shard.With(replacements));

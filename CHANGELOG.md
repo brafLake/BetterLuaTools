@@ -10,6 +10,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 - Launch options work again. Steam now keeps that information in many small files, and only the old single one was known.
 - Clearing the system, architecture, branch or DLC of a launch option was not saved, and a new option could take hidden details of the one whose place it got.
+- Restoring or editing launch options a second time could mix up their hidden details, and restoring after a game update brought back the entries of its old version.
 - With a brace or a quote in a Steam nickname, playtime and achievements could look at the wrong account.
 - Choosing depots to download and then opening another game kept the choices of the first one.
 - Files dropped while a question about earlier ones was open replaced them instead of joining them.

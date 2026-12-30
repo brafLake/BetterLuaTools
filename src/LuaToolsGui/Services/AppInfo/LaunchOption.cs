@@ -115,10 +115,11 @@ public sealed class LaunchOption
     /// Replace an app's <c>config.launch</c> with <paramref name="options"/>, reusing each entry's
     /// existing table where the index still exists so unmodelled keys survive.
     /// </summary>
-    public static void WriteAll(VdfTable appBody, IReadOnlyList<LaunchOption> options)
+    public static void WriteAll(VdfTable appBody, IReadOnlyList<LaunchOption> options, VdfTable? source = null)
     {
         var config = appBody.EnsureTable("config");
-        var previous = config.GetTable("launch");
+        var place = config.Find("launch");
+        var previous = source ?? place?.AsTable(); // the entries the options were read from
         var launch = new VdfTable();
 
         foreach (var option in options)
@@ -129,8 +130,12 @@ public sealed class LaunchOption
             launch.Items.Add(VdfProperty.Table(option.Index, option.ToTable(existing)));
         }
 
-        config.Remove("launch");
-        config.Items.Add(VdfProperty.Table("launch", launch));
+        if (place is { Type: VdfType.Table }) place.Value = launch;
+        else
+        {
+            config.Remove("launch");
+            config.Items.Add(VdfProperty.Table("launch", launch));
+        }
     }
 
     /// <summary>Renumber to 0,1,2… in list order. What makes a reorder actually take effect.</summary>

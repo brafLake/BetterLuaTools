@@ -16,6 +16,11 @@ public sealed class LaunchMod
     /// against a file Steam rewrites at will is worthless.</summary>
     public List<LaunchOption> Original { get; set; } = [];
 
+    /// <summary>The same entries as Steam wrote them (binary VDF, keys spelled out), with the details we do not
+    /// model. Every <see cref="LaunchOption.SourceIndex"/> of this record points into it. Null until the first
+    /// write, and in records of older versions.</summary>
+    public byte[]? OriginalTable { get; set; }
+
     /// <summary>What the entries should look like.</summary>
     public List<LaunchOption> Desired { get; set; } = [];
 
@@ -87,6 +92,17 @@ public class LaunchModStore
         }
     }
 
+    /// <summary>Remember Steam's own entries, before the first write replaces them.</summary>
+    public void KeepOriginalTable(int appId, byte[] table)
+    {
+        lock (_gate)
+        {
+            if (!_mods.TryGetValue(appId, out var mod)) return;
+            mod.OriginalTable = table;
+            Persist();
+        }
+    }
+
     /// <summary>Forget a game's edit (used after restoring it).</summary>
     public void Remove(int appId)
     {
@@ -110,6 +126,7 @@ public class LaunchModStore
 
             mod.ChangeNumber = currentChangeNumber;
             mod.Original = currentOriginal.Select(o => o.Clone()).ToList();
+            mod.OriginalTable = null;
             Persist();
             return true;
         }
