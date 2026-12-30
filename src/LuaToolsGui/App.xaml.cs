@@ -285,14 +285,29 @@ public partial class App : Application
                 {
                     _dllUpdateOffered = true;
                     var window = _host.Services.GetRequiredService<MainWindow>();
-                    Dispatcher.Invoke(() => window.ShowInstallNotification(
-                        LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
-                        () => _ = Task.Run(() => installer.InstallAsync(progress: null))));
+                    Dispatcher.Invoke(() => OfferSteamRestart(window, async () =>
+                    {
+                        var (ok, error) = await installer.InstallAsync(progress: null);
+                        if (!ok) Dispatcher.Invoke(() => window.ShowInstallNotification(error ?? "", error: true));
+                    }));
                 }
             }
             catch { /* offline / install error. Retry next Steam-open */ }
         }
         finally { _updateFlowGate.Release(); }
+    }
+
+    /// <summary>The balloon that finishes an update by restarting Steam. With a game open a click says so and
+    /// keeps the offer, instead of doing nothing.</summary>
+    private void OfferSteamRestart(MainWindow window, Func<Task> finish)
+    {
+        void Click()
+        {
+            if (SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning())
+                window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Steam_GameRunning, error: true, Click);
+            else _ = Task.Run(finish);
+        }
+        window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false, Click);
     }
 
     /// <summary>Set once startup is far enough to open links. Returns false when none was waiting.</summary>
@@ -653,8 +668,7 @@ public partial class App : Application
         // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
         // that waits for a click here or for the next time Steam opens. The welcome screen does it by itself.
         if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
-            window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
-                () => _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
+            OfferSteamRestart(window, () => Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
 
         // Every button in Steam goes through this port. The text is the one for Steam's own port 8080.
         if (_host.Services.GetRequiredService<HttpServerService>().PortTaken)
