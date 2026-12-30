@@ -1456,12 +1456,15 @@ public class ManifestJobFactory(
 
             int restored = 0, deleted = 0, errors = 0, conflicts = 0, kept = 0;
             string? conflictFile = null;
-            // Files another applied fix has too. Only those wait for that fix to be reverted; any other file that
-            // changed was replaced by a game update or by the person, so it stays, and does not hold the revert.
+            // Only a file that another applied fix wrote and that is still so waits for that fix to be reverted.
+            // Any other changed file was replaced by a game update or by the person, so it stays, and does not hold
+            // the revert: not even when two fixes share it, which would have each one waiting for the other.
             var otherFixes = RecordedFixes(appId, installDir)
                 .Where(r => !string.Equals(r.FixId, fixId, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(r => r.Files).Select(f => f.RelativePath.Replace('\\', '/'))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .SelectMany(r => r.Files)
+                .ToLookup(f => f.RelativePath.Replace('\\', '/'), f => f.HashAfter, StringComparer.OrdinalIgnoreCase);
+            bool OnTop(DenuvoFixRecordEntry entry, string dest) =>
+                otherFixes[entry.RelativePath.Replace('\\', '/')].Any(hash => FileHash.Matches(dest, hash));
 
             foreach (var entry in record.Files)
             {
@@ -1497,7 +1500,7 @@ public class ManifestJobFactory(
                             && !FileHash.Matches(dest, entry.HashAfter)
                             && !FileHash.Matches(dest, entry.HashBefore))
                         {
-                            if (!otherFixes.Contains(entry.RelativePath.Replace('\\', '/'))) { kept++; continue; }
+                            if (!OnTop(entry, dest)) { kept++; continue; }
                             conflicts++;
                             conflictFile ??= entry.RelativePath;
                             continue;
@@ -1524,7 +1527,7 @@ public class ManifestJobFactory(
                                 && !(Path.GetFileName(dest).Equals("OnlineFix.ini", StringComparison.OrdinalIgnoreCase)
                                     && !OtherOnlineFixApplied(appId, installDir, fixId)))
                             {
-                                if (!otherFixes.Contains(entry.RelativePath.Replace('\\', '/'))) { kept++; continue; }
+                                if (!OnTop(entry, dest)) { kept++; continue; }
                                 conflicts++;
                                 conflictFile ??= entry.RelativePath;
                                 continue;
