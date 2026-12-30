@@ -318,6 +318,8 @@ public partial class GameToolsViewModel : ObservableObject
     private void ClearGame()
     {
         ClearRows();
+        LaunchOverrides.Clear();
+        HasLaunchOverrides = false;
         AchievementsMessage = StatsMessage = PlaytimeMessage = null;
         OnPropertyChanged(nameof(HasAchievements));
         OnPropertyChanged(nameof(HasNoAchievementMatches));

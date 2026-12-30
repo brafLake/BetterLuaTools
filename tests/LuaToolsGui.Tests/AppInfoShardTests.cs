@@ -66,6 +66,24 @@ public sealed class AppInfoShardTests : IDisposable
     }
 
     [Fact]
+    public void AFormatSteamChangedIsSaidAndNotTakenForAMissingGame()
+    {
+        string dir = Directory.CreateTempSubdirectory("btl-shard-").FullName;
+        try
+        {
+            string good = Path.Combine(dir, "a.vdf"), odd = Path.Combine(dir, "b.vdf");
+            File.WriteAllBytes(good, Shard((10, "game.exe")));
+            byte[] other = Shard((20, "game.exe"));
+            other[0]++; // the next version
+            File.WriteAllBytes(odd, other);
+
+            Assert.Throws<AppInfoFormatException>(() => AppInfoShard.Find([odd], [20]));
+            Assert.Empty(AppInfoShard.Find([good, odd], [20])); // one broken piece says nothing about the rest
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void ADamagedFileIsRefused()
     {
         byte[] file = Shard((10, "a.exe"));

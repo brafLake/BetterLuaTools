@@ -133,10 +133,13 @@ public sealed class AppInfoShard
     }
 
     /// <summary>The apps that are cached, with the piece they are in. A piece that cannot be read is skipped:
-    /// it says nothing about the others.</summary>
+    /// it says nothing about the others. When none can, Steam changed the format: that is said, not taken for
+    /// "the game is not there".</summary>
     public static Dictionary<int, (string File, AppInfoShard Shard)> Find(IEnumerable<string> files, IReadOnlyCollection<int> appIds)
     {
         var found = new Dictionary<int, (string, AppInfoShard)>();
+        bool anyRead = false;
+        AppInfoFormatException? unknown = null;
         foreach (string file in files)
         {
             if (found.Count == appIds.Count) break;
@@ -144,11 +147,14 @@ public sealed class AppInfoShard
             {
                 using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 var shard = new AppInfoShard(BinaryVdf.ReadExactly(stream, (int)stream.Length));
+                anyRead = true;
                 foreach (int id in appIds)
                     if (shard.Has(id)) found[id] = (file, shard);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppInfoFormatException) { }
+            catch (AppInfoFormatException ex) { unknown = ex; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+        if (!anyRead && unknown is not null) throw unknown;
         return found;
     }
 }

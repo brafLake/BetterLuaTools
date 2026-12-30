@@ -55,17 +55,24 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
             var index = Load();
             var live = new List<AppliedFixIndexEntry>(index.Entries.Count);
             var kept = new List<AppliedFixIndexEntry>();
-            bool pruned = false;
+            bool changed = false;
 
             foreach (var e in index.Entries)
             {
                 ct.ThrowIfCancellationRequested(); // a partial list must not be saved as the whole one
                 if (RecordExists(e)) live.Add(e);
                 else if (DriveIsMissing(e.InstallDir)) kept.Add(e); // back when the drive is
-                else pruned = true;
+                else
+                {
+                    changed = true;
+                    // Steam moved the game to another library, and the fix with it.
+                    if (library.GetInstallDir(e.AppId) is not { } moved) continue;
+                    e.InstallDir = moved;
+                    if (RecordExists(e)) live.Add(e);
+                }
             }
 
-            if (pruned) Save(new AppliedFixIndex { Entries = [.. live, .. kept] });
+            if (changed) Save(new AppliedFixIndex { Entries = [.. live, .. kept] });
 
             return live
                 .OrderByDescending(e => e.AppliedAt, StringComparer.Ordinal) // ISO-8601, so ordinal is chronological

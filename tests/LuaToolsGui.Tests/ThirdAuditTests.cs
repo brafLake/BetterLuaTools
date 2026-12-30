@@ -50,7 +50,8 @@ public sealed class ThirdAuditTests : IDisposable
         Assert.Equal(43, Assert.Single((await stays.WaitAsync(TimeSpan.FromSeconds(10)))!.Depots).Id);
     }
 
-    private AppliedFixIndexService Index() => new(null!, NullLogger<AppliedFixIndexService>.Instance, _root);
+    private AppliedFixIndexService Index() => new(
+        new SteamLibraryService(new SteamService(new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root })), NullLogger<AppliedFixIndexService>.Instance, _root);
 
     [Fact]
     public async Task AnUnpluggedDriveKeepsItsFixesInTheList()

@@ -101,7 +101,7 @@ public static class ProtocolService
         !string.IsNullOrEmpty(a) && !string.IsNullOrEmpty(b) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The portable zip carries a ".portable" marker in the folder above "current".</summary>
-    private static bool IsPortableCopy(string exePath)
+    internal static bool IsPortableCopy(string exePath)
     {
         string? dir = Path.GetDirectoryName(exePath);
         string? parent = dir is null ? null : Path.GetDirectoryName(dir);

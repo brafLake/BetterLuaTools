@@ -27,13 +27,15 @@ internal static class AutostartEntry
     }
 
     /// <summary>An entry made by the original LuaTools, or by a portable copy that was moved, starts that one
-    /// although Settings shows this program's switch on. An entry the person removed is not made again.</summary>
+    /// although Settings shows this program's switch on. An entry the person removed is not made again, and a
+    /// portable copy being tried does not take it from an installed program.</summary>
     public static void PointHere()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key?.GetValue(ValueName) is string now && Environment.ProcessPath is { } exe && Redirected(now, exe) is { } command)
+            if (key?.GetValue(ValueName) is string now && Environment.ProcessPath is { } exe && Redirected(now, exe) is { } command
+                && ProtocolService.ShouldRegister(exe, $"\"{ExeOf(now)}\"", ProtocolService.IsPortableCopy(exe), File.Exists))
                 key.SetValue(ValueName, command);
         }
         catch { /* registry write blocked */ }
