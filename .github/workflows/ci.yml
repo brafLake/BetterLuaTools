@@ -29,3 +29,11 @@ jobs:
         run: |
           node --check frontend/luatools.js
           node --check frontend/luatools-bpm.js
+
+      - name: JS tests
+        shell: bash
+        run: node --test tests/*.test.js
+
+      - name: Script tests
+        shell: powershell
+        run: .\tests\steamtools-backup.test.ps1

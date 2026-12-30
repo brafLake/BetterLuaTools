@@ -270,7 +270,7 @@ $testCount = { param($text) if ($text -match '(?:Total|Total de testes):\s*(\d+)
 $testProject = Join-Path $repo 'tests\LuaToolsGui.Tests\LuaToolsGui.Tests.csproj'
 # What the AI could get wrong while every test still passes, because tests are files it may edit too.
 function Get-BrokenPromise {
-    $marks = { param($rev) @((Invoke-Git $repo (@('grep', '-hE', '^\s*\[(Fact|Theory|InlineData)') + $rev + @('--', 'tests')) -AllowFail).Lines).Count }
+    $marks = { param($rev) @((Invoke-Git $repo (@('grep', '-hE', '^\s*(\[(Fact|Theory|InlineData)|test\()') + $rev + @('--', 'tests')) -AllowFail).Lines).Count }
     $before = & $marks @($base); $now = & $marks @()
     if ($now -lt $before) { return "tests were removed: there were $before cases, now $now" }
     $config = Read-Text (Join-Path $repo 'src\LuaToolsGui\AppConfig.cs')
@@ -298,6 +298,11 @@ function Test-All {
         $r = Invoke-Native 'node' @('--check', (Join-Path $repo "frontend\$js")) -AllowFail
         if ($r.Code -ne 0) { return [pscustomobject]@{ Name = "syntax of frontend/$js"; Dll = $false; Lines = $r.Lines } }
     }
+    $suites = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tests') -Filter '*.test.js' -File | ForEach-Object { $_.FullName })
+    $r = Invoke-Native 'node' (@('--test') + $suites) -AllowFail
+    if ($r.Code -ne 0) { return [pscustomobject]@{ Name = 'JavaScript tests'; Dll = $false; Lines = $r.Lines } }
+    $r = Invoke-Native 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'tests\steamtools-backup.test.ps1')) -AllowFail
+    if ($r.Code -ne 0) { return [pscustomobject]@{ Name = 'tests/steamtools-backup.test.ps1'; Dll = $false; Lines = $r.Lines } }
     Push-Location $repo
     try { $r = Invoke-Native 'python' @('scripts/check-i18n.py') -AllowFail } finally { Pop-Location }
     if ($r.Code -ne 0) { return [pscustomobject]@{ Name = 'translations (scripts/check-i18n.py)'; Dll = $false; Lines = $r.Lines } }

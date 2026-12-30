@@ -29,6 +29,10 @@ jobs:
           node --check frontend/luatools.js
           node --check frontend/luatools-bpm.js
           python scripts/check-i18n.py
+          node --test tests/*.test.js
+      - name: Script tests
+        shell: powershell
+        run: .\tests\steamtools-backup.test.ps1
       - name: Steam DLL
         shell: powershell
         run: .\bst\build-bst-release.ps1
