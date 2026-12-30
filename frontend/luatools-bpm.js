@@ -2270,7 +2270,7 @@
     function start() {
       if (flow.finished) return null; // cancelled while waiting for the previous cancel
       return flow.dlc
-        ? rpc("UpdateGameDlc", { appid: appid, dlc: flow.dlc.map(function (d) { return d.appid; }) }, 10000)
+        ? rpc("UpdateGameDlc", { appid: appid, dlc: flow.dlc.map(function (d) { return d.appid; }) }, 19000)
         : rpc("StartLuaToolsAdd", { appid: appid, name: name }, 10000);
     }
     flow.started = pendingCancels[appid] ? pendingCancels[appid].then(start) : start();

@@ -796,7 +796,9 @@ public class HttpServerService : IHostedService
         // Resolve appid → game name so the plugin's "Added Games" popup shows names, not just numbers
         // (it renders item.name || item.appid). Names are best-effort. A missing one falls back to the id.
         var names = _services.GetRequiredService<SteamAppListCache>();
-        try { await names.EnsureLoadedAsync(); } catch { /* offline / not cached yet → ids only */ }
+        // The page stops waiting after 20 s, and the first download of the list can take longer.
+        try { await names.EnsureLoadedAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch { /* offline / not cached yet → ids only */ }
         var apps = ids.Select(id => new { appid = id, name = names.GetName(id) }).ToList();
         return (200, Json(new { success = true, apps }));
     }

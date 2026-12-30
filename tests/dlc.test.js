@@ -471,3 +471,23 @@ test('a pending answer is asked again, a few times at most', async () => {
   }
   assert.equal(f.count('GetNewDlc'), 6);
 });
+
+test('a store page left open asks again whether its game is added', () => {
+  let now = 100000, page = 10;
+  const asked = [];
+  const context = {
+    window: { __LUATOOLS_IS_BIG_PICTURE__: true, __ltBpmPresenceCheckedAppId: 10 }, document: { hidden: false },
+    Date: { now: () => now }, getStoreAppId: () => page, ask: id => asked.push(id),
+  };
+  vm.runInNewContext(store.slice(store.indexOf('  var __ltBpmPresenceAt = 0;'),
+    store.indexOf('  function checkBpmStorePresence(appid)'))
+    + 'function checkBpmStorePresence(id) { ask(id); } __ltBpmPresenceAt = 100000; globalThis.recheck = recheckBpmStorePresence;', context);
+  now += 14000; context.recheck();
+  assert.deepEqual(asked, []);
+  now += 2000; context.document.hidden = true; context.recheck();
+  assert.deepEqual(asked, []);
+  context.document.hidden = false; context.recheck(); context.recheck(); // the second while the first is unanswered
+  assert.deepEqual(asked, [10]);
+  context.window.__ltBpmPresenceCheckedAppId = 10; page = 20; context.recheck();
+  assert.deepEqual(asked, [10]); // another page asks by itself
+});

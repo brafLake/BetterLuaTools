@@ -1287,8 +1287,11 @@
             // Game is added → remove the store-page "Add via LuaTools" button.
             if (anchor && anchor.parentElement)
               anchor.parentElement.removeChild(anchor);
-            window.__LuaToolsButtonInserted = false;
-            window.__LuaToolsGameAdded = true;
+            // Only on this game's page: the person may be on another one by now.
+            if (getStoreAppId() === appid) {
+              window.__LuaToolsButtonInserted = false;
+              window.__LuaToolsGameAdded = true;
+            }
             // Big Picture mod: let the BPM store row switch from "Add" to "Remove".
             try {
               if (typeof window.__ltBpmOnGameAdded === "function")
@@ -1391,7 +1394,7 @@
       if (operation.cancelled) return null;
       operation.sent = true;
       return dlc
-        ? ltRpc("UpdateGameDlc", { appid, dlc: dlc.map(function (d) { return d.appid; }) }, 10000)
+        ? ltRpc("UpdateGameDlc", { appid, dlc: dlc.map(function (d) { return d.appid; }) }, 19000)
         : ltRpc("StartLuaToolsAdd", { appid, name }, 10000);
     }
     const previousCancellation = addCancellationBarrier(appid);
@@ -3504,6 +3507,7 @@
     resetBpmStorePresence();
     __ltBpmAppId = id;
     window.__ltBpmPresenceCheckedAppId = id;
+    __ltBpmPresenceAt = Date.now();
     window.__LuaToolsGameAdded = true;
     var layout = findBigPictureInterestLayout();
     if (layout) renderBigPictureStoreButtons(id, true, layout);
@@ -4058,6 +4062,7 @@
             if (getStoreAppId() === appid && __ltBpmAppId === appid) {
               resetBpmStorePresence();
               window.__ltBpmPresenceCheckedAppId = appid;
+              __ltBpmPresenceAt = Date.now();
               window.__LuaToolsGameAdded = false;
               var layout = findBigPictureInterestLayout();
               if (layout) renderBigPictureStoreButtons(appid, false, layout);
@@ -4217,6 +4222,16 @@
     return true;
   }
 
+  // The game can be added or removed in the library or in the program while this page stays open.
+  var __ltBpmPresenceAt = 0;
+  function recheckBpmStorePresence() {
+    if (!window.__LUATOOLS_IS_BIG_PICTURE__ || document.hidden) return;
+    var appid = getStoreAppId();
+    if (window.__ltBpmPresenceCheckedAppId !== appid || Date.now() - __ltBpmPresenceAt < 15000) return;
+    window.__ltBpmPresenceCheckedAppId = null;
+    checkBpmStorePresence(appid);
+  }
+
   function checkBpmStorePresence(appid) {
     if (
       __ltBpmPresenceRequest ||
@@ -4258,6 +4273,7 @@
           __ltBpmPresenceRequest = null;
           if (__ltBpmAppId !== appid || getStoreAppId() !== appid) return;
           window.__ltBpmPresenceCheckedAppId = appid;
+          __ltBpmPresenceAt = Date.now();
           var wasIncluded = window.__LuaToolsIncludedApp === appid;
           noteIncluded(appid, payload);
           if (window.__LuaToolsGameAdded !== payload.exists || wasIncluded !== (window.__LuaToolsIncludedApp === appid)) {
@@ -4742,6 +4758,7 @@
     try {
       ensureHeaderButton();
       ensureStoreDlc();
+      recheckBpmStorePresence();
       // Big Picture mod: the BPM store row is owned by mountBigPictureStoreButtons();
       // the desktop new-design stack must never be re-created inside Big Picture.
       if (window.__LUATOOLS_IS_BIG_PICTURE__) return;
