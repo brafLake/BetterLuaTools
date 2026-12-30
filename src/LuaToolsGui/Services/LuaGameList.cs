@@ -39,7 +39,9 @@ public class LuaGameList
             //
             // Nothing is deleted to achieve this: the variants stay on disk untouched and the game
             // reappears with them intact once its lua is added back. Hidden, not discarded.
-            var installed = LuaInstaller.EnumerateInstalled(dir).ToDictionary(f => f.AppId, f => f.Path);
+            // "440.lua" and a hand-named "0440.lua" are the same game: the shorter name is the one Steam reads.
+            var installed = LuaInstaller.EnumerateInstalled(dir).OrderBy(f => f.Path.Length)
+                .DistinctBy(f => f.AppId).ToDictionary(f => f.AppId, f => f.Path);
             var appIds = new HashSet<long>(installed.Keys);
             foreach (var (appId, _, _) in _vault.EnumerateLooseBuildLuas()) appIds.Add(appId);
 
