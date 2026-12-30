@@ -208,6 +208,8 @@ public class SteamService(SettingsService settings)
     public bool RestartSteam(string? arguments)
     {
         CloseSteam(); // the person asked for it, and was told games close too
+        // Info that could not be dropped while Steam was open, or that it wrote again as it closed.
+        try { SteamAppInfoShardCache.InvalidatePending(EffectivePath); } catch { /* best effort */ }
         return StartSteam(arguments);
     }
 

@@ -148,7 +148,7 @@ public class LaunchModStore
         try
         {
             if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<List<LaunchMod>>(File.ReadAllText(path), JsonOpts)?.ToDictionary(m => m.AppId);
+            return JsonSerializer.Deserialize<List<LaunchMod>>(ReadPatiently(path), JsonOpts)?.ToDictionary(m => m.AppId);
         }
         catch
         {
@@ -157,6 +157,14 @@ public class LaunchModStore
             try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
             return null;
         }
+    }
+
+    /// <summary>An antivirus or a backup holding the file for a moment does not make it damaged.</summary>
+    private static string ReadPatiently(string path)
+    {
+        for (int attempt = 0; ; attempt++)
+            try { return File.ReadAllText(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 10) { Thread.Sleep(100); }
     }
 
     /// <summary>Atomic write (tmp → move) with a .bak, same as SettingsService. A torn file here loses
