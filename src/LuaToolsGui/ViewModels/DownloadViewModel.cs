@@ -784,6 +784,7 @@ public partial class DownloadViewModel : ObservableObject
                 // Names from caches + one steamcmd call (cached per app) → real names, sizes, OS, language.
                 await _appList.EnsureLoadedAsync();
                 _depotsById = await BuildDepotLookupAsync(appId);
+                if (tcs.Task.IsCompleted) return; // cancelled during the lookup: no overlay to open
                 DiffAdded = diff.Added.Select(ToDiffRow).ToList();
                 DiffRemoved = diff.Removed.Select(ToDiffRow).ToList();
                 ConfirmTitle = string.Format(Resources.Strings.Add_Confirm_Replace, gameName);
