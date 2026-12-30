@@ -4,6 +4,18 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.2 - 2026-12-29
+
+### Fixed
+
+- Launch options work again. Steam now keeps that information in many small files, and only the old single one was known.
+- Clearing the system, architecture, branch or DLC of a launch option was not saved, and a new option could take hidden details of the one whose place it got.
+- With a brace or a quote in a Steam nickname, playtime and achievements could look at the wrong account.
+- Choosing depots to download and then opening another game kept the choices of the first one.
+- Files dropped while a question about earlier ones was open replaced them instead of joining them.
+- A quote in Steam's settings file could hide the depot keys after it.
+- With the automatic DNS setting, a site was not reached if only the system's DNS knew its right address.
+
 ## v1.1.1 - 2026-12-29
 
 ### Added

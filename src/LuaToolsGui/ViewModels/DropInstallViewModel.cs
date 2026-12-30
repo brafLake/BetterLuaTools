@@ -99,6 +99,13 @@ public partial class DropInstallViewModel : ObservableObject
             return;
         }
 
+        // Dropped while the last batch still waits for an answer: it joins that one instead of replacing it.
+        if (_queue is not null)
+        {
+            foreach (string file in files) _queue.Enqueue(file);
+            return;
+        }
+
         ResultText = null;
         _tally = new InstallTally();
         _queue = new Queue<string>(files);
@@ -107,6 +114,12 @@ public partial class DropInstallViewModel : ObservableObject
 
     /// <summary>Install queued files until one needs an overwrite confirm (then pause for the user).</summary>
     private async Task ProcessQueueAsync()
+    {
+        try { await ProcessQueueCoreAsync(); }
+        catch { _queue = null; throw; } // or every later drop would join a batch that never continues
+    }
+
+    private async Task ProcessQueueCoreAsync()
     {
         while (_queue is { Count: > 0 })
         {

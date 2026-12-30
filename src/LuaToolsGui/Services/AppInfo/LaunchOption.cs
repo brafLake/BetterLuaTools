@@ -85,19 +85,14 @@ public sealed class LaunchOption
 
         bool anyConfig = !string.IsNullOrEmpty(OsList) || !string.IsNullOrEmpty(OsArch)
                       || !string.IsNullOrEmpty(BetaKey) || !string.IsNullOrEmpty(OwnsDlc);
-        if (anyConfig)
+        // Not created just to stay empty, dropped when emptied; one with keys we don't model keeps them.
+        if ((anyConfig ? table.EnsureTable("config") : table.GetTable("config")) is { } config)
         {
-            var config = table.EnsureTable("config");
             config.SetText("oslist", OsList);
             config.SetText("osarch", OsArch);
             config.SetText("BetaKey", BetaKey);      // Steam's exact casing
             config.SetText("ownsdlc", OwnsDlc);
-        }
-        else
-        {
-            // Only drop `config` if we're the ones who emptied it. An entry that never had one stays
-            // without one, and one whose only config keys we don't model keeps them.
-            if (table.GetTable("config") is { } cfg && cfg.Items.Count == 0) table.Remove("config");
+            if (config.Items.Count == 0) table.Remove("config");
         }
         return table;
     }
@@ -129,9 +124,8 @@ public sealed class LaunchOption
         foreach (var option in options)
         {
             // Look up by SOURCE index: after a reorder the write key differs, and matching on it would
-            // pull the wrong entry's unmodelled keys across.
-            string lookup = string.IsNullOrEmpty(option.SourceIndex) ? option.Index : option.SourceIndex;
-            var existing = previous?.GetTable(lookup)?.Clone();
+            // pull the wrong entry's unmodelled keys across. Entries we created have none and start clean.
+            var existing = previous?.GetTable(option.SourceIndex)?.Clone();
             launch.Items.Add(VdfProperty.Table(option.Index, option.ToTable(existing)));
         }
 
