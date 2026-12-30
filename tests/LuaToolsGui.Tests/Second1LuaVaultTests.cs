@@ -34,6 +34,20 @@ public sealed class Second1LuaVaultTests : IDisposable
         Assert.Equal(LuaVariantKind.Default, vault.GetActiveVariant(42)?.Kind);
     }
 
+    [Fact]
+    public void ABuildStoredFromAReadOnlyFileLeavesALuaThatCanStillBeWritten()
+    {
+        var vault = Vault();
+        string loose = Path.Combine(Dir, "42_100.lua");
+        File.WriteAllText(loose, "addappid(42)");
+        File.SetAttributes(loose, FileAttributes.ReadOnly);
+        vault.AdoptLooseBuildLuas(42);
+
+        Assert.NotNull(vault.ApplyBuildIfNothingLive(42));
+
+        Assert.True(vault.WriteLive(42, "addappid(42)\naddappid(43)"));
+    }
+
     public void Dispose()
     {
         foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))

@@ -690,6 +690,8 @@ public class LuaVault
     {
         try
         {
+            // A stored copy of a read-only file is read-only too, and Steam's could not be written again.
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
             var now = DateTime.Now;
             File.SetCreationTime(path, now);
             File.SetLastWriteTime(path, now);
