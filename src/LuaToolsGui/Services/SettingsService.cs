@@ -59,8 +59,7 @@ public class AppSettings
     // "off" (never use Ryuu, not even its fixes list). Null = default ("fallback").
     public string? RyuuMode { get; set; }
 
-    // First-run Ryuu's Manifest intro popup was already shown (one-time teaching dialog). Null/false =
-    // not shown yet. Persisted so the popup opens exactly once per user.
+    // The card on Home that introduces Ryuu's Manifest was answered. Null/false = it still shows.
     public bool? RyuuIntroSeen { get; set; }
 
     // When true, register the app to launch on Windows sign-in (HKCU …\Run). Nullable so "never set"
@@ -220,7 +219,7 @@ public class SettingsService
         set { _settings.RyuuMode = string.IsNullOrWhiteSpace(value) || value == "fallback" ? null : value; Save(); }
     }
 
-    /// <summary>True once the first-run Ryuu's Manifest teaching popup has been shown.</summary>
+    /// <summary>True once the card on Home that introduces Ryuu's Manifest has been answered.</summary>
     public bool RyuuIntroSeen
     {
         get => _settings.RyuuIntroSeen ?? false;

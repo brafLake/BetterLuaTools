@@ -627,10 +627,6 @@ public partial class App : Application
                 if (configured) cache.OnboardingComplete = true;
                 else main.Onboarding.IsOpen = true;
             }
-
-            // First-run teaching popup for Ryuu's Manifest (+50 free downloads/day, optional fallback).
-            // Waits for the onboarding overlay to close when it is open; SettingsService remembers it.
-            window.ScheduleRyuuIntro(main.Onboarding);
         }
 
         OpenLinks(links);

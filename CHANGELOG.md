@@ -27,6 +27,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - Buttons for downloads and fixes come back when their download ends.
 - When another program holds the local port the Steam buttons use, a message says so, and they work again once the port is free.
 - With a game open, a click to finish an update says why it has to wait. An update no longer restarts the program during an install.
+- The introduction of Ryuu's Manifest is now a card on Home, instead of a window that covered the program until it was closed.
 - The welcome screen says why it could not finish.
 - Uninstalling takes the store plugin's files out of Steam, unless the original LuaTools still uses them, and removes the entry that started the program with Windows.
 - Only Steam's own pages can talk to the program.
