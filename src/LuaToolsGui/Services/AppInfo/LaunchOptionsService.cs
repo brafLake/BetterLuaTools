@@ -69,7 +69,7 @@ public class LaunchOptionsService
     /// <summary>Full path to Steam's appinfo cache, or null if Steam isn't located.</summary>
     public string? AppInfoPath => _appInfoPath();
 
-    public bool IsAvailable => AppInfoPath is { } p && File.Exists(p);
+    public bool IsAvailable => AppInfoPath is { } p && (AppInfoShard.FilesFor(p).Count > 0 || File.Exists(p));
 
     /// <summary>
     /// Read a game's launch entries. Also re-bases a stored snapshot when Steam has updated the app
@@ -77,14 +77,24 @@ public class LaunchOptionsService
     /// </summary>
     public LaunchState? Read(int appId)
     {
-        if (AppInfoPath is not { } path || !File.Exists(path)) return null;
+        if (AppInfoPath is not { } path || !IsAvailable) return null;
 
-        using var file = new AppInfoFile(path);
-        var body = file.ReadAppBody(appId);
+        VdfTable? body;
+        uint changeNumber;
+        if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+        {
+            if (!AppInfoShard.Find(files, [appId]).TryGetValue(appId, out var hit)) return null;
+            (body, changeNumber) = (hit.Shard.ReadApp(appId).GetTable("appinfo"), hit.Shard.ChangeNumber(appId));
+        }
+        else
+        {
+            using var file = new AppInfoFile(path);
+            body = file.ReadAppBody(appId);
+            changeNumber = body is null ? 0 : file.Entries[appId].ChangeNumber;
+        }
         if (body is null) return null;
 
         var current = LaunchOption.ReadAll(body);
-        uint changeNumber = file.Entries[appId].ChangeNumber;
 
         // If Steam updated the app since we snapshotted it, the snapshot describes a version that no
         // longer exists. Refresh it from what's live now.
@@ -143,7 +153,7 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult Apply(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits, bool restartSteam)
     {
-        if (AppInfoPath is not { } path || !File.Exists(path))
+        if (AppInfoPath is not { } path || !IsAvailable)
             return new ApplyResult(false, "Steam's appinfo cache wasn't found.");
         if (edits.Count == 0) return new ApplyResult(true);
 
@@ -154,6 +164,12 @@ public class LaunchOptionsService
         string tmp = path + ".luatools.tmp";
         try
         {
+            if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+            {
+                ApplyToShards(files, edits);
+                return new ApplyResult(true, null, wasRunning);
+            }
+
             Backup(path, _backupDir ?? DefaultBackupDir(path));
 
             var replacements = new Dictionary<int, VdfTable>();
@@ -188,16 +204,43 @@ public class LaunchOptionsService
         }
     }
 
+    /// <summary>No copy is kept: only the edited apps change, their originals are in <see cref="LaunchModStore"/>,
+    /// and Steam fetches a piece that is missing again.</summary>
+    private static void ApplyToShards(IReadOnlyList<string> files, IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
+    {
+        foreach (var piece in AppInfoShard.Find(files, edits.Keys.ToList()).GroupBy(f => f.Value.File))
+        {
+            var shard = piece.First().Value.Shard;
+            var replacements = new Dictionary<int, VdfTable>();
+            foreach (int appId in piece.Select(f => f.Key))
+            {
+                var root = shard.ReadApp(appId);
+                if (root.GetTable("appinfo") is not { } body) continue;
+                LaunchOption.WriteAll(body, edits[appId]);
+                replacements[appId] = root;
+            }
+            if (replacements.Count > 0) AtomicFile.WriteAllBytes(piece.Key, shard.With(replacements));
+        }
+    }
+
     /// <summary>
     /// Which staged edits no longer match what's in appinfo, i.e. Steam has overwritten them. Runs off
     /// the UI thread; returns an empty list when nothing is staged so the common case costs nothing.
     /// </summary>
     public IReadOnlyList<int> FindDrifted()
     {
-        if (_store.IsEmpty || AppInfoPath is not { } path || !File.Exists(path)) return [];
+        if (_store.IsEmpty || AppInfoPath is not { } path || !IsAvailable) return [];
 
         try
         {
+            if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+            {
+                var mods = _store.All.ToDictionary(m => m.AppId);
+                return AppInfoShard.Find(files, mods.Keys).Where(f =>
+                    f.Value.Shard.ReadApp(f.Key).GetTable("appinfo") is { } body
+                    && LaunchModStore.Differs(LaunchOption.ReadAll(body), mods[f.Key].Desired)).Select(f => f.Key).ToList();
+            }
+
             using var file = new AppInfoFile(path);
             var drifted = new List<int>();
             foreach (var mod in _store.All)
