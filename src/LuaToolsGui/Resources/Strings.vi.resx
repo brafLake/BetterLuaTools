@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Đang kiểm tra cập nhật…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Bản cập nhật đã sẵn sàng</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Đã tải xuống phiên bản {0}. Khởi động lại để hoàn tất cập nhật, hoặc bản này sẽ được cài khi bạn đóng BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bản dựng này không tự cập nhật được. Hãy cài BetterLuaTools từ lua.tools để nhận bản cập nhật.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bản dựng này không tự cập nhật được. Hãy cài BetterLuaTools từ GitHub để nhận bản cập nhật.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Công cụ</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Chọn một trò chơi bên trái để quản lý depot, thành tựu, thống kê, tùy chọn khởi chạy và thời gian chơi.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Thành tựu</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam sẽ được đóng để có thể thay đổi các tệp của nó, sau đó tự động khởi động lại. Mọi trò chơi hoặc lượt tải đang chạy sẽ dừng lại.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Hủy</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Đóng Steam và tiếp tục</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Một bản fork mã nguồn mở của OpenSteamTools, được nhóm BetterLuaTools duy trì tích cực. Mang đến các bản sửa lỗi và tính năng mới!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Một bản fork mã nguồn mở của OpenSteamTools, được nhóm LuaTools duy trì tích cực. Mang đến các bản sửa lỗi và tính năng mới!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Quản lý</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Không thể tải xuống hoặc khởi chạy CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Từ giờ bạn tự lo</value></data>
@@ -656,10 +656,11 @@ Hủy - tiếp tục tải</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Không có ghi nhận nào về việc áp dụng bản sửa lỗi này. Có thể nó đã được hoàn tác.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Không thể hoàn tác bản vá một cách an toàn</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} đã thay đổi kể từ khi bản vá này được áp dụng, nên khôi phục sẽ ghi đè các thay đổi đó. Nếu bạn đã áp dụng bản vá khác lên trên, hãy hoàn tác bản đó trước. {1} tệp bị ảnh hưởng.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Các tệp đã thay đổi sau bản sửa lỗi được giữ nguyên: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Bản sửa lỗi được hoàn tác một phần</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>Không thể khôi phục {0} tệp. Hãy đóng trò chơi và thử lại.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Lưu game trên đám mây dành cho Supporter của BetterLuaTools. Lưu khóa sẽ chuyển CloudRedirect sang LuaCloud; khởi động lại Steam để áp dụng.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Lưu game trên đám mây dành cho Supporter của LuaTools. Lưu khóa sẽ chuyển CloudRedirect sang LuaCloud; khởi động lại Steam để áp dụng.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Dán khóa LuaCloud của bạn (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Lưu khóa</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Lấy khóa của tôi</value></data>
@@ -668,7 +669,7 @@ Hủy - tiếp tục tải</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect chưa dùng LuaCloud.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect đang dùng LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Đây không phải khóa LuaCloud. Hãy sao chép từ lua.tools/cloud; khóa bắt đầu bằng lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Hãy đăng nhập BetterLuaTools trước, hoặc dán khóa từ lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Hãy đăng nhập LuaTools trước, hoặc dán khóa từ lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>Đã thiết lập LuaCloud. Khởi động lại Steam để bắt đầu đồng bộ.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 lượt tải miễn phí/ngày · dự phòng tùy chọn)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key của Ryuu's Manifest</value></data>

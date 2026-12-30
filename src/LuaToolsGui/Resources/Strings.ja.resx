@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>アップデートを確認しています…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>アップデートの準備ができました</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>バージョン {0} をダウンロードしました。再起動して更新を完了するか、BetterLuaTools を閉じたときにインストールされます。</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>このビルドは自動更新できません。アップデートを受け取るには lua.tools から BetterLuaTools をインストールしてください。</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>このビルドは自動更新できません。アップデートを受け取るには GitHub から BetterLuaTools をインストールしてください。</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>ツール</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>左からゲームを選ぶと、デポ・実績・統計・起動オプション・プレイ時間を管理できます。</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>実績</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>ファイルを変更できるようにSteamを終了し、その後自動的に再起動します。実行中のゲームやダウンロードはすべて停止します。</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>キャンセル</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Steamを閉じて続行</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools のオープンソースフォーク。BetterLuaTools チームが積極的にメンテナンスし、修正や新機能を追加しています！</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools のオープンソースフォーク。LuaTools チームが積極的にメンテナンスし、修正や新機能を追加しています！</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>管理</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>CloudRedirect をダウンロードまたは起動できませんでした。</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>あとはお任せします</value></data>
@@ -656,10 +656,11 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>この修正を適用した記録がありません。すでに元に戻されている可能性があります。</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>修正を安全に元に戻せません</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>この修正の適用後に {0} が変更されているため、復元するとその変更が上書きされます。別の修正を上に適用した場合は、先にそちらを元に戻してください。対象は {1} 個のファイルです。</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>修正の適用後に変更されたファイルはそのまま残しました: {0} 件。</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>修正は一部だけ元に戻りました</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} 個のファイルを復元できませんでした。ゲームを閉じてやり直してください。</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>BetterLuaTools サポーター向けのクラウドセーブ。キーを保存すると CloudRedirect が LuaCloud に切り替わります。反映には Steam を再起動してください。</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>LuaTools サポーター向けのクラウドセーブ。キーを保存すると CloudRedirect が LuaCloud に切り替わります。反映には Steam を再起動してください。</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>LuaCloud キーを貼り付け（lc_…）</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>キーを保存</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>キーを取得</value></data>
@@ -668,7 +669,7 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect はまだ LuaCloud を使用していません。</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect は LuaCloud を使用中です。</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>LuaCloud キーではありません。lua.tools/cloud からコピーしてください（lc_ で始まります）。</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>先に BetterLuaTools にサインインするか、lua.tools/cloud からキーを貼り付けてください。</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>先に LuaTools にサインインするか、lua.tools/cloud からキーを貼り付けてください。</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud の設定が完了しました。Steam を再起動すると同期が始まります。</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest（1日50回まで無料ダウンロード・任意のフォールバック）</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest の auth_key</value></data>

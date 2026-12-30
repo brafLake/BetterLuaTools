@@ -108,6 +108,22 @@ public class CefInjectorService : IHostedService
         _log.LogInformation("CEF injector started");
     }
 
+    /// <summary>A file held for a moment (antivirus, a plugin update) is tried again; one that cannot be read
+    /// at all leaves what was loaded before. Throwing here closed the program while it started.</summary>
+    internal static async Task<string> ReadPluginFileAsync(string path, string? loaded, CancellationToken ct)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try { return await File.ReadAllTextAsync(path, ct); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 4) { await Task.Delay(200, ct); continue; }
+                PluginLog.Log($"{Path.GetFileName(path)} not read: {ex.Message}");
+                return loaded ?? "";
+            }
+        }
+    }
+
     /// <summary>(Re)reads luatools.js + the polyfill from disk into memory. Called once at startup, and
     /// again by PluginInstallerService right after install/uninstall. The file-finding paths get checked
     /// exactly once otherwise, so a plugin installed/updated/removed after launch would silently never take
@@ -122,7 +138,7 @@ public class CefInjectorService : IHostedService
         var jsPath = FindLuaToolsJs();
         if (jsPath is not null && File.Exists(jsPath))
         {
-            _luatoolsJs = await File.ReadAllTextAsync(jsPath, ct);
+            _luatoolsJs = await ReadPluginFileAsync(jsPath, _luatoolsJs, ct);
             _log.LogInformation("Loaded luatools.js ({Length} bytes)", _luatoolsJs.Length);
         }
         else
@@ -134,7 +150,7 @@ public class CefInjectorService : IHostedService
         var polyfillPath = FindPolyfillJs();
         if (polyfillPath is not null && File.Exists(polyfillPath))
         {
-            _polyfillJs = await File.ReadAllTextAsync(polyfillPath, ct);
+            _polyfillJs = await ReadPluginFileAsync(polyfillPath, _polyfillJs, ct);
         }
         else
         {

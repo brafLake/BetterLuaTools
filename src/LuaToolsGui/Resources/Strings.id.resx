@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Memeriksa pembaruan…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Pembaruan siap</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Versi {0} sudah diunduh. Mulai ulang untuk menyelesaikan pembaruan, atau akan dipasang saat Anda menutup BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Build ini tidak dapat memperbarui dirinya sendiri. Pasang BetterLuaTools dari lua.tools untuk mendapatkan pembaruan.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Build ini tidak dapat memperbarui dirinya sendiri. Pasang BetterLuaTools dari GitHub untuk mendapatkan pembaruan.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Alat</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Pilih game di kiri untuk mengelola depot, pencapaian, statistik, opsi peluncuran, dan waktu bermainnya.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Pencapaian</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam akan ditutup agar file-nya dapat diubah, lalu dimulai ulang secara otomatis. Semua gim atau unduhan yang berjalan akan berhenti.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Batal</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Tutup Steam dan lanjutkan</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Fork sumber terbuka dari OpenSteamTools yang dikelola secara aktif oleh tim BetterLuaTools. Menghadirkan perbaikan dan fitur baru!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Fork sumber terbuka dari OpenSteamTools yang dikelola secara aktif oleh tim LuaTools. Menghadirkan perbaikan dan fitur baru!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Kelola</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Tidak dapat mengunduh atau menjalankan CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Selanjutnya urusanmu</value></data>
@@ -656,10 +656,11 @@ Batal - lanjutkan mengunduh</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Tidak ada catatan perbaikan ini pernah diterapkan. Mungkin sudah dikembalikan.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fix tidak dapat dikembalikan dengan aman</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} telah berubah sejak fix ini diterapkan, jadi memulihkannya akan menimpa perubahan tersebut. Jika Anda menerapkan fix lain di atasnya, kembalikan yang itu dulu. {1} berkas terpengaruh.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Berkas yang berubah setelah perbaikan dibiarkan apa adanya: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Perbaikan dikembalikan sebagian</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} berkas tidak dapat dipulihkan. Tutup game lalu coba lagi.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Simpanan cloud yang di-host untuk Supporter BetterLuaTools. Menyimpan kunci akan mengalihkan CloudRedirect ke LuaCloud; mulai ulang Steam untuk menerapkan.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Simpanan cloud yang di-host untuk Supporter LuaTools. Menyimpan kunci akan mengalihkan CloudRedirect ke LuaCloud; mulai ulang Steam untuk menerapkan.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Tempel kunci LuaCloud kamu (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Simpan kunci</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Ambil kunci saya</value></data>
@@ -668,7 +669,7 @@ Batal - lanjutkan mengunduh</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect belum menggunakan LuaCloud.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect sedang menggunakan LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Itu bukan kunci LuaCloud. Salin dari lua.tools/cloud; kuncinya diawali lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Masuk ke BetterLuaTools dulu, atau tempel kunci dari lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Masuk ke LuaTools dulu, atau tempel kunci dari lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud sudah disiapkan. Mulai ulang Steam untuk mulai menyinkronkan.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 unduhan gratis/hari · fallback opsional)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key Ryuu's Manifest</value></data>

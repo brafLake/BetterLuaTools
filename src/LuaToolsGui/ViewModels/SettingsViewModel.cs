@@ -82,27 +82,13 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
 
     // ── Startup behavior ────────────────────────────────────────────
-    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "LuaTools";
-
     /// <summary>Launch the app on Windows sign-in (writes HKCU …\Run). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _startWithWindows;
 
     partial void OnStartWithWindowsChanged(bool value)
     {
         _settings.StartWithWindows = value;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key is null) return;
-            if (value)
-                // --minimized: start silently in the tray on sign-in so it just serves the
-                // local backend (127.0.0.1:6767) for the Steam plugin without stealing focus.
-                key.SetValue(RunValueName, $"\"{Environment.ProcessPath}\" --minimized");
-            else
-                key.DeleteValue(RunValueName, throwOnMissingValue: false);
-        }
-        catch { /* registry write blocked. Setting is still saved, just not applied this run */ }
+        AutostartEntry.Set(value);
     }
 
     /// <summary>Minimize to the system tray instead of the taskbar. Persisted via SettingsService.</summary>

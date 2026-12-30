@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Söker efter uppdateringar…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Uppdatering klar</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Version {0} är nedladdad. Starta om för att slutföra uppdateringen, annars installeras den när du stänger BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Den här versionen kan inte uppdatera sig själv. Installera BetterLuaTools från lua.tools för att få uppdateringar.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Den här versionen kan inte uppdatera sig själv. Installera BetterLuaTools från GitHub för att få uppdateringar.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Verktyg</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Välj ett spel till vänster för att hantera dess depåer, prestationer, statistik, startalternativ och speltid.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Prestationer</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam stängs så att dess filer kan ändras och startas sedan om automatiskt. Alla spel eller nedladdningar som körs stoppas.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Avbryt</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Stäng Steam och fortsätt</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>En fork med öppen källkod av OpenSteamTools som underhålls aktivt av BetterLuaTools-teamet. Med fixar och nya funktioner!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>En fork med öppen källkod av OpenSteamTools som underhålls aktivt av LuaTools-teamet. Med fixar och nya funktioner!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Hantera</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Det gick inte att ladda ner eller starta CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Nu är du på egen hand</value></data>
@@ -656,10 +656,11 @@ Avbryt - fortsätt hämta</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Ingen notering om att den här korrigeringen tillämpats. Den kan redan vara ångrad.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fixen kan inte återställas säkert</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} har ändrats sedan den här fixen tillämpades, så en återställning skulle skriva över de ändringarna. Om du tillämpat en annan fix ovanpå, återställ den först. {1} fil(er) påverkas.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Filer som ändrats efter korrigeringen behölls som de är: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Korrigering delvis ångrad</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} fil(er) kunde inte återställas. Stäng spelet och försök igen.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostade molnsparningar för BetterLuaTools-Supporters. När du sparar en nyckel byter CloudRedirect till LuaCloud; starta om Steam för att tillämpa.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostade molnsparningar för LuaTools-Supporters. När du sparar en nyckel byter CloudRedirect till LuaCloud; starta om Steam för att tillämpa.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Klistra in din LuaCloud-nyckel (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Spara nyckel</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Hämta min nyckel</value></data>
@@ -668,7 +669,7 @@ Avbryt - fortsätt hämta</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect använder inte LuaCloud än.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect använder LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Det där är ingen LuaCloud-nyckel. Kopiera den från lua.tools/cloud; den börjar med lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Logga in på BetterLuaTools först, eller klistra in din nyckel från lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Logga in på LuaTools först, eller klistra in din nyckel från lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud är konfigurerat. Starta om Steam för att börja synkronisera.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 gratis nedladdningar/dag · valfri reserv)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>

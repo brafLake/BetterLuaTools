@@ -391,6 +391,7 @@ public static class Strings
     public static string Fixes_Revert_NoRecord => Get(nameof(Fixes_Revert_NoRecord));
     public static string Fixes_Revert_Conflict => Get(nameof(Fixes_Revert_Conflict));
     public static string Fixes_Revert_Conflict_Body => Get(nameof(Fixes_Revert_Conflict_Body));
+    public static string Fixes_Revert_Kept => Get(nameof(Fixes_Revert_Kept));
     public static string Fixes_Applied_Hint => Get(nameof(Fixes_Applied_Hint));
     public static string Fixes_MyGames => Get(nameof(Fixes_MyGames));
     public static string Fixes_MyGames_Count => Get(nameof(Fixes_MyGames_Count));

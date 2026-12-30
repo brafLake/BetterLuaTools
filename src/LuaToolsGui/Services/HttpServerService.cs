@@ -147,7 +147,8 @@ public class HttpServerService : IHostedService
     private void ReserveAddress(string prefix)
     {
         _log.LogWarning("HttpListener could not start on 127.0.0.1:6767, attempting netsh reservation");
-        var psi = new System.Diagnostics.ProcessStartInfo("netsh", $"http add urlacl url={prefix} user=Everyone")
+        // By SDDL: the name "Everyone" does not exist on a Windows in another language.
+        var psi = new System.Diagnostics.ProcessStartInfo("netsh", $"http add urlacl url={prefix} sddl=D:(A;;GX;;;WD)")
         {
             Verb = "runas",
             UseShellExecute = true,

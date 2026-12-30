@@ -553,6 +553,25 @@ public class GameDataTests : IDisposable
     }
 
     [Fact]
+    public void NothingOfTheGameBeforeCanBeSavedIntoTheNewOne()
+    {
+        WriteUser();
+        var page = new GameToolsViewModel(null!, null!, Service(), null!, null!, new ToastService(), null!);
+        Set(page, "_activeGame", new LuaTileViewModel(App, "", default, "first", false));
+        Call(page, "ShowStats", Service().Load(App));
+        Set(page, "_originalMinutes", 60);
+        page.Achievements[0].Unlocked = true;
+        page.PlaytimeHours = "9";
+        Assert.True(page.SaveStatsCommand.CanExecute(null) && page.SavePlaytimeCommand.CanExecute(null));
+
+        page.ActiveGame = new LuaTileViewModel(1, "", default, "second", false);
+
+        Assert.False(page.SaveStatsCommand.CanExecute(null));
+        Assert.False(page.SavePlaytimeCommand.CanExecute(null));
+        Assert.Empty(page.Achievements);
+    }
+
+    [Fact]
     public void AnAchievementListedTwiceDoesNotStopTheSave()
     {
         Sec("<root>", Sec(App.ToString(), Sec("stats",

@@ -134,6 +134,7 @@ public static class BetterLuaToolsBootstrap
                 return; // dev/test build or legacy install without the btl payload: nothing to do
 
             StopOtherLuaToolsInstances();
+            AutostartEntry.PointHere();
             DeployFrontends(payload);
             if (background && ResolveSteamDir() is { } steamDir && !IsSteamPatched(steamDir, bstSrc))
             {
@@ -287,7 +288,7 @@ public static class BetterLuaToolsBootstrap
         if (!askedByUser && state.SteamPatchDeclinedAt is { } declined &&
             DateTimeOffset.UtcNow - declined < TimeSpan.FromHours(12))
         {
-            Log("Steam patch was declined in the last 12h; not prompting again yet");
+            Log("Steam patch was declined or failed a short while ago; not prompting again yet");
             return;
         }
 
@@ -332,6 +333,10 @@ public static class BetterLuaToolsBootstrap
             else
             {
                 Log($"Steam patch helper exited with code {code} (details in betterluatools.log)");
+                // What made it fail is probably still there: without a pause (an hour here) the permission
+                // prompt came back, and Steam was closed, on every single start.
+                state.SteamPatchDeclinedAt = DateTimeOffset.UtcNow.AddHours(-11);
+                SaveState(state);
             }
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -445,6 +450,7 @@ public static class BetterLuaToolsBootstrap
             Log("uninstall hook start");
             RemoveFrontends();
             ProtocolService.Unregister();
+            AutostartEntry.RemoveIfOurs();
             LaunchSteamRestoreHelper();
             try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
             Log("uninstall hook done");

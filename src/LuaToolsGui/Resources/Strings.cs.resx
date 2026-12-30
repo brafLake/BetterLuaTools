@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Hledání aktualizací…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Aktualizace je připravena</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Verze {0} je stažena. Restartujte pro dokončení aktualizace, nebo se nainstaluje po zavření BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Toto sestavení se nemůže samo aktualizovat. Pro aktualizace nainstalujte BetterLuaTools z lua.tools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Toto sestavení se nemůže samo aktualizovat. Pro aktualizace nainstalujte BetterLuaTools z GitHub.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Nástroje</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Vyberte vlevo hru a spravujte její depoty, úspěchy, statistiky, možnosti spuštění a herní čas.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Úspěchy</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam bude zavřen, aby bylo možné změnit jeho soubory, a poté se automaticky restartuje. Všechny spuštěné hry nebo stahování se zastaví.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Zrušit</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Zavřít Steam a pokračovat</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Open source fork OpenSteamTools, který aktivně udržuje tým BetterLuaTools. Přináší opravy a nové funkce!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Open source fork OpenSteamTools, který aktivně udržuje tým LuaTools. Přináší opravy a nové funkce!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Spravovat</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Nepodařilo se stáhnout ani spustit CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Teď je to na tobě</value></data>
@@ -656,10 +656,11 @@ Zrušit - pokračovat ve stahování</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>O použití této opravy neexistuje záznam. Možná už byla vrácena zpět.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Opravu nelze bezpečně vrátit</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>Soubor {0} se od použití této opravy změnil, takže obnovení by tyto změny přepsalo. Pokud jste navrch použili jinou opravu, vraťte nejprve ji. Dotčeno {1} souborů.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Soubory změněné po opravě zůstaly beze změny: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Oprava vrácena zpět částečně</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} soubor(ů) se nepodařilo obnovit. Zavřete hru a zkuste to znovu.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostované cloudové uložené pozice pro Supportery BetterLuaTools. Uložením klíče se CloudRedirect přepne na LuaCloud; pro použití restartuj Steam.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostované cloudové uložené pozice pro Supportery LuaTools. Uložením klíče se CloudRedirect přepne na LuaCloud; pro použití restartuj Steam.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Vlož svůj klíč LuaCloud (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Uložit klíč</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Získat můj klíč</value></data>
@@ -668,7 +669,7 @@ Zrušit - pokračovat ve stahování</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect zatím LuaCloud nepoužívá.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect používá LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>To není klíč LuaCloud. Zkopíruj ho z lua.tools/cloud; začíná na lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Nejdřív se přihlas do BetterLuaTools, nebo vlož klíč z lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Nejdřív se přihlas do LuaTools, nebo vlož klíč z lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud je nastaven. Restartuj Steam a synchronizace začne.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 bezplatných stažení/den · volitelný fallback)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key Ryuu's Manifest</value></data>

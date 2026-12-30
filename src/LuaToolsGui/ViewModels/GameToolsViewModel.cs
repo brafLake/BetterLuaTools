@@ -209,7 +209,11 @@ public partial class GameToolsViewModel : ObservableObject
     {
         if (newValue is null) return;
         // A search carried over to a different game would hide its achievements for no visible reason.
-        if (oldValue?.AppId != newValue.AppId) AchievementSearchText = "";
+        if (oldValue?.AppId != newValue.AppId)
+        {
+            AchievementSearchText = "";
+            ClearGame();
+        }
         _ = LoadGameAsync(newValue);
     }
 
@@ -307,12 +311,31 @@ public partial class GameToolsViewModel : ObservableObject
         }
     }
 
-    private void ShowStats(GameStatsSnapshot snap)
+    /// <summary>Until the new game has loaded, nothing of the one before may stay: a save would give its
+    /// changes to the new one.</summary>
+    private void ClearGame()
+    {
+        ClearRows();
+        AchievementsMessage = StatsMessage = PlaytimeMessage = null;
+        OnPropertyChanged(nameof(HasAchievements));
+        OnPropertyChanged(nameof(HasNoAchievementMatches));
+        RowsChanged();
+        _originalMinutes = null;
+        PlaytimeHours = _shownHours = "";
+        SavePlaytimeCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ClearRows()
     {
         foreach (var r in Achievements) r.PropertyChanged -= OnRowChanged;
         foreach (var r in Stats) r.PropertyChanged -= OnRowChanged;
         Achievements.Clear();
         Stats.Clear();
+    }
+
+    private void ShowStats(GameStatsSnapshot snap)
+    {
+        ClearRows();
 
         CloudRedirectManaged = snap.CloudRedirectManaged;
         // No list with Steam open means Steam was already asked for it: if it answered and had none, the game

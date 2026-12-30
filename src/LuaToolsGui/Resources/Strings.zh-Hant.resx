@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>正在檢查更新…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>更新已就緒</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>版本 {0} 已下載。重新啟動以完成更新，或在關閉 BetterLuaTools 時自動安裝。</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>此版本無法自行更新。請從 lua.tools 安裝 BetterLuaTools 以取得更新。</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>此版本無法自行更新。請從 GitHub 安裝 BetterLuaTools 以取得更新。</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>工具</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>在左側選擇一款遊戲，管理其倉庫、成就、統計資料、啟動選項和遊玩時數。</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>成就</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>將關閉 Steam 以便變更其檔案，隨後自動重新啟動。所有執行中的遊戲或下載都會停止。</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>關閉 Steam 並繼續</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools 的開源分支，由 BetterLuaTools 團隊積極維護。帶來各種修正和新功能！</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools 的開源分支，由 LuaTools 團隊積極維護。帶來各種修正和新功能！</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>管理</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>無法下載或啟動 CloudRedirect。</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>全靠你自己了</value></data>
@@ -656,10 +656,11 @@
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>沒有套用此修復的紀錄，可能已經還原過了。</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>無法安全還原此修復</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>自套用此修復以來，{0} 已被變更，還原會覆寫這些變更。如果你在其上套用了另一個修復，請先還原那一個。共影響 {1} 個檔案。</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>套用修正後有變更的檔案已保持原樣：{0} 個。</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>修復部分還原</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>有 {0} 個檔案無法復原。請關閉遊戲後重試。</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>為 BetterLuaTools 支持者提供的雲端存檔託管。儲存金鑰後 CloudRedirect 會切換到 LuaCloud；重新啟動 Steam 生效。</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>為 LuaTools 支持者提供的雲端存檔託管。儲存金鑰後 CloudRedirect 會切換到 LuaCloud；重新啟動 Steam 生效。</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>貼上你的 LuaCloud 金鑰（lc_…）</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>儲存金鑰</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>取得我的金鑰</value></data>
@@ -668,7 +669,7 @@
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect 尚未使用 LuaCloud。</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect 正在使用 LuaCloud。</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>這不是 LuaCloud 金鑰。請從 lua.tools/cloud 複製，它以 lc_ 開頭。</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>請先登入 BetterLuaTools，或從 lua.tools/cloud 貼上你的金鑰。</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>請先登入 LuaTools，或從 lua.tools/cloud 貼上你的金鑰。</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud 已設定完成。重新啟動 Steam 即可開始同步。</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest（每日 50 次免費下載 · 可選備援）</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>

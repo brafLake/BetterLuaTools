@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Se caută actualizări…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Actualizare pregătită</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Versiunea {0} a fost descărcată. Repornește pentru a finaliza actualizarea sau se va instala când închizi BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Această versiune nu se poate actualiza singură. Instalează BetterLuaTools de pe lua.tools pentru a primi actualizări.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Această versiune nu se poate actualiza singură. Instalează BetterLuaTools de pe GitHub pentru a primi actualizări.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Instrumente</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Alege un joc din stânga pentru a-i gestiona depozitele, realizările, statisticile, opțiunile de lansare și timpul de joc.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Realizări</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam va fi închis pentru a putea fi modificate fișierele sale, apoi repornit automat. Toate jocurile sau descărcările în curs se vor opri.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Anulează</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Închide Steam și continuă</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Un fork open source al OpenSteamTools, întreținut activ de echipa BetterLuaTools. Cu corecții și funcții noi!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Un fork open source al OpenSteamTools, întreținut activ de echipa LuaTools. Cu corecții și funcții noi!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Gestionează</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Nu s-a putut descărca sau lansa CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>De acum te descurci singur</value></data>
@@ -656,10 +656,11 @@ Anulare - continuă descărcarea</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Nu există nicio înregistrare că această reparație a fost aplicată. Poate a fost deja anulată.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fix-ul nu poate fi anulat în siguranță</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} s-a modificat de la aplicarea acestui fix, așa că restaurarea ar suprascrie acele modificări. Dacă ai aplicat alt fix peste, anulează-l mai întâi pe acela. {1} fișier(e) afectate.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Fișierele modificate după remediere au fost păstrate așa cum sunt: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Reparație anulată parțial</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} fișier(e) nu au putut fi restaurate. Închide jocul și încearcă din nou.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Salvări în cloud găzduite pentru Supporterii BetterLuaTools. Salvarea unei chei comută CloudRedirect pe LuaCloud; repornește Steam pentru a aplica.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Salvări în cloud găzduite pentru Supporterii LuaTools. Salvarea unei chei comută CloudRedirect pe LuaCloud; repornește Steam pentru a aplica.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Lipește cheia LuaCloud (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Salvează cheia</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Obține cheia mea</value></data>
@@ -668,7 +669,7 @@ Anulare - continuă descărcarea</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect nu folosește încă LuaCloud.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect folosește LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Aceasta nu este o cheie LuaCloud. Copiaz-o de pe lua.tools/cloud; începe cu lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Conectează-te mai întâi la BetterLuaTools sau lipește cheia de pe lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Conectează-te mai întâi la LuaTools sau lipește cheia de pe lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud este configurat. Repornește Steam pentru a începe sincronizarea.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 descărcări gratuite/zi · fallback opțional)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key Ryuu's Manifest</value></data>

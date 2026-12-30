@@ -1451,8 +1451,14 @@ public class ManifestJobFactory(
                 return new JobResult(false, err);
             }
 
-            int restored = 0, deleted = 0, errors = 0, conflicts = 0;
+            int restored = 0, deleted = 0, errors = 0, conflicts = 0, kept = 0;
             string? conflictFile = null;
+            // Files another applied fix has too. Only those wait for that fix to be reverted; any other file that
+            // changed was replaced by a game update or by the person, so it stays, and does not hold the revert.
+            var otherFixes = RecordedFixes(appId, installDir)
+                .Where(r => !string.Equals(r.FixId, fixId, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(r => r.Files).Select(f => f.RelativePath.Replace('\\', '/'))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var entry in record.Files)
             {
@@ -1488,6 +1494,7 @@ public class ManifestJobFactory(
                             && !FileHash.Matches(dest, entry.HashAfter)
                             && !FileHash.Matches(dest, entry.HashBefore))
                         {
+                            if (!otherFixes.Contains(entry.RelativePath.Replace('\\', '/'))) { kept++; continue; }
                             conflicts++;
                             conflictFile ??= entry.RelativePath;
                             continue;
@@ -1514,6 +1521,7 @@ public class ManifestJobFactory(
                                 && !(Path.GetFileName(dest).Equals("OnlineFix.ini", StringComparison.OrdinalIgnoreCase)
                                     && !OtherOnlineFixApplied(appId, installDir, fixId)))
                             {
+                                if (!otherFixes.Contains(entry.RelativePath.Replace('\\', '/'))) { kept++; continue; }
                                 conflicts++;
                                 conflictFile ??= entry.RelativePath;
                                 continue;
@@ -1563,6 +1571,7 @@ public class ManifestJobFactory(
             fixIndex.Remove(appId, fixId);
 
             string message = string.Format(Resources.Strings.Fixes_Revert_Done_Body, restored, deleted);
+            if (kept > 0) message += " " + string.Format(Resources.Strings.Fixes_Revert_Kept, kept);
             toast.Show(Resources.Strings.Fixes_Revert_Done, message);
             return new JobResult(true, message, installDir);
         }

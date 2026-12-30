@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Güncellemeler denetleniyor…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Güncelleme hazır</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>{0} sürümü indirildi. Güncellemeyi tamamlamak için yeniden başlatın ya da BetterLuaTools'u kapattığınızda yüklenecek.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bu derleme kendini güncelleyemez. Güncelleme almak için BetterLuaTools'u lua.tools üzerinden yükleyin.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bu derleme kendini güncelleyemez. Güncelleme almak için BetterLuaTools'u GitHub üzerinden yükleyin.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Araçlar</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Depolarını, başarımlarını, istatistiklerini, başlatma seçeneklerini ve oynama süresini yönetmek için soldan bir oyun seçin.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Başarımlar</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Dosyalarının değiştirilebilmesi için Steam kapatılacak, ardından otomatik olarak yeniden başlatılacaktır. Çalışan tüm oyunlar veya indirmeler duracaktır.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>İptal</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Steam'i kapat ve devam et</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>BetterLuaTools ekibi tarafından aktif olarak geliştirilen açık kaynaklı bir OpenSteamTools fork'u. Düzeltmeler ve yeni özelliklerle!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>LuaTools ekibi tarafından aktif olarak geliştirilen açık kaynaklı bir OpenSteamTools fork'u. Düzeltmeler ve yeni özelliklerle!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Yönet</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>CloudRedirect indirilemedi veya başlatılamadı.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Gerisi sana kalmış</value></data>
@@ -656,10 +656,11 @@ Hayır - durdur ama dosyaları koru
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Bu düzeltmenin uygulandığına dair kayıt yok. Zaten geri alınmış olabilir.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Düzeltme güvenle geri alınamıyor</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>Bu düzeltme uygulandıktan sonra {0} değişti; geri yüklemek bu değişikliklerin üzerine yazar. Üstüne başka bir düzeltme uyguladıysanız önce onu geri alın. {1} dosya etkilendi.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Düzeltmeden sonra değişen dosyalar olduğu gibi bırakıldı: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Düzeltme kısmen geri alındı</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} dosya geri yüklenemedi. Oyunu kapatıp tekrar deneyin.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>BetterLuaTools Supporter'ları için barındırılan bulut kayıtları. Bir anahtar kaydetmek CloudRedirect'i LuaCloud'a geçirir; uygulamak için Steam'i yeniden başlat.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>LuaTools Supporter'ları için barındırılan bulut kayıtları. Bir anahtar kaydetmek CloudRedirect'i LuaCloud'a geçirir; uygulamak için Steam'i yeniden başlat.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>LuaCloud anahtarını yapıştır (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Anahtarı kaydet</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Anahtarımı al</value></data>
@@ -668,7 +669,7 @@ Hayır - durdur ama dosyaları koru
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect henüz LuaCloud kullanmıyor.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect LuaCloud kullanıyor.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Bu bir LuaCloud anahtarı değil. lua.tools/cloud adresinden kopyala; lc_ ile başlar.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Önce BetterLuaTools'a giriş yap veya anahtarını lua.tools/cloud adresinden yapıştır.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Önce LuaTools'a giriş yap veya anahtarını lua.tools/cloud adresinden yapıştır.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud kuruldu. Eşitlemeyi başlatmak için Steam'i yeniden başlat.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (günde +50 ücretsiz indirme · isteğe bağlı yedek)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>

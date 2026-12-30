@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Έλεγχος για ενημερώσεις…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Η ενημέρωση είναι έτοιμη</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Η έκδοση {0} λήφθηκε. Κάντε επανεκκίνηση για να ολοκληρωθεί η ενημέρωση, αλλιώς θα εγκατασταθεί όταν κλείσετε το BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Αυτή η έκδοση δεν μπορεί να ενημερωθεί μόνη της. Εγκαταστήστε το BetterLuaTools από το lua.tools για να λαμβάνετε ενημερώσεις.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Αυτή η έκδοση δεν μπορεί να ενημερωθεί μόνη της. Εγκαταστήστε το BetterLuaTools από το GitHub για να λαμβάνετε ενημερώσεις.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Εργαλεία</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Επιλέξτε ένα παιχνίδι αριστερά για να διαχειριστείτε depots, επιτεύγματα, στατιστικά, επιλογές εκκίνησης και χρόνο παιχνιδιού.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Επιτεύγματα</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Το Steam θα κλείσει ώστε να μπορούν να αλλάξουν τα αρχεία του, και έπειτα θα επανεκκινηθεί αυτόματα. Όλα τα παιχνίδια ή οι λήψεις που εκτελούνται θα σταματήσουν.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Ακύρωση</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Κλείσιμο Steam και συνέχεια</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Ένα fork ανοιχτού κώδικα του OpenSteamTools που συντηρείται ενεργά από την ομάδα του BetterLuaTools. Με διορθώσεις και νέες λειτουργίες!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Ένα fork ανοιχτού κώδικα του OpenSteamTools που συντηρείται ενεργά από την ομάδα του LuaTools. Με διορθώσεις και νέες λειτουργίες!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Διαχείριση</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Δεν ήταν δυνατή η λήψη ή η εκκίνηση του CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Τα υπόλοιπα δικά σου</value></data>
@@ -656,10 +656,11 @@
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Δεν υπάρχει καταγραφή ότι εφαρμόστηκε αυτή η διόρθωση. Ίσως έχει ήδη αναιρεθεί.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Δεν είναι δυνατή η ασφαλής επαναφορά της διόρθωσης</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>Το {0} έχει αλλάξει από τότε που εφαρμόστηκε αυτή η διόρθωση, οπότε η επαναφορά θα αντικαταστήσει αυτές τις αλλαγές. Αν εφαρμόσατε άλλη διόρθωση από πάνω, επαναφέρετε πρώτα εκείνη. Επηρεάζονται {1} αρχεία.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Αρχεία που άλλαξαν μετά τη διόρθωση έμειναν ως έχουν: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Η διόρθωση αναιρέθηκε μερικώς</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>Δεν ήταν δυνατή η επαναφορά {0} αρχείων. Κλείστε το παιχνίδι και δοκιμάστε ξανά.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Φιλοξενούμενα αποθηκευμένα στο cloud για τους Supporters του BetterLuaTools. Με την αποθήκευση κλειδιού το CloudRedirect μεταβαίνει στο LuaCloud· επανεκκίνησε το Steam για εφαρμογή.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Φιλοξενούμενα αποθηκευμένα στο cloud για τους Supporters του LuaTools. Με την αποθήκευση κλειδιού το CloudRedirect μεταβαίνει στο LuaCloud· επανεκκίνησε το Steam για εφαρμογή.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Επικόλλησε το κλειδί LuaCloud (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Αποθήκευση κλειδιού</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Λήψη του κλειδιού μου</value></data>
@@ -668,7 +669,7 @@
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>Το CloudRedirect δεν χρησιμοποιεί ακόμη το LuaCloud.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>Το CloudRedirect χρησιμοποιεί το LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Αυτό δεν είναι κλειδί LuaCloud. Αντίγραψέ το από το lua.tools/cloud· ξεκινά με lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Συνδέσου πρώτα στο BetterLuaTools ή επικόλλησε το κλειδί σου από το lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Συνδέσου πρώτα στο LuaTools ή επικόλλησε το κλειδί σου από το lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>Το LuaCloud ρυθμίστηκε. Επανεκκίνησε το Steam για να ξεκινήσει ο συγχρονισμός.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 δωρεάν λήψεις/ημέρα · προαιρετικό εφεδρικό)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>

@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Ricerca aggiornamenti…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Aggiornamento pronto</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>La versione {0} è stata scaricata. Riavvia per completare l'aggiornamento, oppure verrà installata alla chiusura di BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Questa build non può aggiornarsi da sola. Installa BetterLuaTools da lua.tools per ricevere gli aggiornamenti.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Questa build non può aggiornarsi da sola. Installa BetterLuaTools da GitHub per ricevere gli aggiornamenti.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Strumenti</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Scegli un gioco a sinistra per gestirne depot, obiettivi, statistiche, opzioni di avvio e tempo di gioco.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Obiettivi</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam verrà chiuso per poter modificare i suoi file, poi riavviato automaticamente. Tutti i giochi o i download in corso si interromperanno.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Annulla</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Chiudi Steam e continua</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Un fork open source di OpenSteamTools mantenuto attivamente dal team di BetterLuaTools. Con correzioni e nuove funzionalità!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Un fork open source di OpenSteamTools mantenuto attivamente dal team di LuaTools. Con correzioni e nuove funzionalità!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Gestisci</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Impossibile scaricare o avviare CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Te la cavi da solo</value></data>
@@ -656,10 +656,11 @@ Annulla - continua a scaricare</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Nessuna traccia dell'applicazione di questa fix. Potrebbe essere già stata annullata.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Impossibile ripristinare il fix in sicurezza</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} è cambiato da quando questo fix è stato applicato, quindi ripristinarlo sovrascriverebbe quelle modifiche. Se hai applicato un altro fix sopra, ripristina prima quello. {1} file interessati.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>File modificati dopo la correzione e lasciati come sono: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Fix annullata parzialmente</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>Impossibile ripristinare {0} file. Chiudi il gioco e riprova.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Salvataggi cloud ospitati per i Supporter di BetterLuaTools. Salvando una chiave CloudRedirect passa a LuaCloud; riavvia Steam per applicare.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Salvataggi cloud ospitati per i Supporter di LuaTools. Salvando una chiave CloudRedirect passa a LuaCloud; riavvia Steam per applicare.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Incolla la tua chiave LuaCloud (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Salva chiave</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Ottieni la mia chiave</value></data>
@@ -668,7 +669,7 @@ Annulla - continua a scaricare</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect non usa ancora LuaCloud.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect sta usando LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Questa non è una chiave LuaCloud. Copiala da lua.tools/cloud; inizia con lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Accedi prima a BetterLuaTools, oppure incolla la tua chiave da lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Accedi prima a LuaTools, oppure incolla la tua chiave da lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud è configurato. Riavvia Steam per iniziare la sincronizzazione.</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 download gratuiti/giorno · fallback opzionale)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key di Ryuu's Manifest</value></data>

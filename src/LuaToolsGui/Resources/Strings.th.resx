@@ -118,7 +118,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>กำลังตรวจหาอัปเดต…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>อัปเดตพร้อมแล้ว</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>ดาวน์โหลดเวอร์ชัน {0} แล้ว รีสตาร์ทเพื่ออัปเดตให้เสร็จ หรือระบบจะติดตั้งเมื่อคุณปิด BetterLuaTools</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>บิลด์นี้อัปเดตตัวเองไม่ได้ ติดตั้ง BetterLuaTools จาก lua.tools เพื่อรับอัปเดต</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>บิลด์นี้อัปเดตตัวเองไม่ได้ ติดตั้ง BetterLuaTools จาก GitHub เพื่อรับอัปเดต</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>เครื่องมือ</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>เลือกเกมทางซ้ายเพื่อจัดการดีโป ความสำเร็จ สถิติ ตัวเลือกการเปิด และเวลาเล่น</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>ความสำเร็จ</value></data>
@@ -186,7 +186,7 @@
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam จะถูกปิดเพื่อให้สามารถเปลี่ยนไฟล์ได้ จากนั้นจะรีสตาร์ทโดยอัตโนมัติ เกมหรือการดาวน์โหลดที่กำลังทำงานทั้งหมดจะหยุดลง</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>ยกเลิก</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>ปิด Steam และดำเนินการต่อ</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>ฟอร์กโอเพนซอร์สของ OpenSteamTools ที่ทีม BetterLuaTools ดูแลอย่างต่อเนื่อง พร้อมการแก้ไขและฟีเจอร์ใหม่ ๆ!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>ฟอร์กโอเพนซอร์สของ OpenSteamTools ที่ทีม LuaTools ดูแลอย่างต่อเนื่อง พร้อมการแก้ไขและฟีเจอร์ใหม่ ๆ!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>จัดการ</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>ไม่สามารถดาวน์โหลดหรือเปิด CloudRedirect ได้</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>จากนี้ไปตัวใครตัวมัน</value></data>
@@ -656,10 +656,11 @@
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>ไม่พบบันทึกว่าเคยใช้ตัวแก้ไขนี้ อาจถูกย้อนกลับไปแล้ว</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>ไม่สามารถย้อนกลับแพตช์ได้อย่างปลอดภัย</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} มีการเปลี่ยนแปลงหลังจากใช้แพตช์นี้ การกู้คืนจะเขียนทับการเปลี่ยนแปลงนั้น หากคุณใช้แพตช์อื่นทับไว้ ให้ย้อนกลับแพตช์นั้นก่อน มีไฟล์ที่ได้รับผลกระทบ {1} ไฟล์</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>ไฟล์ที่เปลี่ยนไปหลังการแก้ไขถูกเก็บไว้ตามเดิม: {0} รายการ</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>ย้อนกลับตัวแก้ไขได้บางส่วน</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>กู้คืนไฟล์ {0} รายการไม่สำเร็จ กรุณาปิดเกมแล้วลองใหม่</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>บริการเซฟบนคลาวด์สำหรับ Supporter ของ BetterLuaTools เมื่อบันทึกคีย์ CloudRedirect จะเปลี่ยนไปใช้ LuaCloud รีสตาร์ต Steam เพื่อให้มีผล</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>บริการเซฟบนคลาวด์สำหรับ Supporter ของ LuaTools เมื่อบันทึกคีย์ CloudRedirect จะเปลี่ยนไปใช้ LuaCloud รีสตาร์ต Steam เพื่อให้มีผล</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>วางคีย์ LuaCloud ของคุณ (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>บันทึกคีย์</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>รับคีย์ของฉัน</value></data>
@@ -668,7 +669,7 @@
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect ยังไม่ได้ใช้ LuaCloud</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect กำลังใช้ LuaCloud</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>นี่ไม่ใช่คีย์ LuaCloud คัดลอกจาก lua.tools/cloud คีย์จะขึ้นต้นด้วย lc_</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>เข้าสู่ระบบ BetterLuaTools ก่อน หรือวางคีย์จาก lua.tools/cloud</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>เข้าสู่ระบบ LuaTools ก่อน หรือวางคีย์จาก lua.tools/cloud</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>ตั้งค่า LuaCloud แล้ว รีสตาร์ต Steam เพื่อเริ่มซิงค์</value></data>
   <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 ดาวน์โหลดฟรี/วัน · ทางเลือกสำรอง)</value></data>
   <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key ของ Ryuu's Manifest</value></data>

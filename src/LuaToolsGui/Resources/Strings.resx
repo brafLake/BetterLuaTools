@@ -120,7 +120,7 @@
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Checking for updates…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Update ready</value></data>
   <data name="Settings_Update_Ready" xml:space="preserve"><value>Version {0} is downloaded. Restart to finish updating, or it installs when you close BetterLuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>This build can't update itself. Install BetterLuaTools from lua.tools to get updates.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>This build can't update itself. Install BetterLuaTools from GitHub to get updates.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Tools</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Pick a game on the left to manage its depots, achievements, stats, launch options and playtime.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Achievements</value></data>
@@ -202,11 +202,11 @@
   <data name="Mode_Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Close Steam &amp; continue</value></data>
   <!-- Mode descriptions + C# strings -->
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>An open source fork of OpenSteamTools actively maintained by the BetterLuaTools team. Introducing fixes and new features!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>An open source fork of OpenSteamTools actively maintained by the LuaTools team. Introducing fixes and new features!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Manage</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Couldn't download or launch CloudRedirect.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hosted cloud saves for BetterLuaTools Supporters. Saving a key switches CloudRedirect to LuaCloud; restart Steam to apply.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hosted cloud saves for LuaTools Supporters. Saving a key switches CloudRedirect to LuaCloud; restart Steam to apply.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Paste your LuaCloud key (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Save key</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Get my key</value></data>
@@ -215,7 +215,7 @@
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect isn't using LuaCloud yet.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect is using LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>That isn't a LuaCloud key. Copy it from lua.tools/cloud; it starts with lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Sign in to BetterLuaTools first, or paste your key from lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Sign in to LuaTools first, or paste your key from lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud is set up. Restart Steam to start syncing.</value></data>
   <data name="Mode_Name_Custom" xml:space="preserve"><value>Custom Unlocker</value></data>
   <data name="Mode_Desc_Custom" xml:space="preserve"><value>Use your own unlocking solution, we will not mess with it</value></data>
@@ -408,6 +408,7 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>No record of this fix being applied. It may already have been reverted.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fix can't be reverted safely</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} has changed since this fix was applied, so restoring it would overwrite those changes. If you applied another fix on top, revert that one first. {1} file(s) affected.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Files that changed after the fix were kept as they are: {0}.</value></data>
   <data name="Fixes_Applied_Hint" xml:space="preserve"><value>This fix is already applied. Revert it if you want to install another.</value></data>
   <data name="Fixes_MyGames" xml:space="preserve"><value>My games</value></data>
   <data name="Fixes_MyGames_Count" xml:space="preserve"><value>{0} of your games have fixes. Scroll the grid to browse the rest.</value></data>

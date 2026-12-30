@@ -24,7 +24,10 @@ public sealed class Rev4FixBackupTests : IDisposable
             new ToastService(), null!, null!, null!, index, null!);
     }
 
-    private JobResult Apply(ManifestJobFactory factory, params (string Name, string Text)[] files)
+    private JobResult Apply(ManifestJobFactory factory, params (string Name, string Text)[] files) =>
+        ApplyAs(factory, "test", files);
+
+    private JobResult ApplyAs(ManifestJobFactory factory, string id, params (string Name, string Text)[] files)
     {
         string zipPath = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".zip");
         using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
@@ -33,7 +36,7 @@ public sealed class Rev4FixBackupTests : IDisposable
                     writer.Write(text);
         var apply = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!;
         return (JobResult)apply.Invoke(factory,
-            [new DownloadedFile(zipPath, "fix.zip"), 42L, "test", "TestGame", CancellationToken.None])!;
+            [new DownloadedFile(zipPath, "fix.zip"), 42L, id, "TestGame", CancellationToken.None])!;
     }
 
     [Fact]
@@ -77,6 +80,42 @@ public sealed class Rev4FixBackupTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(Game, "*.tmp", SearchOption.AllDirectories));
         Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
         Assert.Equal(new string('o', 4 << 20), File.ReadAllText(dll));
+    }
+
+    [Fact]
+    public void AGameUpdateDoesNotLeaveTheFixImpossibleToRevert()
+    {
+        var factory = Factory();
+        string updated = Path.Combine(Game, "game.exe"), other = Path.Combine(Game, "api.dll"), added = Path.Combine(Game, "added.ini");
+        File.WriteAllText(updated, "version 1");
+        File.WriteAllText(other, "original");
+        Assert.True(Apply(factory, ("game.exe", "fixed"), ("api.dll", "fixed"), ("added.ini", "fixed")).Ok);
+        File.WriteAllText(updated, "version 2"); // Steam updates the game
+        File.WriteAllText(added, "mine"); // and the person edits a file
+
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+
+        Assert.Equal("version 2", File.ReadAllText(updated));
+        Assert.Equal("original", File.ReadAllText(other));
+        Assert.Equal("mine", File.ReadAllText(added));
+        Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(Game, "test")));
+    }
+
+    [Fact]
+    public void AFixUnderAnotherOneStillWaitsForThatOne()
+    {
+        var factory = Factory();
+        string dll = Path.Combine(Game, "game.dll");
+        File.WriteAllText(dll, "original");
+        Assert.True(Apply(factory, ("game.dll", "first")).Ok);
+        Assert.True(ApplyAs(factory, "second", ("game.dll", "second")).Ok);
+
+        Assert.False(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        Assert.Equal("second", File.ReadAllText(dll));
+
+        Assert.True(factory.RevertDenuvoFix(42, "second", "TestGame").Ok);
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        Assert.Equal("original", File.ReadAllText(dll));
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
