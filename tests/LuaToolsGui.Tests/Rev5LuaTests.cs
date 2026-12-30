@@ -67,6 +67,25 @@ public class Rev5LuaTests : IDisposable
         Assert.Contains(_vault.GetVariants(AppId), v => v.BuildId == "123");
     }
 
+    [Fact]
+    public void ChoosingAnotherBuildKeepsAnUnsavedEditOfTheLiveOne()
+    {
+        var a = _vault.Capture(AppId, Staged("a.lua", "addappid(386940) -- a"), LuaVariantKind.Build, "1")!;
+        var b = _vault.Capture(AppId, Staged("b.lua", "addappid(386940) -- b"), LuaVariantKind.Build, "2")!;
+        Assert.True(_vault.Apply(AppId, a));
+        _vault.SetEditBase(AppId, a.Hash);
+        Assert.True(_vault.WriteLive(AppId, "addappid(386940) -- edited"));
+
+        Assert.True(_vault.Apply(AppId, b));
+
+        Assert.Contains("-- b", File.ReadAllText(Live));
+        Assert.Equal(3, _vault.GetVariants(AppId).Count);
+        var kept = Assert.Single(_vault.GetVariants(AppId), v => v.Kind == LuaVariantKind.Preset);
+        Assert.True(_vault.Apply(AppId, kept));
+        Assert.Contains("-- edited", File.ReadAllText(Live));
+        Assert.Equal(3, _vault.GetVariants(AppId).Count); // nothing unsaved this time
+    }
+
     private string Live => Path.Combine(_plugIn, $"{AppId}.lua");
 
     private string Staged(string name, string text)

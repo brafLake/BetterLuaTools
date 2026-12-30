@@ -487,7 +487,10 @@ public class LuaVault
             // sitting there was an unsaved working copy this is its only chance to be kept. "the Builds
             // page probably refreshed and synced already" is not a guarantee to hang a destructive
             // overwrite on. Core variant so the whole swap raises one VaultChanged, not two.
+            // That skips an edit not yet saved to its build, which gets an entry of its own.
             SyncDefaultFromLiveCore(appId);
+            if (GetEditBase(appId) is not null && File.Exists(live) && GetVariants(appId).All(v => v.Hash != HashFile(live))
+                && !KeepAsPreset(appId, $"{Resources.Strings.Builds_Meta_Unsaved} {DateTime.Now:g}")) return false;
 
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
             AtomicFile.Copy(source, live);
