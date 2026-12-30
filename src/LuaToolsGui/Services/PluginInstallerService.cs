@@ -179,7 +179,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     private static string FrontendDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "plugin");
     private static string LuatoolsJsPath => Path.Combine(FrontendDir, "public", "luatools.js");
-    private static string ManifestPath => Path.Combine(FrontendDir, "installed.json");
+    internal static string ManifestPath => Path.Combine(FrontendDir, "installed.json");
 
     private string? SteamDir => steam.EffectivePath;
     private string? SlotPath(LoaderSlot slot) => SteamDir is { } s ? Path.Combine(s, slot.DllAsset) : null;
@@ -227,6 +227,18 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     {
         Directory.CreateDirectory(FrontendDir);
         File.WriteAllText(ManifestPath, JsonSerializer.Serialize(m));
+    }
+
+    /// <summary>The loader in this Steam folder is the very file the manifest says was installed.</summary>
+    internal static bool HasRecordedLoader(string steamDir, string manifestPath)
+    {
+        try
+        {
+            var shas = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath), JsonOpts)?.DllShas;
+            return shas is not null && Slots.All(slot =>
+                shas.TryGetValue(slot.DllAsset, out var sha) && AssetHash.OfFile(Path.Combine(steamDir, slot.DllAsset)) == sha);
+        }
+        catch { return false; } // no manifest, or no loader
     }
 
     // ── GitHub ──

@@ -480,9 +480,16 @@ public static class BetterLuaToolsBootstrap
         catch { }
     }
 
+    /// <summary>The Steam folder whose plugin loader an uninstall takes along: left there, Steam keeps its
+    /// debug port open for nobody. With the original LuaTools installed the plugin is still in use.</summary>
+    private static string? PluginToRemove() =>
+        !File.Exists(ProtocolService.OriginalExe) && ResolveSteamDir() is { } dir
+        && PluginInstallerService.HasRecordedLoader(dir, PluginInstallerService.ManifestPath) ? dir : null;
+
     private static void LaunchSteamRestoreHelper()
     {
-        if (!Directory.Exists(BackupSteamDir))
+        string? pluginDir = PluginToRemove();
+        if (!Directory.Exists(BackupSteamDir) && pluginDir is null)
         {
             Log("no Steam backup to restore");
             return;
@@ -515,6 +522,7 @@ public static class BetterLuaToolsBootstrap
         catch { }
 
         string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{helper}\" -BackupDir \"{BackupSteamDir}\" -LogPath \"{LogPath}\" -AppExe \"{Environment.ProcessPath}\"";
+        if (pluginDir is not null) args += $" -PluginDir \"{pluginDir}\"";
         var psi = new ProcessStartInfo("powershell.exe", args)
         {
             UseShellExecute = true,

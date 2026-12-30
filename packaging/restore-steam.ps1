@@ -6,6 +6,7 @@
       - OpenSteamTool.dll / dwmapi.dll: restored from backup, or removed when the original was absent. Left
         alone when somebody already put another build over ours.
       - xinput1_4.dll of another unlocker: put back.
+      - with -PluginDir, the store plugin's loader and the debug-port marker in that Steam: removed.
       - opensteamtool.toml: only our own change ([update] enabled) is undone; what the person wrote in it
         since then stays. Removed when BetterLuaTools created it and nobody changed it.
     The games (config\stplug-in, depotcache) are never touched.
@@ -21,6 +22,8 @@ param(
     [string]$SteamDir = '',
     # The uninstalled program. If it is there after waiting for a game, it was installed again.
     [string]$AppExe = '',
+    # The Steam folder whose plugin loader goes as well, when no other LuaTools is left to use it.
+    [string]$PluginDir = '',
     [int]$WaitMinutes = 240,
     [switch]$Force
 )
@@ -187,7 +190,8 @@ function Undo-UpdateDisabled([string]$Now, [string]$Before) {
 }
 
 try {
-    if (-not (Test-Path -LiteralPath $BackupDir -PathType Container)) {
+    $hasBackup = Test-Path -LiteralPath $BackupDir -PathType Container
+    if (-not $hasBackup -and -not $PluginDir) {
         Write-Log 'nenhum backup do BetterSteamTools encontrado; nada a restaurar na Steam.'
         exit 0
     }
@@ -196,10 +200,13 @@ try {
     foreach ($name in ($bstNames + @('xinput1_4.dll'))) { $marks += $name; $marks += ($name + '.absent') }
     $hasState = $false
     foreach ($m in $marks) { if (Test-Path -LiteralPath (Join-Path $BackupDir $m) -PathType Leaf) { $hasState = $true; break } }
-    if (-not $hasState) {
+    if (-not $hasState -and $hasBackup) {
         try { Remove-Item -LiteralPath $BackupDir -Recurse -Force -ErrorAction SilentlyContinue } catch { }
         Write-Log 'backup do BetterSteamTools vazio; nada a restaurar.'
-        exit 0
+    }
+    if (-not $hasState) {
+        if (-not $PluginDir) { exit 0 }
+        $SteamDir = $PluginDir
     }
 
     # Back to the folder the files came from, whatever Windows has registered now.
@@ -298,6 +305,16 @@ try {
         } elseif ($before) {
             Copy-Item -LiteralPath $tomlBak -Destination $tomlDst -Force
             Write-Log 'opensteamtool.toml original restaurado.'
+        }
+        if ($PluginDir) {
+            foreach ($name in @('winmm.dll', 'winmm_real.dll')) {
+                $file = Join-Path $PluginDir $name
+                if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }
+            }
+            # A junction to nowhere: deleting it without recursion removes only the link.
+            $marker = Join-Path $PluginDir '.cef-enable-remote-debugging'
+            if (Test-Path -LiteralPath $marker) { try { [IO.Directory]::Delete($marker) } catch { Write-Log "marcador nao removido: $($_.Exception.Message)" } }
+            Write-Log 'plugin da loja removido da Steam.'
         }
         foreach ($name in $bstNames) {
             Get-ChildItem -LiteralPath $steamRoot -Filter ($name + '.old*') -File -Force -ErrorAction SilentlyContinue |

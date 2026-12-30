@@ -125,6 +125,8 @@ BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to i
      - closes Steam if it is running. With a game open it waits for the game to close, up to 4 hours;
      - restores the original `OpenSteamTool.dll` and `dwmapi.dll` from backup, or removes them if they
        did not exist before BetterLuaTools. If an official build was put over ours, it stays;
+     - removes the store plugin's loader (`winmm.dll`, `winmm_real.dll`) and its debug-port marker from
+       Steam, unless the original LuaTools is installed and still uses them;
      - undoes our change in `opensteamtool.toml` and keeps yours (the file goes if we created it and
        nothing else is in it);
      - relaunches Steam in the same mode if it was running, and removes the backup folder.

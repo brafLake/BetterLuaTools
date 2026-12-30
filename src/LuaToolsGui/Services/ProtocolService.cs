@@ -23,7 +23,7 @@ public static class ProtocolService
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "protocol_url.tmp");
 
     /// <summary>The original LuaTools, which most people already have installed.</summary>
-    private static readonly string OriginalExe = Path.Combine(
+    internal static readonly string OriginalExe = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LuaTools", "current", "LuaTools.exe");
 
     /// <summary>Called again while running: the original LuaTools takes the links back every time it is
