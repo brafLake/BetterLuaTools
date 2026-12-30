@@ -124,8 +124,11 @@ $vpkArgs = @(
     '--outputDir', $OutputDir
 )
 Write-Host "[..] vpk pack (Velopack $Version)..."
+# With 'Stop', any line vpk writes to stderr would end the script before its exit code is read.
+$ErrorActionPreference = 'Continue'
 $packOut = & $vpk @vpkArgs 2>&1
 $packExit = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
 $packOut | ForEach-Object { $s = "$_"; if ($s.Trim().Length -gt 0) { Write-Host ("    " + $s) } }
 if ($packExit -ne 0) { throw "vpk pack falhou (exit $packExit)." }
 

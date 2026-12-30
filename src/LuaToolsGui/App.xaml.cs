@@ -145,6 +145,20 @@ public partial class App : Application
         Shutdown();
     }
 
+    /// <summary>An install that had already started runs to its end and writes the lua of the game just removed.
+    /// Take it out again, unless the game was added anew meanwhile.</summary>
+    internal static async Task RemoveAgainAsync(LuaInstaller installer, Services.Downloads.DownloadQueue queue,
+        long appId, IReadOnlyList<Services.Downloads.DownloadItem> stopped)
+    {
+        try
+        {
+            await Task.WhenAll(stopped.Select(i => i.Completion));
+            if (stopped.Any(i => i.Status == Services.Downloads.DownloadStatus.Completed) && !queue.HasActiveWriter(appId))
+                installer.Remove(appId);
+        }
+        catch { /* the file is in use: it is on the Manage page, to be removed again */ }
+    }
+
     /// <summary>Move an upstream CloudRedirect install onto the fork and an OST install onto BST (see
     /// <see cref="UnlockerService.MigrateLegacyCloudRedirectAsync"/> and
     /// <see cref="UnlockerService.MigrateLegacyOstAsync"/>). Silent, off the UI thread, and must never
@@ -547,7 +561,11 @@ public partial class App : Application
         });
         // Removing from the Manage page must also stop the downloads that would bring the game back.
         var downloads = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
-        luaInstaller.Removed += appId => downloads.CancelLuaWriters(appId);
+        luaInstaller.Removed += appId =>
+        {
+            var stopped = downloads.CancelLuaWriters(appId);
+            if (stopped.Count > 0) _ = Task.Run(() => RemoveAgainAsync(luaInstaller, downloads, appId, stopped));
+        };
         // A game removed inside Steam disappears here too. Later, so the Manage page has already dropped the
         // games it removed itself: reading it all again would clear what is selected there.
         bool removalPending = false;

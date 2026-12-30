@@ -32,6 +32,42 @@ public sealed class RemovalAndFixStateTests : IDisposable
     }
 
     [Fact]
+    public async Task AGameRemovedWhileItsLuaIsBeingWrittenStaysRemoved()
+    {
+        var settings = new SettingsService(Path.Combine(_dir.Path, "settings")) { SteamPathOverride = _dir.Path };
+        var steam = new SteamService(settings);
+        var cache = new CacheService(_dir.Path);
+        Directory.CreateDirectory(steam.StPlugInDir!);
+        string live = Path.Combine(steam.StPlugInDir!, $"{AppId}.lua");
+        File.WriteAllText(live, "addappid(220)\n");
+        var installer = new LuaInstaller(steam, settings, cache,
+            new LuaVault(() => steam.StPlugInDir, Path.Combine(_dir.Path, "vault")));
+        var queue = _ui.Invoke(() => new DownloadQueue(cache, NullLogger<DownloadQueue>.Instance));
+        await _ui.Invoke(() => queue.StartAsync(default));
+        var installing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string staged = Path.Combine(_dir.Path, "staged.lua");
+        File.WriteAllText(staged, "addappid(220)\n");
+        queue.Enqueue(new DownloadJob(DownloadKind.Manifest, $"manifest:{AppId}", AppId, "game", "add", null,
+            (_, _, _) => Task.FromResult(new DownloadedFile(staged, "220.lua")),
+            async (file, _, _) =>
+            {
+                installing.SetResult();
+                await goOn.Task;
+                return new JobResult(!installer.InstallLuaFile(file.FilePath, AppId).AnyFailed, "ok");
+            }));
+        await installing.Task.WaitAsync(Limit);
+
+        installer.Remove(AppId);
+        var again = App.RemoveAgainAsync(installer, queue, AppId, queue.CancelLuaWriters(AppId));
+        goOn.SetResult();
+        await again.WaitAsync(Limit);
+
+        Assert.False(File.Exists(live));
+        await _ui.Invoke(() => queue.StopAsync(default));
+    }
+
+    [Fact]
     public async Task RemovingAGameStopsTheFixThatWouldWriteItsLuaAgain()
     {
         var settings = new SettingsService(Path.Combine(_dir.Path, "settings")) { SteamPathOverride = _dir.Path };

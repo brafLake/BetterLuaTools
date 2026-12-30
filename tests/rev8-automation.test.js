@@ -99,9 +99,9 @@ test('what a run that stopped halfway left behind does not stop the next one', t
 
 test('making the release visible is tried again, and a run that cannot fails', t => {
   assert.equal(publish(t, ordinary, { editFails: 2 }).code, 0);
-  const r = publish(t, ordinary, { editFails: 9 });
+  const r = publish(t, ordinary, { editFails: 99 });
   assert.notEqual(r.code, 0, r.out);
-  assert.equal(r.calls.match(/release edit/g).length, 5);
+  assert.equal(r.calls.match(/release edit/g).length, 20);
 });
 
 // Invoke-Editor of the bot, with an AI that edits nothing.

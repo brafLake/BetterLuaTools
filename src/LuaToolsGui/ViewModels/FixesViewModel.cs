@@ -262,11 +262,26 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
     // ── Load ─────────────────────────────────────────────────────────
 
+    private async Task ScanMyGamesAsync()
+    {
+        var now = steam.StPlugInDir is { } dir
+            ? await Task.Run(() => LuaInstaller.EnumerateInstalled(dir).Select(i => i.AppId).ToHashSet())
+            : [];
+        bool same = now.SetEquals(_installedAppIds);
+        _installedAppIds = now;
+        OnPropertyChanged(nameof(MyGamesHint));
+        if (!same && MyGamesOnly && _allGames.Count > 0) ApplyFilter();
+    }
+
     /// <param name="force">True to re-fetch even if already loaded (the Refresh button); otherwise the
     /// listing loads once per session.</param>
     public async Task LoadAsync(bool force = false)
     {
-        if (!force && _allGames.Count > 0) return; // load once per session
+        if (!force && _allGames.Count > 0) // load once per session
+        {
+            await ScanMyGamesAsync(); // games come and go meanwhile
+            return;
+        }
         IsLoading = true;
         try
         {
@@ -301,11 +316,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             foreach (var t in data.Tags) Tags.Add(new TagPillVm(t));
 
             // "My games" filter source: the same stplug-in scan the Manage page uses, so the toggle
-            // shows only games the user actually added. Scanned once per listing load.
-            _installedAppIds = steam.StPlugInDir is { } dir
-                ? await Task.Run(() => LuaInstaller.EnumerateInstalled(dir).Select(i => i.AppId).ToHashSet())
-                : [];
-            OnPropertyChanged(nameof(MyGamesHint));
+            // shows only games the user actually added.
+            await ScanMyGamesAsync();
 
             ApplyFilter();
             if (_allGames.Count == 0) EmptyMessage = Resources.Strings.Fixes_Empty_None;

@@ -173,9 +173,9 @@ function Set-BstUpdateDisabled([string]$TomlPath) {
     $end = $lines.Count
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $m = $headerRegex.Match($lines[$i])
-        if (-not $m.Success) { continue }
+        if (-not $m.Success -and $lines[$i] -notmatch '^\s*\[\[') { continue } # [[table]] ends a section too
         if ($start -ge 0) { $end = $i; break }
-        if ($m.Groups[1].Value.Trim() -ieq 'update') { $start = $i }
+        if ($m.Success -and $m.Groups[1].Value.Trim() -ieq 'update') { $start = $i }
     }
 
     if ($start -lt 0) {
@@ -232,6 +232,7 @@ function Test-BstUpdateDisabled([string]$TomlPath) {
         foreach ($line in $lines) {
             $m = [regex]::Match($line, '^\s*\[([^\[\]]+)\]\s*(#.*)?$')
             if ($m.Success) { $inUpdate = ($m.Groups[1].Value.Trim() -ieq 'update'); continue }
+            if ($line -match '^\s*\[\[') { $inUpdate = $false; continue }
             if ($inUpdate -and $line -match '^\s*enabled\s*=\s*false(\s*#.*)?\s*$') { return $true }
         }
     } catch { }
@@ -347,7 +348,7 @@ try {
             }
         }
     }
-    if (Test-Path -LiteralPath $tomlDst -PathType Leaf) {
+    if ((Test-Path -LiteralPath $tomlDst -PathType Leaf) -and -not (Test-BstUpdateDisabled $tomlDst)) {
         if (((Get-Item -LiteralPath $tomlDst -Force).Attributes -band [IO.FileAttributes]::ReadOnly) -ne 0) {
             Write-Log "opensteamtool.toml esta somente leitura: $tomlDst"
             exit 1

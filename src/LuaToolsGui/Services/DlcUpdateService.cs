@@ -449,7 +449,6 @@ public class DlcUpdateService
             if (!_vault.KeepAsPreset(appId,
                     string.Format(Resources.Strings.Dlc_Vault_Label, DateTime.Now.ToString("d"))))
                 return Fail(Resources.Strings.Dlc_Err_Download);
-            ct.ThrowIfCancellationRequested();
 
             foreach (var dlc in run.SwitchOn) SwitchFileOn(dlc.AppId);
             AtomicFile.WriteAllBytes(live, result);
