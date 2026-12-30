@@ -177,6 +177,7 @@
                                         TextWrapping="Wrap" />
                                 </DockPanel>
                                 <ui:Button
+                                    AutomationProperties.Name="{x:Static res:Strings.LuaCloud_Close}"
                                     Grid.Column="1"
                                     Margin="8,0,0,0"
                                     Appearance="Secondary"

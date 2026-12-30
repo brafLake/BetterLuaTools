@@ -247,6 +247,7 @@
                                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
                                     <!-- Selection toggle: matches the delete button; shows on hover or while selected -->
                                     <ui:Button
+                                        AutomationProperties.Name="{x:Static res:Strings.Manage_Select}"
                                         Margin="6,6,0,0"
                                         Padding="6"
                                         HorizontalAlignment="Left"
@@ -271,6 +272,7 @@
                                         </ui:Button.Style>
                                     </ui:Button>
                                     <ui:Button
+                                        AutomationProperties.Name="{x:Static res:Strings.Manage_DeleteThisLua}"
                                         Margin="0,6,6,0"
                                         Padding="6"
                                         HorizontalAlignment="Right"
@@ -550,6 +552,7 @@
 
                     <!-- Close -->
                     <ui:Button
+                        AutomationProperties.Name="{x:Static res:Strings.LuaCloud_Close}"
                         Grid.Row="0"
                         HorizontalAlignment="Right"
                         Appearance="Transparent"

@@ -382,6 +382,7 @@
 
                     <!-- Close -->
                     <ui:Button
+                        AutomationProperties.Name="{x:Static res:Strings.LuaCloud_Close}"
                         HorizontalAlignment="Right"
                         Click="Close_Click"
                         Icon="{ui:SymbolIcon Dismiss24}" />

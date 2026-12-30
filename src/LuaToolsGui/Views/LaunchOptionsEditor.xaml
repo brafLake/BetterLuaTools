@@ -143,12 +143,14 @@
                             Content="{x:Static res:Strings.Launch_Delete}"
                             IsEnabled="{Binding HasSelection}" />
                         <ui:Button
+                            AutomationProperties.Name="{x:Static res:Strings.Downloads_Action_MoveUp}"
                             Margin="3,0"
                             HorizontalAlignment="Stretch"
                             Command="{Binding MoveUpCommand}"
                             Content="↑"
                             IsEnabled="{Binding HasSelection}" />
                         <ui:Button
+                            AutomationProperties.Name="{x:Static res:Strings.Downloads_Action_MoveDown}"
                             Margin="3,0,0,0"
                             HorizontalAlignment="Stretch"
                             Command="{Binding MoveDownCommand}"
