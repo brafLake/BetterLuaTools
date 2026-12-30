@@ -15,11 +15,12 @@ public partial class LuaTileViewModel : ObservableObject
     public long AppId { get; }
     public string FilePath { get; }
     public DateTime AddedAt { get; }
-    // Invariant culture so the month is always the 3-letter abbreviation ("Jun", not "June" or a
-    // localized long form), 2-digit year ("'26"). Keeps the combined "Added … • Released …" line
-    // short enough to fit the card.
-    public string AddedLabel =>
-        "Added " + AddedAt.ToString(@"MMM d, \'yy", System.Globalization.CultureInfo.InvariantCulture);
+    // English keeps the 3-letter month and 2-digit year ("Jun 5, '26"); other languages use their own
+    // short date. Keeps the combined "Added … • Released …" line short enough to fit the card.
+    public string AddedLabel => string.Format(Resources.Strings.Manage_Added,
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en"
+            ? AddedAt.ToString(@"MMM d, \'yy", System.Globalization.CultureInfo.InvariantCulture)
+            : AddedAt.ToString("d", System.Globalization.CultureInfo.CurrentCulture));
 
     /// <summary>Steam release date for the card (e.g. "Released Feb 24, 2022"), or "" until details
     /// are cached. Set by <see cref="UpdateReleaseLabel"/> once the appdetails blob is available.</summary>
@@ -57,7 +58,7 @@ public partial class LuaTileViewModel : ObservableObject
         // Shorten a 4-digit year to 2 digits ("May 26, 2025" → "May 26, '25") to keep the combined
         // line on one row. Leaves non-date wording ("Coming soon") untouched.
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\b(19|20)(\d{2})\b", "'$2");
-        ReleaseLabel = $"Released {text}";
+        ReleaseLabel = string.Format(Resources.Strings.Add_Released, text);
     }
 
     /// <summary>Raised when IsSelected changes so the page can update its selection count/bar.</summary>
@@ -73,6 +74,10 @@ public partial class LuaTileViewModel : ObservableObject
         _nameIsPlaceholder = nameIsPlaceholder;
         // Cover stays blank until resolved: avoids flashing Steam's "Header Capsule" placeholder.
     }
+
+    public bool IsSameFileAs(LuaTileViewModel other) =>
+        AppId == other.AppId && AddedAt == other.AddedAt
+        && string.Equals(FilePath, other.FilePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// For a VISIBLE tile: ensure the cover file (warming if needed), decode off-UI, show it.
@@ -132,9 +137,11 @@ public partial class LuaTileViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(info?.HeaderImage))
             local = await covers.EnsureAsync(appId, info!.HeaderImage!);
 
-        // info != null means appdetails answered (so an empty header = genuinely no cover).
-        // info == null means we couldn't reach it (rate-limited/offline). Don't give up, retry later.
-        if (local is null && info is not null) covers.MarkMissing(appId);
+        // Give up only when Steam answered: it named no cover, or the one it named is not there. Not being
+        // able to reach appdetails (info == null) or to download the image right now proves nothing.
+        if (local is null && info is not null &&
+            (string.IsNullOrWhiteSpace(info.HeaderImage) || covers.HasNoImage(info.HeaderImage!)))
+            covers.MarkMissing(appId);
         return local;
     }
 
@@ -171,6 +178,13 @@ public partial class LuaTileViewModel : ObservableObject
         else dispatcher.Invoke(action);
     }
 
+    /// <summary>Take the real name once the game's details are cached, so the list can be searched and
+    /// sorted by it without every tile having been scrolled into view first.</summary>
+    public void AdoptCachedName(SteamAppInfoCache appInfo)
+    {
+        if (_nameIsPlaceholder && appInfo.GetCached(AppId)?.Name is { Length: > 0 } name) SetName(name);
+    }
+
     public bool Matches(string q) =>
         Name.Contains(q, StringComparison.OrdinalIgnoreCase) || AppId.ToString().Contains(q);
 }
@@ -184,6 +198,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     private readonly ToastService _toast;
     private readonly SettingsService _settings;
     private readonly SteamlessService _steamless;
+    private readonly LuaInstaller _installer;
 
     private List<LuaTileViewModel> _all = [];
     private CancellationTokenSource? _prefetchCts;
@@ -275,8 +290,10 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
     public ManageViewModel(SteamService steam, SteamAppListCache appList, SteamAppInfoCache appInfo,
         CoverCache covers, ToastService toast, SettingsService settings,
-        SteamlessService steamless)
+        SteamlessService steamless, LuaInstaller installer, DlcUpdateService? dlc = null)
     {
+        _dlc = dlc;
+        _installer = installer;
         _steam = steam;
         _appList = appList;
         _appInfo = appInfo;
@@ -322,6 +339,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
     {
         SelectedTile = tile;
         Overview = _appInfo.GetOverview(tile.AppId); // instant when the blob is already on disk
+        _ = LoadDlcAsync(tile);
 
         // The flyout binds its cover to SelectedTile.Cover. When opened from outside Manage
         // (Home → game detail) the tile was never rendered/scrolled into view, so its cover
@@ -414,7 +432,8 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                 {
                     "no-install" => Resources.Strings.Manage_Steamless_NoInstall,
                     "no-exe" => Resources.Strings.Manage_Steamless_NoInstall,
-                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    "tool" => string.Format(Resources.Strings.Manage_Steamless_Failed, ""),
+                    _ => string.Format(Resources.Strings.Manage_Steamless_Failed, result.Error),
                 };
                 _toast.Show(Resources.Strings.Manage_Action_RemoveDrm, msg, error: true);
             }
@@ -447,18 +466,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             MessageBoxImage.Warning);
         if (result != MessageBoxResult.OK) return;
 
-        try
-        {
-            if (File.Exists(tile.FilePath)) File.Delete(tile.FilePath);
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_File, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-
-        if (!TryDeleteFile(tile.FilePath, tile.Name)) return;
+        if (!TryDelete(tile)) return;
         RemoveTile(tile);
     }
 
@@ -488,7 +496,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         int failed = 0;
         foreach (var t in targets)
         {
-            if (TryDeleteFile(t.FilePath, t.Name, silent: true))
+            if (TryDelete(t, silent: true))
             {
                 t.SelectionChanged = null;
                 _all.Remove(t);
@@ -508,18 +516,22 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         // No restart prompt: OST/BST watch config/stplug-in, so deleting a lua un-applies it live.
     }
 
-    /// <summary>Delete one lua file; returns false (and warns, unless silent) on failure.</summary>
-    private static bool TryDeleteFile(string path, string name, bool silent = false)
+    /// <summary>True while this game is on the page: it was removed elsewhere if its lua is gone.</summary>
+    public bool Lists(long appId) => _all.Any(t => t.AppId == appId);
+
+    /// <summary>Take one game out; returns false (and warns, unless silent) on failure.</summary>
+    private bool TryDelete(LuaTileViewModel tile, bool silent = false)
     {
         try
         {
-            if (File.Exists(path)) File.Delete(path);
+            _installer.Remove(tile.AppId);
+            if (File.Exists(tile.FilePath)) File.Delete(tile.FilePath); // a name like 0220.lua
             return true;
         }
         catch (Exception ex)
         {
             if (!silent)
-                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
+                MessageBox.Show(string.Format(Resources.Strings.Manage_RemoveFailed_Named, tile.Name, ex.Message), Resources.Strings.Manage_RemoveFailed_Title,
                     MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
@@ -531,31 +543,45 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         tile.SelectionChanged = null;
         _all.Remove(tile);
         if (SelectedTile == tile) CloseDetail();
+        RecountSelection(); // it may have been one of the selected ones
         ApplyFilter(); // rebuild the (filtered) grid in one pass. Reliable virtualized refresh
     }
 
     /// <summary>Scan config\stplug-in for &lt;appid&gt;.lua files. Called when the page is shown.</summary>
-    public async Task LoadAsync()
+    /// <remarks>Asked for again while a scan is running (a game was added meanwhile), it scans once more:
+    /// the running one may already be past the new file. The returned task covers that second scan.</remarks>
+    public Task LoadAsync()
     {
-        if (IsLoading) return;
+        if (_loading is { IsCompleted: false }) { _scanAgain = true; return _loading; }
+        return _loading = ScanUntilCurrentAsync();
+    }
+
+    private Task? _loading;
+    private bool _scanAgain;
+
+    private async Task ScanUntilCurrentAsync()
+    {
+        do
+        {
+            _scanAgain = false;
+            await ScanAsync();
+        } while (_scanAgain);
+    }
+
+    private async Task ScanAsync()
+    {
         IsLoading = true;
         try
         {
             string? steamPath = _steam.EffectivePath;
-            if (steamPath is null)
+            string? dir = steamPath is null ? null : Path.Combine(steamPath, "config", "stplug-in");
+            if (dir is null || !Directory.Exists(dir))
             {
                 _all = [];
+                RecountSelection();
+                CloseDetail();
                 ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoSteam);
-                return;
-            }
-
-            string dir = Path.Combine(steamPath, "config", "stplug-in");
-            if (!Directory.Exists(dir))
-            {
-                _all = [];
-                ApplyFilter();
-                SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
+                SetEmpty(steamPath is null ? Resources.Strings.Manage_Empty_NoSteam : Resources.Strings.Manage_Empty_NoLuas);
                 return;
             }
 
@@ -576,14 +602,25 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
                     .OrderByDescending(t => t.AddedAt)
                     .ToList());
 
+            // Keep the tile of a game whose file did not change: it has its cover, its name and its
+            // selection, and it may be the one open in the flyout. Adding a game must not undo any of that.
+            var known = _all.DistinctBy(t => t.AppId).ToDictionary(t => t.AppId);
+            tiles = tiles.Select(t => known.TryGetValue(t.AppId, out var old) && old.IsSameFileAs(t) ? old : t).ToList();
+
             foreach (var t in tiles) t.SelectionChanged = RecountSelection;
             _all = tiles;
-            SelectedCount = 0; // fresh scan clears any prior selection
+            RecountSelection();
+            if (SelectedTile is { } open && !tiles.Contains(open))
+            {
+                if (tiles.FirstOrDefault(t => t.AppId == open.AppId) is { } fresh) _ = OpenDetailAsync(fresh);
+                else CloseDetail();
+            }
             PopulateFilterOptions();
             ApplyFilter();
             if (_all.Count == 0) SetEmpty(Resources.Strings.Manage_Empty_NoLuas);
 
             StartCoverPrefetch(_all);
+            StartDlcCheck(_all);
         }
         finally
         {
@@ -665,6 +702,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
         string q = SearchText.Trim();
         bool filtersActive = HasActiveFilters;
 
+        foreach (var t in _all) t.AdoptCachedName(_appInfo);
         IEnumerable<LuaTileViewModel> result = _all;
 
         // Text search (name / appid).
@@ -767,22 +805,24 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             if (d.ReleaseYear is { } y) years.Add(y);
         }
 
-        RebuildOptionList(TypeOptions, types);
-        RebuildOptionList(GenreOptions, genres);
-        RebuildOptionList(YearOptions, years.OrderByDescending(y => y).Select(y => y.ToString()));
+        RebuildOptionList(TypeOptions, types, SelectedType);
+        RebuildOptionList(GenreOptions, genres, SelectedGenre);
+        RebuildOptionList(YearOptions, years.OrderByDescending(y => y).Select(y => y.ToString()), SelectedYear);
     }
 
     /// <summary>Sync a dropdown's options to <paramref name="values"/> WITHOUT a full Clear(). Clearing
     /// drops the ComboBox's bound SelectedItem (which made Type/Genre/Year render blank). "Any" stays
-    /// at index 0; we add new values and remove stale ones in place.</summary>
-    private static void RebuildOptionList(ObservableCollection<string> target, IEnumerable<string> values)
+    /// at index 0; we add new values and remove stale ones in place. The chosen one stays even when stale:
+    /// removing it would blank the box and leave a filter that matches nothing.</summary>
+    internal static void RebuildOptionList(ObservableCollection<string> target, IEnumerable<string> values,
+        string selected)
     {
         var wanted = values.ToList();
         if (target.Count == 0 || target[0] != AnyOption) target.Insert(0, AnyOption);
 
         // Remove options no longer present (skip index 0 = "Any").
         for (int i = target.Count - 1; i >= 1; i--)
-            if (!wanted.Contains(target[i]))
+            if (!wanted.Contains(target[i]) && target[i] != selected)
                 target.RemoveAt(i);
 
         // Add any new ones (append; order is best-effort).

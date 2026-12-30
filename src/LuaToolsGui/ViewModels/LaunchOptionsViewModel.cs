@@ -282,7 +282,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
     /// <summary>Stage the edit, then offer to write it into appinfo (which closes Steam).</summary>
     [RelayCommand]
-    private void Save()
+    private async Task Save()
     {
         if (_state is null) return;
 
@@ -290,7 +290,8 @@ public partial class LaunchOptionsViewModel : ObservableObject
         LaunchOption.Renumber(desired);   // list order becomes 0,1,2… so Up/Down actually applies
         if (desired.Any(o => string.IsNullOrWhiteSpace(o.Executable)))
         {
-            Error = Resources.Strings.Launch_ExecutableRequired;
+            // Not Error: that one hides the editor for good, and everything typed with it.
+            _toast.Show(Resources.Strings.Launch_Title, Resources.Strings.Launch_ExecutableRequired, error: true);
             return;
         }
 
@@ -298,7 +299,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
         IsModded = true;
 
         if (Confirm(Resources.Strings.Launch_ApplyNow_Body, Resources.Strings.Launch_ApplyNow_Title))
-            ApplyToSteam(new Dictionary<int, IReadOnlyList<LaunchOption>> { [(int)AppId] = desired });
+            await ApplyToSteamAsync(new Dictionary<int, IReadOnlyList<LaunchOption>> { [(int)AppId] = desired });
         else
             _toast.Show(Resources.Strings.Launch_Title, Resources.Strings.Launch_Staged);
 
@@ -307,9 +308,10 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
     /// <summary>Put back the snapshot taken before this game was first edited.</summary>
     [RelayCommand]
-    private void Restore()
+    private async Task Restore()
     {
-        if (_launch.StageRestore((int)AppId) is not { } original)
+        int app = (int)AppId; // another game can be picked while Steam closes
+        if (_launch.StageRestore(app) is not { } original)
         {
             _toast.Show(Resources.Strings.Launch_Title, Resources.Strings.Launch_NothingToRestore, error: true);
             return;
@@ -317,9 +319,12 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
         if (!Confirm(Resources.Strings.Launch_Restore_Body, Resources.Strings.Launch_Restore_Title)) return;
 
-        ApplyToSteam(new Dictionary<int, IReadOnlyList<LaunchOption>> { [(int)AppId] = original });
-        _launch.Store.Remove((int)AppId);
-        IsModded = false;
+        // The snapshot is the only copy of the originals: a failed write must keep it.
+        if (await ApplyToSteamAsync(new Dictionary<int, IReadOnlyList<LaunchOption>> { [app] = original }))
+        {
+            _launch.Store.Remove(app);
+            if (AppId == app) IsModded = false;
+        }
         CloseWith?.Invoke(true);
     }
 
@@ -339,9 +344,9 @@ public partial class LaunchOptionsViewModel : ObservableObject
     /// Write into appinfo.vdf. Steam is closed first. It owns the file and regenerates it from its own
     /// in-memory state, so writing underneath a running client achieves nothing.
     /// </summary>
-    private void ApplyToSteam(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
+    private async Task<bool> ApplyToSteamAsync(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
     {
-        var result = _launch.Apply(edits, restartSteam: true);
+        var result = await Task.Run(() => _launch.Apply(edits, restartSteam: true));
         if (result.Ok)
             _toast.Show(Resources.Strings.Launch_Title,
                 result.SteamWasRunning
@@ -350,8 +355,9 @@ public partial class LaunchOptionsViewModel : ObservableObject
         else
             _toast.Show(Resources.Strings.Launch_Title,
                 string.Format(Resources.Strings.Launch_ApplyFailed, result.Error), error: true);
+        return result.Ok;
     }
 
-    private static bool Confirm(string body, string title) =>
+    internal Func<string, string, bool> Confirm { get; init; } = (body, title) =>
         MessageBox.Show(body, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
 }

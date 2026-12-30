@@ -54,6 +54,13 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
 {
     public string Id { get; } = f.Id;
     public string Title { get; } = f.Title;
+
+    /// <summary>lua.tools titles a fix with its build id, the others with its file name.</summary>
+    public string Heading { get; } =
+        OnlineFixSite.IsOnlineFix(f.Id) ? OnlineFixSite.Label + " \u2014 " + f.Title :
+        RyuuFixes.IsRyuu(f.Id) ? "Ryuu's Manifest \u2014 " + f.Title
+        : string.IsNullOrWhiteSpace(f.Title) ? "LuaTools Fix"
+        : string.Format(Resources.Strings.Fixes_Build, f.Title);
     public string? Description { get; } = f.Description;
     public IReadOnlyList<DenuvoTag> Tags { get; } = f.Tags;
     public bool HasManifest { get; } = f.HasManifest;
@@ -71,6 +78,31 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDownloadFix))]
     private DownloadItem? _fixItem;
+
+    // The buttons are greyed while their item runs, so they have to hear when it stops.
+    partial void OnManifestItemChanged(DownloadItem? value) => Watch(value);
+    partial void OnFixItemChanged(DownloadItem? value) => Watch(value);
+
+    /// <summary>The game's folder, where an applied fix leaves its record.</summary>
+    internal string? InstallDir { get; set; }
+
+    internal void RefreshApplied()
+    {
+        if (InstallDir is { } dir) IsApplied = File.Exists(ManifestJobFactory.GetFixRecordPath(dir, Id));
+    }
+
+    private void Watch(DownloadItem? item)
+    {
+        if (item is null) return;
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(DownloadItem.IsActive)) return;
+            // A fix that failed halfway is in the game too, and needs its Revert button.
+            if (item == FixItem && !item.IsActive) RefreshApplied();
+            OnPropertyChanged(nameof(CanDownloadManifest));
+            OnPropertyChanged(nameof(CanDownloadFix));
+        };
+    }
 
     /// <summary>
     /// Whether the game is installed on disk. Only the FIX slot cares: it extracts a zip into the game
@@ -119,11 +151,13 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private readonly ManifestJobFactory jobs;
     private readonly SteamLibraryService library;
     private readonly SteamService steam;
+    private readonly AppliedFixIndexService applied;
+    private readonly OnlineFixSite? onlineFix;
 
     public FixesViewModel(
         LuaToolsApiClient api, AuthService auth, CoverCache covers, ToastService toast,
         SettingsService settings, DownloadQueue queue, ManifestJobFactory jobs,
-        SteamLibraryService library, SteamService steam)
+        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied, OnlineFixSite? onlineFix = null)
     {
         this.api = api;
         this.auth = auth;
@@ -134,6 +168,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         this.jobs = jobs;
         this.library = library;
         this.steam = steam;
+        this.applied = applied;
+        this.onlineFix = onlineFix;
         InitPageSize(settings.FixesPageSize);
     }
 
@@ -230,31 +266,62 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
     // ── Load ─────────────────────────────────────────────────────────
 
+    private async Task ScanMyGamesAsync()
+    {
+        var now = steam.StPlugInDir is { } dir
+            ? await Task.Run(() => LuaInstaller.EnumerateInstalled(dir).Select(i => i.AppId).ToHashSet())
+            : [];
+        bool same = now.SetEquals(_installedAppIds);
+        _installedAppIds = now;
+        OnPropertyChanged(nameof(MyGamesHint));
+        if (!same && MyGamesOnly && _allGames.Count > 0) ApplyFilter();
+    }
+
     /// <param name="force">True to re-fetch even if already loaded (the Refresh button); otherwise the
     /// listing loads once per session.</param>
     public async Task LoadAsync(bool force = false)
     {
-        if (!force && _allGames.Count > 0) return; // load once per session
+        if (!force && _allGames.Count > 0) // load once per session
+        {
+            await ScanMyGamesAsync(); // games come and go meanwhile
+            return;
+        }
         IsLoading = true;
         try
         {
-            var data = await api.GetDenuvoListingsAsync();
-            if (data is null)
+            // Both providers at once, and either one is enough.
+            var ryuuTask = LoadRyuuAsync();
+            DenuvoListingsResponse? listing = null;
+            try { listing = await api.GetDenuvoListingsAsync(); }
+            catch { /* shown below when Ryuu has nothing either */ }
+            var ryuu = await ryuuTask;
+            // Scanned rather than read from the index, which misses a fix the app closed in the middle of.
+            var recorded = await Task.Run(() => applied.Scan(CancellationToken.None));
+            if (listing is null && ryuu.Count == 0 && recorded.Count == 0)
             {
                 EmptyMessage = Resources.Strings.Fixes_Err_Load;
                 return;
             }
+            _knownTags = listing?.Tags.ToList() ?? [];
+            var data = RyuuFixes.Merge(listing, ryuu);
+            // A game whose applied fix no source lists still needs a card, or there is no way to revert it.
+            foreach (var group in recorded.GroupBy(r => r.AppId.ToString()))
+                if (data.Games.All(g => g.AppId != group.Key))
+                    data.Games.Add(new DenuvoGameListing
+                    {
+                        AppId = group.Key,
+                        Name = group.First().GameName,
+                        HeaderImage = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{group.Key}/header.jpg",
+                        FixCount = group.Count(),
+                    });
 
             _allGames = data.Games.Select(g => new FixGameCardVm(g)).ToList();
             Tags.Clear();
             foreach (var t in data.Tags) Tags.Add(new TagPillVm(t));
 
             // "My games" filter source: the same stplug-in scan the Manage page uses, so the toggle
-            // shows only games the user actually added. Scanned once per listing load.
-            _installedAppIds = steam.StPlugInDir is { } dir
-                ? await Task.Run(() => LuaInstaller.EnumerateInstalled(dir).Select(i => i.AppId).ToHashSet())
-                : [];
-            OnPropertyChanged(nameof(MyGamesHint));
+            // shows only games the user actually added.
+            await ScanMyGamesAsync();
 
             ApplyFilter();
             if (_allGames.Count == 0) EmptyMessage = Resources.Strings.Fixes_Empty_None;
@@ -267,7 +334,26 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         {
             IsLoading = false;
             Loaded = true; // gates the filter pills: they appear only once the listing settled
+            OnPropertyChanged(nameof(CanFilter)); // a Refresh after a failed load: Loaded was already true
         }
+    }
+
+    // lua.tools' own tags, so a Ryuu fix opened in the flyout carries the same tag as the filter pill.
+    private List<DenuvoTag> _knownTags = [];
+
+    private async Task<IReadOnlyDictionary<long, List<RyuuFixEntry>>> LoadRyuuAsync()
+    {
+        if (!RyuuFixes.Enabled(settings)) return new Dictionary<long, List<RyuuFixEntry>>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8)); // must not hold the page
+        return await api.GetAllRyuuFixesAsync(cts.Token);
+    }
+
+    /// <summary>online-fix.me has no list of games: it is asked for the opened one, by its name in Steam.</summary>
+    private async Task<List<DenuvoFix>> LoadOnlineFixesAsync(string appId)
+    {
+        if (onlineFix is null || !long.TryParse(appId, out long id)) return [];
+        return await Task.Run(() => library.GetInstalledName(id)) is { } name
+            ? (await onlineFix.FindAsync(name, TimeSpan.FromSeconds(8)))?.ToList() ?? [] : [];
     }
 
     [RelayCommand]
@@ -316,7 +402,17 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             await LoadAsync();
 
         var game = _allGames.FirstOrDefault(g => g.AppId == appId.ToString());
-        if (game is null) return;
+        if (game is null)
+        {
+            // No list has it, but online-fix.me is asked by name: any installed game can be opened.
+            if (await Task.Run(() => library.GetInstalledName(appId)) is not { } name) return;
+            game = new FixGameCardVm(new DenuvoGameListing
+            {
+                AppId = appId.ToString(),
+                Name = name,
+                HeaderImage = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/header.jpg",
+            });
+        }
 
         SearchText = "";
         SelectedTagId = null;
@@ -363,19 +459,37 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         IsLoadingFixes = true;
         try
         {
-            var data = await api.GetDenuvoFixesAsync(game.AppId);
-            if (data is not null)
+            var ryuuTask = LoadRyuuAsync();
+            var onlineTask = LoadOnlineFixesAsync(game.AppId);
+            DenuvoFixesResponse? data = null;
+            try { data = await api.GetDenuvoFixesAsync(game.AppId); }
+            catch { /* the other fixes can still be shown */ }
+            var ryuu = await ryuuTask;
+            var online = await onlineTask;
+            if (!ReferenceEquals(SelectedGame, game)) return; // another game was opened meanwhile
+            var found = data?.Fixes.ToList() ?? [];
+            if (long.TryParse(game.AppId, out long ryuuAppId) && ryuu.TryGetValue(ryuuAppId, out var entries))
+                found.AddRange(entries.Select(e => RyuuFixes.ToFix(e, _knownTags)));
+            found.AddRange(online);
+            // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
+            // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
+            long gameAppId = 0;
+            string? installDir = long.TryParse(game.AppId, out gameAppId)
+                ? await Task.Run(() => library.GetInstallDir(gameAppId))
+                : null;
+            if (!ReferenceEquals(SelectedGame, game)) return;
+            ManifestJobFactory.AddUnlisted(found, ManifestJobFactory.RecordedFixes(gameAppId, installDir));
+            if (found.Count > 0)
             {
-                _allFixes = data.Fixes.Select(f => new FixItemVm(f)).ToList();
+                _allFixes = found.Select(f => new FixItemVm(f)).ToList();
 
-                // Is the game on disk? GetInstallDir walks libraryfolders.vdf + appmanifest_*.acf, so
-                // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
-                string? installDir = long.TryParse(game.AppId, out long gameAppId)
-                    ? await Task.Run(() => library.GetInstallDir(gameAppId))
-                    : null;
                 foreach (var f in _allFixes)
                 {
                     f.GameInstalled = installDir is not null;
+                    f.InstallDir = installDir;
+                    // Opened again while its download runs: show it, and hear how it ends.
+                    f.ManifestItem = queue?.FindActive($"denuvo:{gameAppId}:{f.Id}:manifest");
+                    f.FixItem = queue?.FindActive($"denuvo:{gameAppId}:{f.Id}:fix");
                     // Whether this specific fix has been applied (its revert record on disk).
                     f.IsApplied = installDir is not null
                         && File.Exists(ManifestJobFactory.GetFixRecordPath(installDir, f.Id));
@@ -394,7 +508,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             }
         }
         catch { /* leave empty. Flyout shows "no fixes" */ }
-        finally { IsLoadingFixes = false; }
+        finally { if (SelectedGame is null || ReferenceEquals(SelectedGame, game)) IsLoadingFixes = false; }
     }
 
     [RelayCommand]
@@ -451,7 +565,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (pending is not (var fix, var game)) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 
-        var result = await Task.Run(() => jobs.RevertDenuvoFix(appId, fix.Id, game.Name));
+        var result = await queue.RunInstallExclusiveAsync(() => jobs.RevertDenuvoFix(appId, fix.Id, game.Name));
 
         // RevertDenuvoFix owns every revert toast (done / partial / conflict / not-found / no-record).
         // Showing another one here meant a failed revert fired two toasts for one action.
@@ -469,7 +583,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     /// </summary>
     private async Task RunDownload(FixItemVm fix, string slot)
     {
-        if (await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
+        // Ryuu uses its own key, not the lua.tools account, and online-fix.me needs neither.
+        if (!RyuuFixes.IsRyuu(fix.Id) && !OnlineFixSite.IsOnlineFix(fix.Id) && await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
         if (SelectedGame is not { } game) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 
@@ -490,18 +605,14 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         var job = jobs.CreateDenuvoJob(fix.Id, slot, fallback, appId, game.Name, fix.Title,
             onFinished: (item, result) =>
             {
+                if (slot == "fix") fix.RefreshApplied(); // a retry in Downloads is another item, not watched here
                 // The factory already toasts success and install failures. A download that never got
                 // that far (network, auth, daily limit) still needs to say something.
                 if (result is null && item.Status == DownloadStatus.Failed)
                 {
                     toast.Show(Resources.Strings.Fixes_Toast_DownloadFailed,
                         item.Message ?? Resources.Strings.Fixes_Toast_DownloadFailed_Body, error: true);
-                    return;
                 }
-
-                // A successfully applied fix unlocks the Revert button right away, without closing and
-                // reopening the flyout.
-                if (slot == "fix" && result?.Ok == true) fix.IsApplied = true;
             });
 
         var item = queue.Enqueue(job);

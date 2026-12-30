@@ -46,6 +46,7 @@ public partial class App : Application
                 services.AddSingleton<DepotDownloaderService>();
                 services.AddSingleton<DepotCacheMigrationService>();
                 services.AddSingleton<AppliedFixIndexService>();
+                services.AddSingleton<SteamCompatibilityService>();
                 services.AddSingleton<Services.GameData.StatsHelperClient>();
                 services.AddSingleton<Services.GameData.GameStatsService>();
                 services.AddSingleton<Services.GameData.PlaytimeService>();
@@ -55,8 +56,10 @@ public partial class App : Application
                 services.AddTransient<DropInstallViewModel>(); // one per page (Home, Add)
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
+                services.AddSingleton<OnlineFixSite>();
                 services.AddSingleton<HubcapService>();
                 services.AddSingleton<UpdateService>();
+                services.AddSingleton<AppUpdateWatcher>();
                 // Central download queue. Singleton + hosted service (same pattern as HttpServerService
                 // below): the hosted lifetime runs the scheduler pump, and view models resolve the same
                 // instance to enqueue and observe.
@@ -65,6 +68,7 @@ public partial class App : Application
                 services.AddSingleton<Services.Downloads.ManifestJobFactory>();
                 // Hook loader infrastructure
                 services.AddSingleton<PluginAddService>();
+                services.AddSingleton<DlcUpdateService>();
                 services.AddSingleton<HttpServerService>();
                 services.AddHostedService(sp => sp.GetRequiredService<HttpServerService>());
                 // Also resolvable as a plain singleton (not just IHostedService) so PluginInstallerService
@@ -104,6 +108,56 @@ public partial class App : Application
     // Guards RunUpdateFlowAsync so overlapping triggers (startup + the re-poke a DLL/Steam restart causes)
     // never run it concurrently. A second caller drops out immediately.
     private readonly System.Threading.SemaphoreSlim _updateFlowGate = new(1, 1);
+    private bool _dllUpdateOffered;
+
+    /// <summary>What a restart nobody asked for would interrupt right now. Dispatcher thread only.</summary>
+    private AppUpdateWatcher.Situation LookAround()
+    {
+        var window = _host.Services.GetRequiredService<MainWindow>();
+        return new(
+            WindowOpen: window.IsVisible && window.WindowState != WindowState.Minimized,
+            Busy: _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>().HasWork
+                || _host.Services.GetRequiredService<PluginInstallerService>().IsWorking
+                || _host.Services.GetRequiredService<UnlockerService>().IsWorking,
+            GameRunning: AppUpdateWatcher.GameRunning());
+    }
+
+    /// <summary>Close properly (see OnExit) and come back as the new version. Dispatcher thread only.</summary>
+    private void RestartIntoUpdate(params string[] args)
+    {
+        if (Updates.PrepareRestart(args)) Quit();
+    }
+
+    /// <summary>Automatic restarts recheck state on the dispatcher immediately before closing.</summary>
+    private bool RestartIntoUpdateIfIdle(bool includeUpdateFlow, params string[] args) =>
+        AppUpdateWatcher.TryRestartIfIdle(
+            () =>
+            {
+                var now = LookAround();
+                return now with { Busy = now.Busy || (includeUpdateFlow && _updateFlowGate.CurrentCount == 0) };
+            },
+            work => Dispatcher.Invoke(work),
+            () => RestartIntoUpdate(args));
+
+    private void Quit()
+    {
+        _host.Services.GetRequiredService<MainWindow>().PrepareToExit();
+        Shutdown();
+    }
+
+    /// <summary>An install that had already started runs to its end and writes the lua of the game just removed.
+    /// Take it out again, unless the game was added anew meanwhile.</summary>
+    internal static async Task RemoveAgainAsync(LuaInstaller installer, Services.Downloads.DownloadQueue queue,
+        long appId, IReadOnlyList<Services.Downloads.DownloadItem> stopped)
+    {
+        try
+        {
+            await Task.WhenAll(stopped.Select(i => i.Completion));
+            if (stopped.Any(i => i.Status == Services.Downloads.DownloadStatus.Completed) && !queue.HasActiveWriter(appId))
+                installer.Remove(appId);
+        }
+        catch { /* the file is in use: it is on the Manage page, to be removed again */ }
+    }
 
     /// <summary>Move an upstream CloudRedirect install onto the fork and an OST install onto BST (see
     /// <see cref="UnlockerService.MigrateLegacyCloudRedirectAsync"/> and
@@ -214,36 +268,66 @@ public partial class App : Application
         if (!_updateFlowGate.Wait(0)) return; // another run already in progress
         try
         {
-            // 1) Stage + immediately apply any app update, before touching the plugin at all.
-            //    ApplyAndRestart() terminates this process; the relaunched instance (launched with
-            //    --tray-locked) re-enters this same flow via OnStartup once it's already current, so this
-            //    run's job ends here. There is nothing safe left for THIS process to do.
-            try { await Updates.CheckAndStageAsync(); } catch { /* offline / not installed */ }
-            if (Updates.HasStagedUpdate)
+            // 1) App update from THIS fork's Velopack feed (AppConfig.GithubReleasesRepos). Packaged releases
+            //    ship BetterLuaTools itself (patched LuaTools + btl payload), so updating keeps our
+            //    modifications; app-before-plugin ordering still applies. The portable zip updates the
+            //    same way; dev builds report NotInstalled and simply continue to the plugin check below.
+            try
             {
-                Dispatcher.Invoke(() => Updates.ApplyAndRestart(new[] { "--minimized", "--tray-locked" }));
-                return;
+                var appUpdate = await Updates.CheckAndStageAsync();
+                if (appUpdate == UpdateCheckResult.Ready && !Updates.StagedVersionFailed)
+                {
+                    // Nobody asked for this restart. Come back hidden in the tray instead of popping the
+                    // window over the Steam that is just opening, and never cut off a download, an install
+                    // or somebody using the window: the watcher takes over and waits or asks.
+                    if (!RestartIntoUpdateIfIdle(false, "--minimized", "--tray-locked"))
+                        _host.Services.GetRequiredService<AppUpdateWatcher>().Hurry();
+                    return; // the plugin waits for the new version, see above
+                }
             }
+            catch { /* offline / feed error: keep running the current app */ }
+
+            // The DLL of an update that arrived in the background waits for Steam to be opened again. This
+            // flow also runs with a Steam that never closed, and that one must not be restarted.
+            if (BetterLuaToolsBootstrap.SteamPatchPending && BetterLuaToolsBootstrap.SteamJustOpened())
+                await Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: false));
 
             // 2) No app update pending: safe to check/apply a plugin update against this (already-current) app.
             try
             {
                 var installer = _host.Services.GetRequiredService<PluginInstallerService>();
-                var st = await installer.GetStatusAsync(force: true);
-                if (st.UpdateAvailable)
+                await installer.AutoUpdateAsync();
+                if (installer.DllUpdatePending && !_dllUpdateOffered)
                 {
-                    if (!st.DllMatches)
+                    _dllUpdateOffered = true;
+                    var window = _host.Services.GetRequiredService<MainWindow>();
+                    Dispatcher.Invoke(() => OfferSteamRestart(window, async () =>
                     {
-                        var t = _host.Services.GetRequiredService<ToastService>();
-                        Dispatcher.Invoke(() => t.Show("LuaTools", "Updating plugin. Steam will restart."));
-                    }
-                    await installer.InstallAsync(progress: null);
+                        var (ok, error) = await installer.InstallAsync(progress: null);
+                        if (!ok) Dispatcher.Invoke(() => window.ShowInstallNotification(error ?? "", error: true));
+                    }));
                 }
             }
             catch { /* offline / install error. Retry next Steam-open */ }
         }
         finally { _updateFlowGate.Release(); }
     }
+
+    /// <summary>The balloon that finishes an update by restarting Steam. With a game open a click says so and
+    /// keeps the offer, instead of doing nothing.</summary>
+    private void OfferSteamRestart(MainWindow window, Func<Task> finish)
+    {
+        void Click()
+        {
+            if (SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning())
+                window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Steam_GameRunning, error: true, Click);
+            else _ = Task.Run(finish);
+        }
+        window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false, Click);
+    }
+
+    /// <summary>Set once startup is far enough to open links. Returns false when none was waiting.</summary>
+    private Func<bool>? OpenPendingLinks;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -255,22 +339,10 @@ public partial class App : Application
         var dnsSettings = _host.Services.GetRequiredService<SettingsService>();
         AppHttp.ModeProvider = () => dnsSettings.DnsMode;
 
-        // Legacy cleanup: older builds staged downloads in ~/Downloads/LuaTools (they now stage in
-        // %TEMP% and self-delete). Remove any leftovers from that user-visible folder, best-effort.
-        // Also sweep the current %TEMP% staging folder: a crash mid-download, or an overwrite confirm
-        // the user never answered, leaves a staged zip nobody will ever delete.
-        _ = System.Threading.Tasks.Task.Run(() =>
-        {
-            try
-            {
-                string legacy = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "LuaTools");
-                if (System.IO.Directory.Exists(legacy)) System.IO.Directory.Delete(legacy, recursive: true);
-            }
-            catch { /* best effort, never block startup on cleanup */ }
-
-            Services.Downloads.HttpFileDownloader.SweepStale();
-        });
+        // Sweep the %TEMP% staging folder: a crash mid-download, or an overwrite confirm the user never
+        // answered, leaves a staged zip nobody will ever delete. The Downloads\LuaTools folder that very old
+        // versions used is left alone: it is the person's folder, and their luas and manifests may be in it.
+        _ = System.Threading.Tasks.Task.Run(Services.Downloads.HttpFileDownloader.SweepStale);
 
         await _host.StartAsync();
 
@@ -305,30 +377,33 @@ public partial class App : Application
         // Turning off "Minimize to tray" while hidden in the tray → bring the window back.
         settingsVm.RequestShowWindow = () => Dispatcher.Invoke(window.RestoreFromTray);
 
-        // Relaunching the app (single-instance) signals this event → surface the existing window and
-        // check for any protocol URL a second instance wrote. AutoReset + executeOnlyOnce:false so it
-        // keeps firing for every relaunch.
+        // Relaunching the app (single-instance) signals this event → surface the existing window.
+        // AutoReset + executeOnlyOnce:false so it keeps firing for every relaunch.
         if (Program.ShowWindowSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.ShowWindowSignal,
-                (_, _) => Dispatcher.Invoke(() =>
+                (_, _) =>
                 {
-                    // A silent install relaunch stays headless: don't surface the window for it.
-                    string? pending = ProtocolService.TryReadPending();
-                    bool silent = pending is not null && ProtocolService.Parse(pending).Silent;
-                    if (!silent)
-                        window.RestoreFromTray();
-                    if (pending is not null)
-                        HandleProtocolUrl(pending);
-                }),
+                    ProtocolService.Register();
+                    // The original LuaTools, started for a link, asks for the window this way.
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (OpenPendingLinks is not { } open || !open()) window.RestoreFromTray();
+                    });
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
+
 
         // A --tray-locked relaunch (the loader) signals this → enable close-to-tray for the session even if
         // this instance was started without the flag. Idempotent; keeps firing for every relaunch.
         if (Program.EnableTrayLockSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.EnableTrayLockSignal,
-                (_, _) => Program.SessionTrayLock = true,
+                (_, _) =>
+                {
+                    Program.SessionTrayLock = true;
+                    ProtocolService.Register(); // it may have been the original that Steam started
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
 
         // A --tray-locked relaunch (the loader on Steam-open) signals this → re-run the update flow so an
@@ -336,7 +411,11 @@ public partial class App : Application
         if (Program.RecheckUpdatesSignal is not null)
             System.Threading.ThreadPool.RegisterWaitForSingleObject(
                 Program.RecheckUpdatesSignal,
-                (_, _) => _ = RunUpdateFlowAsync(),
+                (_, _) =>
+                {
+                    _ = RunUpdateFlowAsync();
+                    _ = Task.Run(() => _host.Services.GetRequiredService<Services.Downloads.ManifestJobFactory>().SyncFixLanguagesAsync());
+                },
                 null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
 
         // Expose the same flow to non-UI callers (the /check-updates HTTP handler).
@@ -376,7 +455,7 @@ public partial class App : Application
                 LuaToolsGui.Resources.Strings.Settings_Update_ReadyTitle,
                 string.Format(LuaToolsGui.Resources.Strings.Settings_Update_Ready, Updates.StagedVersion),
                 LuaToolsGui.Resources.Strings.Lang_Changed_Restart,
-                () => Updates.ApplyAndRestart(Program.SessionTrayLock ? ["--tray-locked"] : null)));
+                () => RestartIntoUpdate(Program.SessionTrayLock ? ["--tray-locked"] : [])));
 
         // App updates now apply silently via RunUpdateFlowAsync (restart-on-Steam-open, unconditionally
         // and before any plugin update), so no "Restart" prompt toast.
@@ -480,15 +559,40 @@ public partial class App : Application
             if (await appInfo.EnsureFullDetailsAsync(appId))
                 await home.RefreshLibraryAsync();
         });
+        // Removing from the Manage page must also stop the downloads that would bring the game back.
+        var downloads = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
+        luaInstaller.Removed += appId =>
+        {
+            var stopped = downloads.CancelLuaWriters(appId);
+            if (stopped.Count > 0) _ = Task.Run(() => RemoveAgainAsync(luaInstaller, downloads, appId, stopped));
+        };
+        // A game removed inside Steam disappears here too. Later, so the Manage page has already dropped the
+        // games it removed itself: reading it all again would clear what is selected there.
+        bool removalPending = false;
+        luaInstaller.Removed += appId => Dispatcher.InvokeAsync(async () =>
+        {
+            if (manage.Lists(appId)) _ = manage.LoadAsync();
+            if (removalPending) return; // one refresh for many
+            removalPending = true;
+            await Task.Delay(200);
+            removalPending = false;
+            _ = builds.LoadAsync();
+            await home.RefreshLibraryAsync();
+        }, System.Windows.Threading.DispatcherPriority.Background);
 
-        // Handle a protocol URL from the command line (first launch) or from a temp file left by a
-        // second instance that exited before the signal listener was wired up.
-        string? url = Program.StartupUrl ?? ProtocolService.TryReadPending();
+        // Links to open: the one from the command line (first launch), then any left by instances that
+        // exited while this one was still starting. The listener is wired only now, so a link that
+        // arrives during startup is handled here, once everything it needs is ready.
+        var links = new List<string>();
+        if (Program.StartupUrl is { } startupUrl) links.Add(startupUrl);
+        links.AddRange(ProtocolService.TakePending());
 
         // A silent install launch (luatools://install/silent/<id>) runs headless: stay in the tray and
         // never surface the window. The window's Loaded handler (which restores auth) won't fire when we
         // skip Show(), so restore the session explicitly before the install runs.
-        bool silentStartup = (url is not null && ProtocolService.Parse(url).Silent) || Program.StartMinimized;
+        bool silentStartup = links.Count > 0
+            ? links.All(l => ProtocolService.Parse(l).Silent)
+            : Program.StartMinimized;
 
         // Auto-exit after a silent install only when this was a COLD launch for it (StartupUrl came on the
         // command line, not from an already-running second instance) AND the user doesn't keep a tray app
@@ -525,8 +629,30 @@ public partial class App : Application
             }
         }
 
-        if (url is not null)
-            HandleProtocolUrl(url);
+        OpenLinks(links);
+        // Links left from now on. AutoReset, and set already if one arrived in between.
+        if (Program.OpenLinkSignal is not null)
+            System.Threading.ThreadPool.RegisterWaitForSingleObject(
+                Program.OpenLinkSignal,
+                (_, _) => Dispatcher.Invoke(() => OpenPending()),
+                null, System.Threading.Timeout.Infinite, executeOnlyOnce: false);
+        OpenPendingLinks = OpenPending;
+
+        // False when no link was waiting.
+        bool OpenPending()
+        {
+            var pending = ProtocolService.TakePending();
+            // A silent install stays headless: don't surface the window for it.
+            if (pending.Any(l => !ProtocolService.Parse(l).Silent))
+                window.RestoreFromTray();
+            OpenLinks(pending);
+            return pending.Count > 0;
+        }
+
+        void OpenLinks(IEnumerable<string> urls)
+        {
+            foreach (string link in urls) HandleProtocolUrl(link);
+        }
 
         // Background, non-blocking Steam-open update flow (app + plugin), but ONLY in the loader context
         // (--tray-locked). A manual / protocol / silent-install launch skips it, so the app never
@@ -547,22 +673,73 @@ public partial class App : Application
         // Rescue manifests this app used to write into config\depotcache, which Steam never reads. Silent,
         // idempotent, and costs nothing once the folder is gone. See DepotCacheMigrationService.
         _ = _host.Services.GetRequiredService<DepotCacheMigrationService>().RunAsync();
+
+        // Games with an online fix open in Steam's language. Again whenever Steam opens, see the recheck above.
+        _ = Task.Run(() => _host.Services.GetRequiredService<Services.Downloads.ManifestJobFactory>().SyncFixLanguagesAsync());
+
+        // Tell the user when a Steam update is not supported yet, and when it is. See the service.
+        var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();
+        _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));
+
+        // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
+        // that waits for a click here or for the next time Steam opens. The welcome screen does it by itself.
+        if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
+            OfferSteamRestart(window, () => Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
+
+        // Every button in Steam goes through this port. The text is the one for Steam's own port 8080.
+        if (_host.Services.GetRequiredService<HttpServerService>().PortTaken)
+            window.ShowInstallNotification(
+                LuaToolsGui.Resources.Strings.Plugin_Status_Port8080Busy.Replace("8080", "6767"), error: true);
+
+        var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();
+        _ = Task.Run(() => watcher.RunAsync(
+            look: () =>
+            {
+                var now = Dispatcher.Invoke(LookAround);
+                return now with { Busy = now.Busy || _updateFlowGate.CurrentCount == 0 };
+            },
+            offer: () => settingsVm.RequestUpdateRestartPrompt?.Invoke(),
+            restart: () => RestartIntoUpdateIfIdle(true, Program.SessionTrayLock
+                ? ["--minimized", "--tray-locked", AppUpdateWatcher.BackgroundArg]
+                : ["--minimized", AppUpdateWatcher.BackgroundArg])));
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         // If an update was downloaded but not yet applied, stage it for after exit.
         if (Updates.HasStagedUpdate)
             Updates.ApplyOnExit();
 
-        await _host.StopAsync();
-        _host.Dispose();
+        // WPF tears the dispatcher down as soon as this returns, and stopping needs it (the download queue
+        // lives on it). An "async void" here returned at its first await, so nothing after that ever ran.
+        RunOnThisDispatcher(async () =>
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            await _host.StopAsync(limit.Token);
+        });
+        try { _host.Dispose(); } catch { /* the process is ending */ }
         base.OnExit(e);
     }
 
+    /// <summary>Wait for async work without blocking the dispatcher it runs on.</summary>
+    private static void RunOnThisDispatcher(Func<Task> work)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        _ = Pump();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+        async Task Pump()
+        {
+            await System.Windows.Threading.Dispatcher.Yield();
+            try { await work(); }
+            catch { /* the process is ending */ }
+            finally { frame.Continue = false; }
+        }
+    }
+
     /// <summary>Relaunch the app (used after a language change). The single-instance mutex is released
-    /// only when THIS process exits, so we start the new instance via a short delayed shell command. By
-    /// the time it launches the exe, our mutex is free and the new instance won't bow out.</summary>
+    /// only when THIS process exits, which can take a few seconds when a download has to be stopped, so
+    /// the new instance is told to wait for it instead of bowing out.</summary>
     private void RelaunchApp()
     {
         try
@@ -570,20 +747,17 @@ public partial class App : Application
             string? exe = Environment.ProcessPath;
             if (exe is not null)
             {
-                // cmd: wait ~1.2s for this process's mutex to release, then start the exe detached.
-                var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe",
-                    $"/c timeout /t 2 /nobreak >nul & start \"\" \"{exe}\"")
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                };
-                System.Diagnostics.Process.Start(psi);
+                var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+                psi.ArgumentList.Add(Program.AfterExitArg);
+                psi.ArgumentList.Add(Environment.ProcessId.ToString());
+                if (Program.SessionTrayLock) psi.ArgumentList.Add("--tray-locked");
+                System.Diagnostics.Process.Start(psi)?.Dispose();
             }
         }
         catch { /* if relaunch fails, the user can reopen manually */ }
         finally
         {
-            Shutdown();
+            Quit();
         }
     }
 
@@ -597,6 +771,7 @@ public partial class App : Application
         var download = _host.Services.GetRequiredService<DownloadViewModel>();
         var manage = _host.Services.GetRequiredService<ManageViewModel>();
         var fixes = _host.Services.GetRequiredService<FixesViewModel>();
+        var settingsVm = _host.Services.GetRequiredService<SettingsViewModel>();
 
         switch (action)
         {
@@ -617,7 +792,12 @@ public partial class App : Application
                             // store plugin) may have queued more; exiting now would cancel them mid-flight.
                             var queue = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
                             if (_exitAfterSilentInstall && queue.ActiveCount == 0)
-                                _ = Task.Delay(6000).ContinueWith(_ => Dispatcher.Invoke(Shutdown));
+                                _ = Task.Delay(6000).ContinueWith(_ => Dispatcher.Invoke(() =>
+                                {
+                                    // Opened, asked to stay or given more work meanwhile: it is in use.
+                                    if (!window.IsVisible && !Program.SessionTrayLock
+                                        && !settingsVm.MinimizeToTray && !queue.HasWork) Shutdown();
+                                }));
                         }));
                 }
                 else

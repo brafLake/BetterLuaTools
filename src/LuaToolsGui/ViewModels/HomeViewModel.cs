@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -30,9 +31,15 @@ public partial class HomeViewModel : ObservableObject
     private readonly UnlockerService _unlocker;
     private readonly PluginInstallerService _plugin;
     private readonly ToastService _toast;
+    private readonly SettingsService _settings;
 
     /// <summary>Drag-and-drop installer shown on the page; refreshes the library after a drop.</summary>
     public DropInstallViewModel Drop { get; }
+
+    // ── Ryuu's Manifest introduction ────────────────────────────────
+    /// <summary>The card that explains the optional second source. It stays on the page, over nothing, until
+    /// it is answered once, or a key is already there.</summary>
+    public bool ShowRyuuIntro => !_settings.RyuuIntroSeen && string.IsNullOrWhiteSpace(_settings.RyuuAuthKey);
 
     // ── Library stats ───────────────────────────────────────────────
     [ObservableProperty] private int _gameCount;
@@ -71,7 +78,7 @@ public partial class HomeViewModel : ObservableObject
 
     public HomeViewModel(SteamService steam, AuthService auth,
         SteamAppListCache appList, SteamAppInfoCache appInfo, CoverCache covers, DropInstallViewModel drop,
-        UnlockerService unlocker, PluginInstallerService plugin, ToastService toast)
+        UnlockerService unlocker, PluginInstallerService plugin, ToastService toast, SettingsService settings)
     {
         _steam = steam;
         _auth = auth;
@@ -81,6 +88,7 @@ public partial class HomeViewModel : ObservableObject
         _unlocker = unlocker;
         _plugin = plugin;
         _toast = toast;
+        _settings = settings;
         Drop = drop;
         _auth.AuthStateChanged += RefreshAccount;
         // Library refresh on any install (drag-drop, plugin, Add page, Fixes) is driven by
@@ -96,6 +104,28 @@ public partial class HomeViewModel : ObservableObject
     [RelayCommand] private void OpenManage() => NavigateToManage?.Invoke();
     [RelayCommand] private void OpenSettings() => NavigateToSettings?.Invoke();
     [RelayCommand] private void OpenMode() => NavigateToMode?.Invoke();
+
+    [RelayCommand]
+    private void CloseRyuuIntro()
+    {
+        _settings.RyuuIntroSeen = true;
+        OnPropertyChanged(nameof(ShowRyuuIntro));
+    }
+
+    [RelayCommand]
+    private void OpenRyuuSettings()
+    {
+        CloseRyuuIntro();
+        OpenSettings();
+    }
+
+    [RelayCommand]
+    private void ConnectRyuu()
+    {
+        try { Process.Start(new ProcessStartInfo("https://generator.ryuu.lol/login?next=/api") { UseShellExecute = true }); }
+        catch { /* no browser: the settings page still opens */ }
+        OpenRyuuSettings();
+    }
 
     /// <summary>Inline install of the store-page plugin from the Home tile (mirrors PluginViewModel.Install):
     /// confirm the Steam restart, install, toast the outcome, then refresh the tile.</summary>
@@ -133,6 +163,7 @@ public partial class HomeViewModel : ObservableObject
         RefreshSteam();
         RefreshAccount();
         RefreshMode();
+        OnPropertyChanged(nameof(ShowRyuuIntro)); // a key may have been saved in Settings
         _ = RefreshPluginStatusAsync(); // fire-and-forget: may hit GitHub, must not delay the page
         await RefreshLibraryAsync();
     }
@@ -152,7 +183,11 @@ public partial class HomeViewModel : ObservableObject
                       ? $"{Resources.Strings.Plugin_Status_Installed} · {tag}"
                       : Resources.Strings.Plugin_Status_Installed, "#34d399");
         }
-        catch { /* leave the prior value (e.g. "Checking…") on any failure */ }
+        catch
+        {
+            // An earlier result stays, but "Checking…" would never end.
+            if (PluginStatusText == Resources.Strings.Plugin_Checking) PluginStatusText = Resources.Strings.Mode_StatusUnavailable;
+        }
     }
 
     private void RefreshMode() =>
@@ -180,6 +215,9 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
+        // The names may still have to be downloaded; the count must not wait for them, or a full library
+        // reads as empty on a first start.
+        GameCount = await Task.Run(() => CountGames(dir));
         await _appList.EnsureLoadedAsync();
 
         var tiles = await Task.Run(() =>
@@ -204,6 +242,9 @@ public partial class HomeViewModel : ObservableObject
         Recent = new ObservableCollection<LuaTileViewModel>(recent);
         foreach (var t in recent) _ = t.EnsureResolvedAsync(_appInfo, _covers); // warm covers
     }
+
+    internal static int CountGames(string dir) => Directory.EnumerateFiles(dir, "*.lua")
+        .Count(path => long.TryParse(Path.GetFileNameWithoutExtension(path), out _));
 
     private void RefreshAccount()
     {

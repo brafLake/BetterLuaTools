@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -12,10 +12,18 @@ namespace LuaToolsGui.Services;
 
 public class AuthService
 {
-    private static readonly string AuthFile = Path.Combine(
+    private readonly string AuthFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "auth.dat");
 
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(30));
+
+    public AuthService() { }
+
+    internal AuthService(string authFile, HttpMessageHandler handler)
+    {
+        AuthFile = authFile;
+        _http = new HttpClient(handler);
+    }
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
     private string? _accessToken;
@@ -65,15 +73,24 @@ public class AuthService
         }
         try
         {
-            await RefreshAsync();
+            // Behind the same lock as every other call: a refresh token works only once, so a second
+            // refresh started beside this one was rejected and signed the person out.
+            await GetValidAccessTokenAsync();
             AuthStateChanged?.Invoke();
             return true;
         }
-        catch
+        catch (AuthException ex) when (IsRejection(ex))
         {
             ClearSession(); // revoked/expired. Fall back to guest
             AuthStateChanged?.Invoke();
             return false;
+        }
+        catch
+        {
+            // No network yet, a timeout or a server error says nothing about the session: keep it,
+            // the next call that needs a token refreshes again.
+            AuthStateChanged?.Invoke();
+            return IsSignedIn;
         }
     }
 
@@ -240,20 +257,63 @@ public class AuthService
         if (_expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2))
         {
             await _refreshLock.WaitAsync();
+            bool rejected = false;
             try
             {
+                // The one ahead in the queue may have found the session revoked.
+                if (_refreshToken is null) throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
                 if (_expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2))
                     await RefreshAsync();
+            }
+            catch (AuthException ex) when (IsRejection(ex))
+            {
+                // Revoked while running: say so now instead of showing "signed in" until a restart. A
+                // session somebody else saved in the file meanwhile is left there.
+                string? saved = LoadStored()?.RefreshToken;
+                ClearSession(deleteFile: saved is null || saved == _refreshToken);
+                rejected = true;
+                throw;
             }
             finally
             {
                 _refreshLock.Release();
+                if (rejected) AuthStateChanged?.Invoke();
             }
         }
         return _accessToken!;
     }
 
+    private static bool IsRejection(AuthException ex) =>
+        ex.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    /// <summary>A refresh token works only once, and the original LuaTools keeps its session in the same file.
+    /// When it renewed the session first, the one it saved is used, instead of signing the person out.</summary>
     private async Task RefreshAsync()
+    {
+        if (AdoptSavedSession() && StillValid) return;
+        try { await RequestRefreshAsync(); }
+        catch (AuthException ex) when (IsRejection(ex) && AdoptSavedSession())
+        {
+            if (!StillValid) await RequestRefreshAsync();
+        }
+    }
+
+    private bool StillValid => _expiresAt > DateTimeOffset.UtcNow.AddMinutes(2);
+
+    /// <summary>Take over the saved session if it is a newer one of the same account.</summary>
+    private bool AdoptSavedSession()
+    {
+        StoredAuth? saved = LoadStored();
+        if (saved is null || string.IsNullOrEmpty(saved.RefreshToken) || string.IsNullOrEmpty(saved.AccessToken)
+            || saved.RefreshToken == _refreshToken || saved.ExpiresAt <= _expiresAt
+            || !string.Equals(saved.Email, Email, StringComparison.OrdinalIgnoreCase)) return false;
+        _accessToken = saved.AccessToken;
+        _refreshToken = saved.RefreshToken;
+        _expiresAt = saved.ExpiresAt;
+        return true;
+    }
+
+    private async Task RequestRefreshAsync()
     {
         var req = new HttpRequestMessage(HttpMethod.Post, $"{AppConfig.SupabaseUrl}/auth/v1/token?grant_type=refresh_token")
         {
@@ -266,7 +326,8 @@ public class AuthService
         var res = await _http.SendAsync(req);
         string body = await res.Content.ReadAsStringAsync();
         if (!res.IsSuccessStatusCode)
-            throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode));
+            throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode))
+            { Status = res.StatusCode };
 
         var session = JsonSerializer.Deserialize<SupabaseSession>(body)
                       ?? throw new AuthException(Resources.Strings.Auth_Err_RefreshEmpty);
@@ -307,16 +368,17 @@ public class AuthService
         });
     }
 
-    private void ClearSession()
+    private void ClearSession(bool deleteFile = true)
     {
         _accessToken = null;
         _refreshToken = null;
         _expiresAt = default;
         DisplayName = Email = AvatarUrl = null;
-        try { File.Delete(AuthFile); } catch { /* best effort */ }
+        if (deleteFile)
+            try { File.Delete(AuthFile); } catch { /* best effort */ }
     }
 
-    private static StoredAuth? LoadStored()
+    private StoredAuth? LoadStored()
     {
         try
         {
@@ -330,7 +392,7 @@ public class AuthService
         }
     }
 
-    private static void SaveStored(StoredAuth auth)
+    private void SaveStored(StoredAuth auth)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(AuthFile)!);
         byte[] enc = ProtectedData.Protect(
@@ -379,9 +441,13 @@ public class AuthService
         </style></head>
         <body><div class="card">
           <h1>{{(ok ? "Signed in!" : "Sign-in failed")}}</h1>
-          <p>{{(ok ? "You can close this tab and return to LuaTools." : WebUtility.HtmlEncode(error ?? "Please try again from the app."))}}</p>
+          <p>{{(ok ? "You can close this tab and return to BetterLuaTools." : WebUtility.HtmlEncode(error ?? "Please try again from the app."))}}</p>
         </div></body></html>
         """;
 }
 
-public class AuthException(string message) : Exception(message);
+public class AuthException(string message) : Exception(message)
+{
+    /// <summary>The server's answer, when there was one.</summary>
+    public HttpStatusCode? Status { get; init; }
+}
