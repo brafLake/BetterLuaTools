@@ -41,7 +41,9 @@ public static class Program
         Services.BetterLuaToolsBootstrap.RunOnStartup(
             background: args.Contains(Services.AppUpdateWatcher.BackgroundArg, StringComparer.OrdinalIgnoreCase)
                 || (args.Contains(Services.UpdateService.TriedArg) && Services.BetterLuaToolsBootstrap.SteamInUse()),
-            welcomeAhead: args.Length == 0 && !new Services.CacheService().OnboardingComplete);
+            welcomeAhead: args.Length == 0 && (!new Services.CacheService().OnboardingComplete
+                // A retired mode brings the welcome screen back (see ModeMigration, applied later).
+                || Services.ModeMigration.Migrate(new Services.SettingsService().SelectedMode).ResetOnboarding));
 
         // Set the UI culture before any WPF element is created, so x:Static resource lookups (which
         // resolve once at parse time) pick up the right language from the first frame.
