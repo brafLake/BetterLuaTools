@@ -102,8 +102,9 @@ BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to i
    deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
    `luatools://` links open the installed copy when there is one; the portable copy takes them only
    when no other copy that still exists has them.
-4. To remove a portable copy, **first** restore Steam's original files. The helper lives inside the
-   extracted folder, so run it (as administrator) before deleting anything:
+4. To remove a portable copy, **first** uninstall the store plugin in the program (nothing else removes
+   it from Steam) and restore Steam's original files. The helper lives inside the extracted folder, so
+   run it (as administrator) before deleting anything:
    ```powershell
    powershell -ExecutionPolicy Bypass -File "<extracted>\current\btl\restore-steam.ps1"
    ```

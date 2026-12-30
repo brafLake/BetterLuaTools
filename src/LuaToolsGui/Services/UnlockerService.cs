@@ -138,6 +138,19 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     public async Task<ModeInstallResult> InstallAsync(
         UnlockerMode mode, IProgress<double?>? progress = null, CancellationToken ct = default)
     {
+        Interlocked.Increment(ref _installing);
+        try { return await InstallCoreAsync(mode, progress, ct); }
+        finally { Interlocked.Decrement(ref _installing); }
+    }
+
+    private int _installing;
+
+    /// <summary>A mode is being installed. Restarting now could leave its files half placed.</summary>
+    public bool IsWorking => Volatile.Read(ref _installing) > 0;
+
+    private async Task<ModeInstallResult> InstallCoreAsync(
+        UnlockerMode mode, IProgress<double?>? progress, CancellationToken ct)
+    {
         var def = Def(mode);
 
         // Custom: selecting it is the whole operation. Nothing is downloaded, nothing is written to

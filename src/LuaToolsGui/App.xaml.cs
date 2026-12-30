@@ -116,7 +116,9 @@ public partial class App : Application
         var window = _host.Services.GetRequiredService<MainWindow>();
         return new(
             WindowOpen: window.IsVisible && window.WindowState != WindowState.Minimized,
-            Busy: _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>().HasWork,
+            Busy: _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>().HasWork
+                || _host.Services.GetRequiredService<PluginInstallerService>().IsWorking
+                || _host.Services.GetRequiredService<UnlockerService>().IsWorking,
             GameRunning: AppUpdateWatcher.GameRunning());
     }
 

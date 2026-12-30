@@ -328,6 +328,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     // and fills the same folder.
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
 
+    /// <summary>An install or removal is running. Restarting now could leave Steam closed and files half placed.</summary>
+    public bool IsWorking => _oneAtATime.CurrentCount == 0;
+
     private async Task<(bool ok, string? error)> InstallCoreAsync(IProgress<double?>? progress, CancellationToken ct,
         bool mayCloseSteam)
     {
