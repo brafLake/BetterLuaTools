@@ -736,6 +736,7 @@ public partial class App : Application
         var download = _host.Services.GetRequiredService<DownloadViewModel>();
         var manage = _host.Services.GetRequiredService<ManageViewModel>();
         var fixes = _host.Services.GetRequiredService<FixesViewModel>();
+        var settingsVm = _host.Services.GetRequiredService<SettingsViewModel>();
 
         switch (action)
         {
@@ -756,7 +757,12 @@ public partial class App : Application
                             // store plugin) may have queued more; exiting now would cancel them mid-flight.
                             var queue = _host.Services.GetRequiredService<Services.Downloads.DownloadQueue>();
                             if (_exitAfterSilentInstall && queue.ActiveCount == 0)
-                                _ = Task.Delay(6000).ContinueWith(_ => Dispatcher.Invoke(Shutdown));
+                                _ = Task.Delay(6000).ContinueWith(_ => Dispatcher.Invoke(() =>
+                                {
+                                    // Opened, asked to stay or given more work meanwhile: it is in use.
+                                    if (!window.IsVisible && !Program.SessionTrayLock
+                                        && !settingsVm.MinimizeToTray && !queue.HasWork) Shutdown();
+                                }));
                         }));
                 }
                 else
