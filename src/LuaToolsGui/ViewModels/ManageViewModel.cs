@@ -804,22 +804,24 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
             if (d.ReleaseYear is { } y) years.Add(y);
         }
 
-        RebuildOptionList(TypeOptions, types);
-        RebuildOptionList(GenreOptions, genres);
-        RebuildOptionList(YearOptions, years.OrderByDescending(y => y).Select(y => y.ToString()));
+        RebuildOptionList(TypeOptions, types, SelectedType);
+        RebuildOptionList(GenreOptions, genres, SelectedGenre);
+        RebuildOptionList(YearOptions, years.OrderByDescending(y => y).Select(y => y.ToString()), SelectedYear);
     }
 
     /// <summary>Sync a dropdown's options to <paramref name="values"/> WITHOUT a full Clear(). Clearing
     /// drops the ComboBox's bound SelectedItem (which made Type/Genre/Year render blank). "Any" stays
-    /// at index 0; we add new values and remove stale ones in place.</summary>
-    private static void RebuildOptionList(ObservableCollection<string> target, IEnumerable<string> values)
+    /// at index 0; we add new values and remove stale ones in place. The chosen one stays even when stale:
+    /// removing it would blank the box and leave a filter that matches nothing.</summary>
+    internal static void RebuildOptionList(ObservableCollection<string> target, IEnumerable<string> values,
+        string selected)
     {
         var wanted = values.ToList();
         if (target.Count == 0 || target[0] != AnyOption) target.Insert(0, AnyOption);
 
         // Remove options no longer present (skip index 0 = "Any").
         for (int i = target.Count - 1; i >= 1; i--)
-            if (!wanted.Contains(target[i]))
+            if (!wanted.Contains(target[i]) && target[i] != selected)
                 target.RemoveAt(i);
 
         // Add any new ones (append; order is best-effort).
