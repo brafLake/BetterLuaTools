@@ -177,7 +177,7 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
     internal static void SwapIn(string exe, string unpacked)
     {
         string bak = exe + ".bak";
-        if (!File.Exists(bak)) File.Copy(exe, bak);
+        if (!File.Exists(bak)) AtomicFile.Copy(exe, bak); // a torn one would be kept as the original for ever
         File.Move(unpacked, exe, overwrite: true);
     }
 
