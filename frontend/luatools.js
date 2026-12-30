@@ -2609,8 +2609,9 @@
   // Helper: show a Steam-style popup with a 10s loading bar (custom UI)
   function showTestPopup() {
     const operation = runState.operation;
-    // Avoid duplicates
-    if (document.querySelector(".luatools-overlay")) return;
+    // Only one add runs at a time, so a popup still here is a finished one, and its button belongs to it.
+    const old = document.querySelector(".luatools-overlay");
+    if (old) old.remove();
     // Close settings popup if open so modals don't overlap
     try {
       const s = document.querySelector(".luatools-settings-overlay");
