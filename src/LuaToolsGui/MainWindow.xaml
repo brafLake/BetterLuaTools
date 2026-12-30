@@ -124,12 +124,16 @@
                             HorizontalAlignment="Stretch"
                             Appearance="Primary"
                             Command="{Binding SignInCommand}"
-                            Content="{x:Static res:Strings.Nav_SignInDiscord}"
                             Icon="{ui:SymbolIcon Person24}"
-                            Visibility="{Binding IsSigningIn, Converter={StaticResource InverseBoolToVis}}" />
-                        <StackPanel
+                            Visibility="{Binding IsSigningIn, Converter={StaticResource InverseBoolToVis}}">
+                            <!-- The pane is narrow: longer languages take a second line instead of being cut. -->
+                            <TextBlock
+                                Text="{x:Static res:Strings.Nav_SignInDiscord}"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                        </ui:Button>
+                        <DockPanel
                             HorizontalAlignment="Center"
-                            Orientation="Horizontal"
                             Visibility="{Binding IsSigningIn, Converter={StaticResource BoolToVis}}">
                             <ui:ProgressRing
                                 Width="16"
@@ -140,8 +144,9 @@
                                 VerticalAlignment="Center"
                                 FontSize="11.5"
                                 Foreground="#9ca3af"
-                                Text="{x:Static res:Strings.Nav_WaitingForBrowser}" />
-                        </StackPanel>
+                                Text="{x:Static res:Strings.Nav_WaitingForBrowser}"
+                                TextWrapping="Wrap" />
+                        </DockPanel>
                         <TextBlock
                             Margin="2,8,0,0"
                             FontSize="11.5"

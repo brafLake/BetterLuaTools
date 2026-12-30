@@ -60,25 +60,26 @@
                 TextWrapping="Wrap"
                 Text="{x:Static res:Strings.RyuuIntro_Note}" />
 
-            <StackPanel
-                Margin="0,18,0,0"
-                Orientation="Horizontal"
+            <!-- Wraps: in the longer languages the three did not fit in one line and the first was cut. -->
+            <WrapPanel
+                Margin="0,10,0,0"
                 HorizontalAlignment="Right">
                 <ui:Button
+                    Margin="8,8,0,0"
                     Appearance="Primary"
                     Click="OnConnectClick"
                     Content="{x:Static res:Strings.RyuuIntro_Connect}"
                     Icon="{ui:SymbolIcon Globe24}" />
                 <ui:Button
-                    Margin="8,0,0,0"
+                    Margin="8,8,0,0"
                     Click="OnOpenSettingsClick"
                     Content="{x:Static res:Strings.RyuuIntro_OpenSettings}"
                     Icon="{ui:SymbolIcon Settings24}" />
                 <ui:Button
-                    Margin="8,0,0,0"
+                    Margin="8,8,0,0"
                     Click="OnCloseClick"
                     Content="{x:Static res:Strings.RyuuIntro_Close}" />
-            </StackPanel>
+            </WrapPanel>
         </StackPanel>
     </Grid>
 </ui:FluentWindow>
