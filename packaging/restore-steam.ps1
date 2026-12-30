@@ -204,10 +204,18 @@ try {
 
     # Back to the folder the files came from, whatever Windows has registered now.
     $originFile = Join-Path $BackupDir 'steam-dir.txt'
+    $recorded = $false
     if (-not $SteamDir -and (Test-Path -LiteralPath $originFile -PathType Leaf)) {
         $SteamDir = [IO.File]::ReadAllText($originFile).Trim()
+        $recorded = $true
     }
     $steamRoot = Resolve-SteamInstallDir -Explicit $SteamDir
+    # The recorded folder has no Steam any more: it was moved, our DLLs with it. patch-steam.ps1 only rewrites
+    # the record when it has something to patch, so a moved Steam may never have been recorded.
+    if (-not $steamRoot -and $recorded) {
+        $found = Resolve-SteamInstallDir -Explicit ''
+        if ($found -and (Test-OurDll (Join-Path $found 'OpenSteamTool.dll'))) { $steamRoot = $found }
+    }
     if (-not $steamRoot) {
         Write-Log 'Steam nao encontrada para restaurar o BetterSteamTools.'
         exit 4
