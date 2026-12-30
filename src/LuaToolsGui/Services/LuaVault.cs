@@ -240,7 +240,7 @@ public class LuaVault
         try
         {
             string path = VariantPath(appId, hash);
-            return File.Exists(path) ? File.ReadAllText(path) : "";
+            return File.Exists(path) ? LuaEditor.ReadText(path) : "";
         }
         catch { return ""; }
     }
@@ -251,7 +251,7 @@ public class LuaVault
         try
         {
             string? path = LivePath(appId);
-            return path is not null && File.Exists(path) ? File.ReadAllText(path) : "";
+            return path is not null && File.Exists(path) ? LuaEditor.ReadText(path) : "";
         }
         catch { return ""; }
     }
@@ -486,7 +486,7 @@ public class LuaVault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            AtomicFile.WriteAllText(live, text);
+            AtomicFile.WriteAllBytes(live, LuaEditor.ToBytes(text, IsAnsiFile(live)));
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;
@@ -503,7 +503,7 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            File.WriteAllBytes(tmp, LuaEditor.ToBytes(text, IsAnsiFile(LivePath(appId))));
             var variant = Capture(appId, tmp, LuaVariantKind.Preset);
             if (variant is null) return null;
 
@@ -533,6 +533,9 @@ public class LuaVault
         catch { return null; }
         finally { try { File.Delete(tmp); } catch { /* best effort */ } }
     }
+
+    private static bool IsAnsiFile(string? path) =>
+        path is not null && File.Exists(path) && LuaEditor.IsAnsi(File.ReadAllBytes(path));
 
     // ── In-place editing ────────────────────────────────────────────
 
@@ -569,7 +572,7 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            File.WriteAllBytes(tmp, LuaEditor.ToBytes(text, IsAnsiFile(VariantPath(appId, oldHash))));
             string newHash = HashFile(tmp);
 
             LuaVariant result;

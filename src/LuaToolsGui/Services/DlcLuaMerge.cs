@@ -19,12 +19,13 @@ internal static partial class DlcLuaMerge
     public static byte[] SwitchOn(byte[] old, IReadOnlySet<long> ids)
     {
         if (ids.Count == 0) return old;
-        var lines = Encoding.UTF8.GetString(old).Split('\n');
+        bool ansi = LuaEditor.IsAnsi(old);
+        var lines = (ansi ? Encoding.Latin1 : Encoding.UTF8).GetString(old).Split('\n');
         for (int i = 0; i < lines.Length; i++)
             if (SwitchedOffRegex().Match(lines[i]) is { Success: true } m
                 && long.TryParse(m.Groups[2].Value, out long id) && ids.Contains(id))
                 lines[i] = m.Groups[1].Value + lines[i][m.Length..];
-        return Encoding.UTF8.GetBytes(string.Join('\n', lines));
+        return LuaEditor.ToBytes(string.Join('\n', lines), ansi);
     }
 
     /// <param name="old">The live file, byte for byte.</param>

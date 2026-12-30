@@ -1,4 +1,7 @@
+using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
 
 namespace LuaToolsGui.Services;
 
@@ -23,6 +26,23 @@ namespace LuaToolsGui.Services;
 /// </summary>
 public static class LuaEditor
 {
+    /// <summary>A lua saved in an 8-bit code page (Windows-1252, GBK...). Reading it as UTF-8 and writing it
+    /// back would turn every accented or non-Latin character into U+FFFD.</summary>
+    internal static bool IsAnsi(byte[] bytes) =>
+        bytes is not ([0xFF, 0xFE, ..] or [0xFE, 0xFF, ..] or [0xEF, 0xBB, 0xBF, ..]) && !Utf8.IsValid(bytes);
+
+    /// <summary>The text of a lua. An 8-bit one is read as Latin-1, which maps each byte to one character, so
+    /// <see cref="ToBytes"/> gives the same bytes back.</summary>
+    internal static string ReadText(string path)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        return IsAnsi(bytes) ? Encoding.Latin1.GetString(bytes) : File.ReadAllText(path);
+    }
+
+    /// <summary>Edited text as bytes: Latin-1 when it came from an 8-bit file and still fits, else UTF-8.</summary>
+    internal static byte[] ToBytes(string text, bool ansi) =>
+        ansi && text.All(c => c <= 0xFF) ? Encoding.Latin1.GetBytes(text) : new UTF8Encoding(false).GetBytes(text);
+
     // A line's leading "--" (with optional space), captured so it can be stripped or re-added while
     // preserving the original indentation.
     private const string CommentPrefix = @"^(?<indent>\s*)(?<comment>--\s*)?";

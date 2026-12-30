@@ -160,8 +160,9 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         if (AutoUpdate && !forceLocked)
         {
-            string lua = File.ReadAllText(sourceLuaPath);
-            AtomicFile.WriteAllText(dest, CommentOutManifestPins(lua));
+            bool ansi = LuaEditor.IsAnsi(File.ReadAllBytes(sourceLuaPath));
+            string lua = LuaEditor.ReadText(sourceLuaPath);
+            AtomicFile.WriteAllBytes(dest, LuaEditor.ToBytes(CommentOutManifestPins(lua), ansi));
         }
         else
         {
