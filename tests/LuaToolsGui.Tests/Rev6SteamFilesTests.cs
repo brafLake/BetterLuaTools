@@ -37,4 +37,23 @@ public sealed class Rev6SteamFilesTests : IDisposable
         Assert.Equal(VdfType.Int32, after.Find("ownsdlc")!.Type);
         Assert.Equal("32", after.GetText("osarch"));
     }
+
+    [Fact]
+    public void Saving_playtime_keeps_bytes_that_are_not_UTF8()
+    {
+        string config = Path.Combine(_dir, "userdata", "1", "config");
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(Path.Combine(_dir, "config"));
+        File.WriteAllText(Path.Combine(_dir, "config", "loginusers.vdf"),
+            "\"users\" { \"76561197960265729\" { \"MostRecent\" \"1\" } }");
+        const string head = "\"UserLocalConfigStore\" { \"friends\" { \"name\" \"";
+        const string tail = "\" } \"Software\" { \"Valve\" { \"Steam\" { \"apps\" { \"10\" { \"Playtime\" \"5\" } } } } } }";
+        byte[] Make(string minutes) => [.. Encoding.ASCII.GetBytes(head), 0xC3, 0xFF, .. Encoding.ASCII.GetBytes(tail.Replace("\"5\"", $"\"{minutes}\""))];
+        string file = Path.Combine(config, "localconfig.vdf");
+        File.WriteAllBytes(file, Make("5"));
+
+        Assert.Null(new PlaytimeService(() => _dir, () => false).SetMinutes(10, 90));
+
+        Assert.Equal(Make("90"), File.ReadAllBytes(file));
+    }
 }
