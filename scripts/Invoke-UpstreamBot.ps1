@@ -220,7 +220,9 @@ if ($appNew) {
     Write-Step "[..] LuaTools $AppTag juntado, conflitos: $(if ($conflicts) { $conflicts -join ', ' } else { 'nenhum' })"
     Write-Text $appChanges (Limit ((Invoke-Git $repo @('log', '--stat', '--format=%h %ad %s', '--date=short', "$old..refs/btl/app")).Text +
         "`n`n" + (Invoke-Git $repo @('diff', $old, 'refs/btl/app', '--', 'src', 'frontend', 'tests')).Text) 600000)
-    [void](Invoke-Editor $repo $appAllowed (@"
+    # A conflict outside the usual folders (.gitignore, LICENSE...) has to be resolved too, or no run ever ends.
+    $allowed = (@($appAllowed) + @($conflicts | ForEach-Object { '^' + [regex]::Escape($_) + '$' })) -join '|'
+    [void](Invoke-Editor $repo $allowed (@"
 This folder is BetterLuaTools (C#/.NET 8 WPF app plus JavaScript in frontend/). Upstream LuaTools $AppTag was just
 merged into it. The file $AiFolder/app-changes.txt has what upstream changed since our last merge.
 $(if ($conflicts) { "Resolve the conflict markers in: " + ($conflicts -join ', ') + "." } else { "Git found no conflicts." })
