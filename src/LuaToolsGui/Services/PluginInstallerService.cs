@@ -382,13 +382,14 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             var previous = ReadManifest();
 
             // 1) Frontend → %AppData%\LuaToolsGui\plugin (fresh).
-            if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
-            Directory.CreateDirectory(FrontendDir);
-            if (previous is not null) WriteManifest(previous); // anything below can fail
-            ZipFile.ExtractToDirectory(zipPath, FrontendDir);
-            NormalizeFrontendLayout();
-            if (!File.Exists(LuatoolsJsPath))
+            // Unpacked apart first: a full disk or a damaged zip must leave the working plugin alone.
+            string fresh = Path.Combine(tmp, "plugin");
+            ZipFile.ExtractToDirectory(zipPath, fresh);
+            NormalizeFrontendLayout(fresh);
+            if (!File.Exists(Path.Combine(fresh, "public", "luatools.js")))
                 return (false, Resources.Strings.Plugin_Err_NoLuatoolsJs);
+            ReplaceFolder(fresh, FrontendDir);
+            if (previous is not null) WriteManifest(previous); // anything below can fail
 
             // Get the frontend live in THIS running process immediately. Don't wait on the Steam restart
             // below. A relaunched LuaTools.exe would hit the single-instance mutex against this very
@@ -666,17 +667,48 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         catch { /* best effort */ }
     }
 
-    /// <summary>If plugin.zip wrapped everything in a single top-level folder, hoist that folder's contents
-    /// up so <c>public/luatools.js</c> sits directly under FrontendDir.</summary>
-    private static void NormalizeFrontendLayout()
+    /// <summary>Put a complete new folder in the place of the old one, which comes back when that fails.</summary>
+    internal static void ReplaceFolder(string fresh, string target)
     {
-        if (Directory.Exists(Path.Combine(FrontendDir, "public"))) return;
-        foreach (var sub in Directory.GetDirectories(FrontendDir))
+        string next = target + ".new", old = target + ".old";
+        foreach (string left in new[] { next, old })
+            if (Directory.Exists(left)) Directory.Delete(left, recursive: true);
+        // Copied beside it first, since the temp folder can be on another drive.
+        Directory.CreateDirectory(next);
+        foreach (string dir in Directory.EnumerateDirectories(fresh, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(next, Path.GetRelativePath(fresh, dir)));
+        foreach (string file in Directory.EnumerateFiles(fresh, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(next, Path.GetRelativePath(fresh, file)));
+
+        if (Directory.Exists(target)) MoveFolder(target, old);
+        try { MoveFolder(next, target); }
+        catch
+        {
+            if (Directory.Exists(old)) MoveFolder(old, target);
+            throw;
+        }
+        try { if (Directory.Exists(old)) Directory.Delete(old, recursive: true); } catch { /* the next update clears it */ }
+    }
+
+    /// <summary>An antivirus reading a new file for a moment is enough for Windows to refuse the move.</summary>
+    private static void MoveFolder(string from, string to)
+    {
+        for (int attempt = 0; ; attempt++)
+            try { Directory.Move(from, to); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 15) { Thread.Sleep(200); }
+    }
+
+    /// <summary>If plugin.zip wrapped everything in a single top-level folder, hoist that folder's contents
+    /// up so <c>public/luatools.js</c> sits directly under it.</summary>
+    private static void NormalizeFrontendLayout(string root)
+    {
+        if (Directory.Exists(Path.Combine(root, "public"))) return;
+        foreach (var sub in Directory.GetDirectories(root))
         {
             if (!Directory.Exists(Path.Combine(sub, "public"))) continue;
             foreach (var entry in Directory.GetFileSystemEntries(sub))
             {
-                string dest = Path.Combine(FrontendDir, Path.GetFileName(entry));
+                string dest = Path.Combine(root, Path.GetFileName(entry));
                 if (Directory.Exists(entry)) Directory.Move(entry, dest);
                 else File.Move(entry, dest, overwrite: true);
             }
