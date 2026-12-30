@@ -164,13 +164,20 @@ jobs:
           git fetch -q out/update.bundle HEAD
           sha="$(git rev-parse FETCH_HEAD)"
           git merge-base --is-ancestor HEAD "$sha" || { echo "::error::The branch moved meanwhile; the next run starts over."; exit 1; }
-          if git diff --name-only HEAD "$sha" | grep -E '^(\.github|scripts)/'; then echo "::error::The update touches the automation."; exit 1; fi
+          git diff --quiet HEAD "$sha" -- .github scripts || { echo "::error::The update touches the automation."; exit 1; }
           d=out/dist
-          git push origin "$sha:refs/heads/bot/v$version"
+          # A run that stopped halfway left these behind, and they would stop every run after it.
+          [ "$(gh release view "btl-v$version" --json isDraft --jq .isDraft 2>/dev/null)" != true ] || gh release delete "btl-v$version" --yes
+          git push origin "+$sha:refs/heads/bot/v$version"
           gh release create "btl-v$version" "$d/BetterLuaTools-win-Setup.exe" "$d/BetterLuaTools-win-Portable.zip" \
             "$d/BetterLuaTools-$version-full.nupkg" "$d/RELEASES" "$d/releases.win.json" \
             --draft --target "$sha" --title "BetterLuaTools v$version" --notes-file out/notes.md
           # Everything is uploaded: now the branch moves and the release becomes visible.
           git push origin "$sha:refs/heads/$GITHUB_REF_NAME"
-          gh release edit "btl-v$version" --draft=false --latest
+          # The branch has moved: a release left as a draft now would never be offered again.
+          for try in 1 2 3 4 5; do
+            gh release edit "btl-v$version" --draft=false --latest && break
+            [ "$try" != 5 ]
+            sleep 30
+          done
           git push origin --delete "bot/v$version"

@@ -33,6 +33,77 @@ function commit(dir, files) {
   return git(dir, 'rev-parse', 'HEAD');
 }
 
+// The shell script of the publish job, run against a local repository and a stand-in for gh.
+function publish(t, change, { leftover = false, editFails = 0 } = {}) {
+  const yml = read('.github/workflows/upstream-bot.yml');
+  const script = yml.slice(yml.lastIndexOf('      - run: |\n') + '      - run: |\n'.length).replace(/^ {10}/gm, '');
+  const dir = temp(t);
+  const origin = path.join(dir, 'origin.git'), work = path.join(dir, 'work'), made = path.join(dir, 'made');
+  for (const d of [origin, work, made]) fs.mkdirSync(d);
+  git(origin, 'init', '-q', '--bare', '-b', 'betterluatools');
+  git(work, 'init', '-q', '-b', 'betterluatools');
+  const base = commit(work, { 'scripts/a.ps1': 'one\ntwo\nthree\n', 'src/b.cs': 'b\n' });
+  git(work, 'remote', 'add', 'origin', origin);
+  git(work, 'push', '-q', 'origin', 'betterluatools');
+  if (leftover) {
+    git(work, 'checkout', '-q', '-b', 'old');
+    commit(work, { 'src/b.cs': 'an earlier run\n' });
+    git(work, 'push', '-q', 'origin', 'old:refs/heads/bot/v1.0.1');
+    git(work, 'checkout', '-q', 'betterluatools');
+  }
+  change(work);
+  git(work, 'add', '-A');
+  git(work, 'commit', '-q', '-m', 'update');
+  git(work, 'bundle', 'create', path.join(dir, 'update.bundle'), 'HEAD', '^' + base);
+  git(work, 'reset', '-q', '--hard', base);
+  write(work, 'out/version', '1.0.1');
+  fs.copyFileSync(path.join(dir, 'update.bundle'), path.join(work, 'out/update.bundle'));
+  const calls = path.join(dir, 'calls').replace(/\\/g, '/');
+  const stub = `gh() {
+    echo "$*" >> '${calls}'
+    case "$2" in
+      view) ${leftover ? 'echo true' : 'return 1'} ;;
+      edit) [ "$(grep -c '^release edit' '${calls}')" -gt ${editFails} ] ;;
+    esac
+  }
+  sleep() { :; }
+  GITHUB_REF_NAME=betterluatools
+  `;
+  const r = spawnSync(bash, ['-c', stub + script], { cwd: work, encoding: 'utf8' });
+  return { code: r.status, out: r.stdout + r.stderr, calls: fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8') : '',
+    moved: git(origin, 'rev-parse', 'betterluatools') !== base };
+}
+const ordinary = work => write(work, 'src/b.cs', 'new\n');
+
+test('an update is published', t => {
+  const r = publish(t, ordinary);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.moved);
+  assert.match(r.calls, /release edit btl-v1\.0\.1 --draft=false --latest/);
+  assert.doesNotMatch(r.calls, /release delete/);
+});
+
+test('a script moved somewhere else still counts as touching the automation', t => {
+  const r = publish(t, work => fs.renameSync(path.join(work, 'scripts/a.ps1'), path.join(work, 'src/a.ps1')));
+  assert.notEqual(r.code, 0, r.out);
+  assert.ok(!r.moved);
+  assert.equal(r.calls, '');
+});
+
+test('what a run that stopped halfway left behind does not stop the next one', t => {
+  const r = publish(t, ordinary, { leftover: true });
+  assert.equal(r.code, 0, r.out);
+  assert.ok(r.moved);
+  assert.match(r.calls, /release delete btl-v1\.0\.1 --yes\nrelease create/);
+});
+
+test('making the release visible is tried again, and a run that cannot fails', t => {
+  assert.equal(publish(t, ordinary, { editFails: 2 }).code, 0);
+  const r = publish(t, ordinary, { editFails: 9 });
+  assert.notEqual(r.code, 0, r.out);
+  assert.equal(r.calls.match(/release edit/g).length, 5);
+});
+
 // Invoke-Editor of the bot, with an AI that edits nothing.
 test('a configuration file upstream brought is not taken for an edit of the AI', windows, t => {
   const dir = temp(t);
