@@ -713,4 +713,5 @@ Cela utilise un des téléchargements du jour.</value></data>
 {1}
 
 Aucun téléchargement n'est utilisé.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Ajouté le {0}</value></data>
 </root>

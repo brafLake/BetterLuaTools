@@ -713,4 +713,5 @@ Steam\config\stplug-in から .lua ファイルを削除します。</value></da
 {1}
 
 ダウンロード回数は使いません。</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>追加日 {0}</value></data>
 </root>

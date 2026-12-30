@@ -713,4 +713,5 @@ Det bruger en af dagens downloads.</value></data>
 {1}
 
 Der bruges ingen download.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Tilføjet {0}</value></data>
 </root>

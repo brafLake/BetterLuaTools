@@ -713,4 +713,5 @@
 {1}
 
 不會使用下載次數。</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>新增於 {0}</value></data>
 </root>

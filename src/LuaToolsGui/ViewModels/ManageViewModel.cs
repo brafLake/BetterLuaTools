@@ -15,11 +15,12 @@ public partial class LuaTileViewModel : ObservableObject
     public long AppId { get; }
     public string FilePath { get; }
     public DateTime AddedAt { get; }
-    // Invariant culture so the month is always the 3-letter abbreviation ("Jun", not "June" or a
-    // localized long form), 2-digit year ("'26"). Keeps the combined "Added … • Released …" line
-    // short enough to fit the card.
-    public string AddedLabel =>
-        "Added " + AddedAt.ToString(@"MMM d, \'yy", System.Globalization.CultureInfo.InvariantCulture);
+    // English keeps the 3-letter month and 2-digit year ("Jun 5, '26"); other languages use their own
+    // short date. Keeps the combined "Added … • Released …" line short enough to fit the card.
+    public string AddedLabel => string.Format(Resources.Strings.Manage_Added,
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en"
+            ? AddedAt.ToString(@"MMM d, \'yy", System.Globalization.CultureInfo.InvariantCulture)
+            : AddedAt.ToString("d", System.Globalization.CultureInfo.CurrentCulture));
 
     /// <summary>Steam release date for the card (e.g. "Released Feb 24, 2022"), or "" until details
     /// are cached. Set by <see cref="UpdateReleaseLabel"/> once the appdetails blob is available.</summary>
@@ -57,7 +58,7 @@ public partial class LuaTileViewModel : ObservableObject
         // Shorten a 4-digit year to 2 digits ("May 26, 2025" → "May 26, '25") to keep the combined
         // line on one row. Leaves non-date wording ("Coming soon") untouched.
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\b(19|20)(\d{2})\b", "'$2");
-        ReleaseLabel = $"Released {text}";
+        ReleaseLabel = string.Format(Resources.Strings.Add_Released, text);
     }
 
     /// <summary>Raised when IsSelected changes so the page can update its selection count/bar.</summary>

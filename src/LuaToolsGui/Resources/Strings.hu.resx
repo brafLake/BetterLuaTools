@@ -713,4 +713,5 @@ Ez elhasznál egyet a mai letöltésekből.</value></data>
 {1}
 
 Nem használ letöltést.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Hozzáadva: {0}</value></data>
 </root>

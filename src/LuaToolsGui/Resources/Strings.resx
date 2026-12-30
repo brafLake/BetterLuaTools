@@ -748,4 +748,5 @@ This uses one of today's downloads.</value></data>
 {1}
 
 No download is used.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Added {0}</value></data>
 </root>

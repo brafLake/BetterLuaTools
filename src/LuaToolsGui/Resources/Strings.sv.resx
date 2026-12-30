@@ -713,4 +713,5 @@ Det använder en av dagens nedladdningar.</value></data>
 {1}
 
 Ingen nedladdning används.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Tillagt {0}</value></data>
 </root>

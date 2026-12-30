@@ -713,4 +713,5 @@ Bu, bugünkü indirmelerden birini kullanır.</value></data>
 {1}
 
 İndirme hakkı kullanılmaz.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Eklenme: {0}</value></data>
 </root>

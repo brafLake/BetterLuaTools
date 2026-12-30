@@ -713,4 +713,5 @@ Das verbraucht einen der heutigen Downloads.</value></data>
 {1}
 
 Es wird kein Download verbraucht.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Hinzugefügt {0}</value></data>
 </root>

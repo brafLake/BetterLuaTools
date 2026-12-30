@@ -713,4 +713,5 @@ Esto gasta una descarga de hoy.</value></data>
 {1}
 
 No gasta ninguna descarga.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Añadido el {0}</value></data>
 </root>

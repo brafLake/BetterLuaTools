@@ -713,4 +713,5 @@
 {1}
 
 Загрузки не расходуются.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Добавлено {0}</value></data>
 </root>

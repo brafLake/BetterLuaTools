@@ -733,4 +733,5 @@
 {1}
 
 不消耗下载次数。</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>添加于 {0}</value></data>
 </root>

@@ -713,4 +713,5 @@ Isso usa um download do dia.</value></data>
 {1}
 
 Não usa download.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Adicionado em {0}</value></data>
 </root>

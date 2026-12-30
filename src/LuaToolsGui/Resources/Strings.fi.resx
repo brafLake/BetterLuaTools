@@ -713,4 +713,5 @@ Tämä käyttää yhden tämän päivän latauksista.</value></data>
 {1}
 
 Latauksia ei kulu.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Lisätty {0}</value></data>
 </root>
