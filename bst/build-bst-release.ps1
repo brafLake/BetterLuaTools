@@ -201,7 +201,9 @@ if (-not (Test-Path -LiteralPath $built -PathType Leaf)) { throw "Saida do build
 # OpenSteamTool.dll writes its embedded copy into Steam's folder: it has to be that same official file.
 $latin = [Text.Encoding]::GetEncoding(28591)
 if (-not $latin.GetString([IO.File]::ReadAllBytes($built)).Contains($latin.GetString([IO.File]::ReadAllBytes($proxy)))) {
-    throw 'OpenSteamTool.dll nao leva dentro a dwmapi.dll original.'
+    throw ('OpenSteamTool.dll must carry, byte for byte, the file given in -DOST_PROXY_DLL (bst\dwmapi.dll, the official one) and ' +
+        'write it to the Steam folder when the one there differs. src/CMakeLists.txt has to embed the file OST_PROXY_DLL points to. ' +
+        'Embedding the dwmapi target built here is wrong: antivirus programs block it.')
 }
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $rel 'OpenSteamTool.dll') -Destination (Join-Path $outDir 'OpenSteamTool.dll') -Force

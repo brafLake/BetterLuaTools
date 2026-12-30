@@ -245,7 +245,9 @@ This folder is BetterSteamTools $dllName, a C++ DLL for Windows, with our patch 
 patch as it was (current.patch) and what upstream changed (dll-changes.txt).
 $(if ($conflicts) { "Resolve the conflict markers in: " + ($conflicts -join ', ') + "." } else { "Git found no conflicts." })
 Then check that our code still uses functions, structures and call order that exist and mean the same.
-"@) @($patchLf, $dllChanges))
+Everything current.patch does has to keep working, also where upstream moved or removed what it relied on.
+build-bst-release.ps1 is how the DLL is built and checked: every option it gives to cmake must still have its effect.
+"@) @($patchLf, $dllChanges, $buildScript))
 }
 function Save-Patch {
     if (-not $dllNew) { return }
@@ -309,12 +311,12 @@ function Repair {
         if ($lines.Count -lt 3) { $lines = @($failed.Lines | Select-Object -Last 120) }
         Write-Text $errorsFile ($lines -join "`n")
         if (-not $what) { throw "O nosso proprio codigo nao passou: $($failed.Name). $($lines -join ' ')" }
-        $dir = $repo; $allowed = $appAllowed
+        $dir = $repo; $allowed = $appAllowed; $files = @($errorsFile, $appChanges, $dllChanges)
         if ($failed.Dll) {
             if (-not $dllNew) { $r = $failed.Lines -join "`n"; Write-Host $r; throw 'A DLL que nao mudou deixou de compilar; o problema e do ambiente.' }
-            $dir = $src; $allowed = $dllAllowed
+            $dir = $src; $allowed = $dllAllowed; $files += $patchLf, $buildScript
         }
-        [void](Invoke-Editor $dir $allowed "After the update to $title this check fails: $($failed.Name). The output is in $AiFolder/errors.txt. Fix the cause." @($errorsFile, $appChanges, $dllChanges))
+        [void](Invoke-Editor $dir $allowed "After the update to $title this check fails: $($failed.Name). The output is in $AiFolder/errors.txt. Fix the cause." $files)
     }
 }
 Repair
