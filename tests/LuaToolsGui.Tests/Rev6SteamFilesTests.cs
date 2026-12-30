@@ -56,4 +56,16 @@ public sealed class Rev6SteamFilesTests : IDisposable
 
         Assert.Equal(Make("90"), File.ReadAllBytes(file));
     }
+
+    [Theory]
+    [InlineData(false, "3000000000")]
+    [InlineData(false, "-3000000000")]
+    [InlineData(true, "1e39")]
+    [InlineData(true, "NaN")]
+    public void A_stat_value_Steam_cannot_hold_is_refused(bool isFloat, string typed)
+    {
+        var row = new StatRowViewModel(new StatInfo(1, "s", "s", isFloat, 1, false, false));
+        row.Text = typed;
+        Assert.False(row.IsValid);
+    }
 }

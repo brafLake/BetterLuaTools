@@ -105,14 +105,16 @@ public partial class StatRowViewModel : ObservableObject
 
     [ObservableProperty][NotifyPropertyChangedFor(nameof(IsDirty), nameof(IsValid))] private string _text;
 
-    /// <summary>The typed value, or null if it isn't a number (or isn't a whole one for an int stat).</summary>
+    /// <summary>The typed value, or null if it isn't a number the stat can hold (a whole one for an int stat).</summary>
     public double? Parsed =>
         double.TryParse(Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double v)
         || double.TryParse(Text, NumberStyles.Float, CultureInfo.InvariantCulture, out v)
-            ? (Info.IsFloat || v == Math.Floor(v) ? v : null)
+            // Outside these ranges Steam's 32-bit value would get another number altogether.
+            ? ((Info.IsFloat ? Math.Abs(v) <= float.MaxValue
+                : v == Math.Floor(v) && v is >= int.MinValue and <= int.MaxValue) ? v : null)
             : null;
 
-    public bool IsValid => Parsed is not null;
+    public bool IsValid => Text == _shown || Parsed is not null;
     public bool IsDirty => Text != _shown && Parsed is { } v && v != _original;
     public bool IsReadOnly => Info.Protected;
 
