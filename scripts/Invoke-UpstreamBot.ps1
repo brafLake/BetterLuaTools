@@ -5,7 +5,7 @@
       madoiscool/LuaTools          the app      -> git merge of the new tag
       madoiscool/BetterSteamTools  the Steam DLL -> bst\btl-hotadd.patch moved to the new tag
 
-    Steps: merge, let an AI (opencode) resolve conflicts and adapt our code, compile the DLL, run every test,
+    Steps: merge, let an AI resolve conflicts and adapt our code, compile the DLL, run every test,
     give failures back to the AI, have a second read-only AI pass review the result, build the release package.
 
     This script only prepares: it writes everything to -OutDir and sends nothing. Publishing is done by
@@ -18,9 +18,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Model = '', # empty = see Get-AiSources in OpenCode.ps1
     [string]$Reasoning = 'max',
-    [string]$OpenCode = '',
     [string]$Repository = 'brafLake/BetterLuaTools',
     [string]$BaseBranch = 'betterluatools',
     [string]$AppUpstream = 'https://github.com/madoiscool/LuaTools.git',
@@ -37,7 +35,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'OpenCode.ps1')
+if (-not $CheckOnly) { . (Join-Path $PSScriptRoot 'AiTask.ps1') } # takes the keys out of the environment
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $work = if ($WorkDir) { $WorkDir } else { Join-Path $env:TEMP 'betterluatools-bot' }
 $out = if ($OutDir) { $OutDir } else { Join-Path $work 'out' }
@@ -49,7 +47,6 @@ if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 # Only the AI gets the key. The code we compile and test comes from other people and must not see it.
-$sources = @(if (-not $CheckOnly) { Get-AiSources $Model })
 
 function Write-Step([string]$Text) {
     Write-Host $Text
@@ -133,15 +130,15 @@ Write-Step "[..] Versao nova: $title"
 if ($CheckOnly) { return }
 
 # -- The AI -------------------------------------------------------------------------------------------
-if (-not $OpenCode -and $what) { $OpenCode = Find-OpenCode }
+if ($what) { $aiTool = Find-AiTool }
 
 # What it has to know, in every task: who it is, what must survive, how to work. Plain text, meant to be edited.
 $rules = Read-Text (Join-Path $PSScriptRoot 'ai-briefing.md')
 
-# opencode would load configuration found in the code it works on, with the key in reach.
+# The tool would load configuration found in the code it works on, with the key in reach.
 function Remove-AgentConfig([string]$Dir) {
     Get-ChildItem -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -in @('opencode.json', 'opencode.jsonc', '.opencode', 'AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', '.claude', '.agents') -and $_.FullName -notmatch '\\\.git\\' } |
+        Where-Object { $_.Name -in $AiSetup.ignore -and $_.FullName -notmatch '\\\.git\\' } |
         Sort-Object { $_.FullName.Length } -Descending | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
 }
 function Invoke-Ai([string]$Dir, [string]$Task, [string[]]$Files, [bool]$CanEdit, [string]$MustMatch) {
@@ -150,9 +147,9 @@ function Invoke-Ai([string]$Dir, [string]$Task, [string[]]$Files, [bool]$CanEdit
     Write-Text $promptFile "$Task`n`n$rules"
     Copy-AiContext $Dir (@($promptFile) + $context + $Files)
     for ($n = 1; $n -le 4; $n++) {
-        $source = $sources[($n - 1) % $sources.Count]
-        Write-Step "[..] Chamando $($source.Model) ($Reasoning)..."
-        $result = Invoke-OpenCode -Exe $OpenCode -Dir $Dir -Source $source -Reasoning $Reasoning -Title "BetterLuaTools bot: $title" -CanEdit $CanEdit -Minutes $AiMinutes
+        $source = $AiSources[($n - 1) % $AiSources.Count]
+        Write-Step "[..] Chamando a IA (tentativa $n)..."
+        $result = Invoke-AiTool -Exe $aiTool -Dir $Dir -Source $source -Reasoning $Reasoning -Title "BetterLuaTools bot: $title" -CanEdit $CanEdit -Minutes $AiMinutes
         Add-Content -LiteralPath (Join-Path $out 'ai.log') -Value "===== $(Get-Date -Format s)`n$($result.Text)" -Encoding UTF8
         # An answer without the line we asked for means it stopped halfway, even when the exit code is 0.
         if ($result.Code -eq 0 -and $result.Text -cmatch $MustMatch) { return $result.Text }

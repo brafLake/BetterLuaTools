@@ -273,41 +273,12 @@ Steam ships a new client every few days. Three different things can break, and e
 Letting the upstream DLL update itself is not an option: its updater replaces the whole file, and our
 hot-add changes are compiled into it. That is why the updater is built out of our DLL.
 
-### The upstream bot
+### Automatic updates of the two projects
 
-`scripts/watch-upstream.sh` runs on a server of ours and looks every hour for a new release of LuaTools or
-BetterSteamTools (GitHub's own schedule never fired). When there is one it starts
-`.github/workflows/upstream-bot.yml`, which releases our version of it without anyone stepping in:
-
-1. **prepare** (`scripts/Invoke-UpstreamBot.ps1`): merges the LuaTools tag and moves `bst/btl-hotadd.patch` to the
-   BetterSteamTools tag. An AI (opencode + DeepSeek) resolves conflicts and adapts our code, with
-   `doc/ARCHITECTURE.md`, our full diff and the upstream changes as context. Then the DLL build, C# tests, JS syntax
-   and translations must pass; failures go back to the AI, up to four times. A second, read-only AI pass has to
-   approve the result.
-2. **try-it** (`scripts/Test-Release.ps1`): on another clean Windows, from zero: installs Steam and our `Setup.exe`,
-   opens the app's screens, checks that our DLL went into Steam and that Steam stays open with it loaded, adds and
-   removes a game file, reopens the app and uninstalls. It keeps the steps, logs and screenshots.
-3. **confirm** (`scripts/Confirm-Release.ps1`): the AI reads those logs, looks at the screenshots and must approve.
-4. **publish**: moves `betterluatools`, uploads the five assets and publishes the release. Installed copies pick it up.
-
-Any failure stops everything before step 4. GitHub sends an e-mail, and the same version is tried again the next day.
-What no step can see: a logged-in Steam account, so a game showing up in the library is not tested there.
-
-- Needs the repository secret `OPENCODE_KEY` (OpenCode Go, a monthly subscription) or `KEY` (OpenRouter, paid by use).
-  With both, the first one answers and the other takes over when it fails. Only the AI process gets them; the job that runs third-party code
-  cannot write to the repository. The AI has no shell and no network.
-- Run by hand: Actions > Upstream bot > Run workflow. Untick *publish* for a rehearsal, tick
-  *release_now* to release our own changes (the Unreleased section of the changelog) without an upstream version.
-- `release-test.yml` does steps 2 and 3 for the current code and publishes nothing: push a `test/...` branch.
-- Stop it: Actions > Upstream bot > Disable workflow.
-- The server: `bash watch-upstream.sh install` signs in to GitHub with a code in the browser and adds the hourly cron
-  line. `~/.betterluatools-watch/log` has what it saw. To undo: `crontab -e`, delete that folder and revoke *GitHub CLI*
-  in the account's authorized applications.
-- What the AI is told is `scripts/ai-briefing.md`, plain text. Before any work it has to greet and say what it is about to do;
-  without an answer (key, credit, model) the run stops in the first minutes.
-- Rehearsal: `bash watch-upstream.sh rehearse` on the server does everything with a stand-in version and publishes nothing.
-- Locally, `scripts\Invoke-UpstreamBot.ps1 -CheckOnly` says whether there is something new; without it, the update is
-  prepared in `%TEMP%\betterluatools-bot` and nothing is sent.
+When LuaTools or BetterSteamTools releases a version, `upstream-bot.yml` merges it, builds everything, runs the tests,
+tries the result on a clean Windows with Steam (`scripts/Test-Release.ps1`) and only then publishes. Any failure stops
+it before that. `release-test.yml` does the same test for the current code and publishes nothing: push a `test/...` branch.
+Not covered: a logged-in Steam account.
 
 ## 8. What is in each patch
 

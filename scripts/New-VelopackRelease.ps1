@@ -94,6 +94,15 @@ Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stag
 Copy-Item -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Destination (Join-Path $stageDir 'btl\THIRD-PARTY-NOTICES.md') -Force
 Copy-Item -LiteralPath (Join-Path $root 'licenses\GPL-3.0.txt') -Destination (Join-Path $stageDir 'btl\licenses\GPL-3.0.txt') -Force
 
+# A build made on somebody's own computer would carry their folder names, and with them their user name.
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    foreach ($file in Get-ChildItem -LiteralPath $stageDir -Recurse -File -Include *.dll, *.exe, *.json, *.ps1) {
+        $bytes = $latin.GetString([IO.File]::ReadAllBytes($file.FullName))
+        if ($bytes.IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Write-Warning "$($file.Name) tem o caminho desta maquina: serve para testar aqui, nao para publicar." }
+    }
+}
+
 # 3) Pack with Velopack (same flags as the official LuaTools release workflow).
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 Get-ChildItem -LiteralPath $OutputDir -File -ErrorAction SilentlyContinue |

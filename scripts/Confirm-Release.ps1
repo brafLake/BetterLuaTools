@@ -6,12 +6,10 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Evidence,
-    [string]$Model = '', # empty = see Get-AiSources
     [string]$Reasoning = 'max'
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'OpenCode.ps1')
-$sources = @(Get-AiSources $Model)
+. (Join-Path $PSScriptRoot 'AiTask.ps1')
 
 # "Migrate" runs start from the original LuaTools, so its windows and files are expected there.
 $files = @(Get-ChildItem -LiteralPath $Evidence -File | ForEach-Object { $_.Name })
@@ -42,11 +40,11 @@ VERDICT: APPROVED
 VERDICT: REJECTED
 "@)
 Copy-AiContext $Evidence @($task)
-$exe = Find-OpenCode
+$exe = Find-AiTool
 for ($n = 1; $n -le 4; $n++) {
-    $source = $sources[($n - 1) % $sources.Count]
-    Write-Host "[..] $($source.Model) ($Reasoning) conferindo o teste..."
-    $result = Invoke-OpenCode -Exe $exe -Dir $Evidence -Source $source -Reasoning $Reasoning -Title 'BetterLuaTools bot: test' -CanEdit $false -Minutes 30
+    $source = $AiSources[($n - 1) % $AiSources.Count]
+    Write-Host "[..] A IA esta conferindo o teste (tentativa $n)..."
+    $result = Invoke-AiTool -Exe $exe -Dir $Evidence -Source $source -Reasoning $Reasoning -Title 'BetterLuaTools bot: test' -CanEdit $false -Minutes 30
     [IO.File]::WriteAllText((Join-Path $Evidence 'ai-verdict.txt'), $result.Text, (New-Object System.Text.UTF8Encoding($false)))
     $verdict = [regex]::Matches($result.Text, 'VERDICT:\W*(APPROVED|REJECTED)') | Select-Object -Last 1
     if ($result.Code -eq 0 -and $verdict) {

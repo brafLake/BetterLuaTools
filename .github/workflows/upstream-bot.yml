@@ -2,8 +2,8 @@ name: Upstream bot
 
 # Follows LuaTools and BetterSteamTools. When one of them releases a version: merge it, let the AI adapt our
 # code, run every check, try the result on a clean Windows with Steam, let the AI look at that, and only then publish the release.
-# Installed copies update themselves from there. Needs the secret OPENCODE_KEY (OpenCode Go) or KEY (OpenRouter).
-# Nothing starts it on a clock here: scripts/watch-upstream.sh, on our own server, does when there is a new version.
+# Installed copies update themselves from there. Needs the secrets AI_SETUP (see scripts/AiTask.ps1) and KEY.
+# Nothing starts it on a clock here: scripts/watch-upstream.sh does when there is a new version.
 on:
   workflow_dispatch:
     inputs:
@@ -56,15 +56,19 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - if: steps.go.outputs.go
+        shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
         run: |
-          npm install -g opencode-ai@1.19.6
+          . .\scripts\AiTask.ps1; Install-AiTool
           dotnet tool install -g vpk --version 1.2.0
       - id: update
         if: steps.go.outputs.go
         shell: powershell
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.KEY }}
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+          AI_KEY_1: ${{ secrets.KEY }}
+          AI_KEY_2: ${{ secrets.KEY_2 }}
         run: |
           .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -Version "$env:NEW_VERSION" -OutDir "$env:GITHUB_WORKSPACE\out"
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
@@ -120,11 +124,15 @@ jobs:
         with:
           name: evidence-${{ matrix.from }}
           path: evidence
-      - run: npm install -g opencode-ai@1.19.6
       - shell: powershell
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.KEY }}
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+        run: . .\scripts\AiTask.ps1; Install-AiTool
+      - shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+          AI_KEY_1: ${{ secrets.KEY }}
+          AI_KEY_2: ${{ secrets.KEY_2 }}
         run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
       - if: always()
         uses: actions/upload-artifact@v4

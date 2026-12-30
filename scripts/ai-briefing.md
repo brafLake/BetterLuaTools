@@ -100,7 +100,7 @@ BetterLuaTools in our texts; keep "LuaTools" where a text means the original.
 - No conflict markers may remain. No new features of your own, no refactoring, no reformatting, no renaming.
 - Do not drop a part of ours to make it fit.
 - You may read everything and edit any source file you need; you do not have to ask. Never edit `ai-context`,
-  `.git`, `.github`, `scripts`, or any opencode or agent configuration.
+  `.git`, `.github`, `scripts`, or any agent configuration.
 - You have no shell and cannot compile. The machine does that after you and brings the errors back. So be exact:
   search for every use of what you change.
 - The files in `ai-context` are long. Read them in parts, until the end.
