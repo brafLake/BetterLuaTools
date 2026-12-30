@@ -749,8 +749,10 @@ public class CefInjectorService : IHostedService
 var real=window.Millennium;
 if(real && real.__ltBridgeInstalled) return;
 var pending={},ready={},resolvers={},reqId=0;
+// The next page of the same tab counts from 1 again, and may still be answered what this one asked.
+var page=Math.random().toString(36).slice(2);
 function ltCall(p,m,a){
-  var i='_ltr_'+(++reqId);
+  var i='_ltr_'+page+'_'+(++reqId);
   pending[i]={method:m,args:a,ts:Date.now()};
   return new Promise(function(rv,rj){
     var done=false;
