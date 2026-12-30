@@ -10,6 +10,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 - Steam closed at every start when a lua file had a name the system could not write, such as a Chinese one on a Western Windows. Lua files with accents are now also noticed while Steam is running.
 - A lua named after a build (`440_123.lua`) left in Steam's folder kept a removed game there, and won over the version that was chosen. It is now kept in Builds instead.
+- A game could leave the library until Steam was restarted when two lua files were read at the same moment.
+- A game removed while it was still being added came back by itself.
 - Reverting a fix keeps the files a game update has changed since, and restores each backup whole. Two fixes that share a file can both be reverted after an update.
 - DRM removal after a game update backs up the new executable, not the old one.
 - Launch options with numbers stored by Steam could not be saved. Playtime and statistics are saved without touching anything else in Steam's files.
