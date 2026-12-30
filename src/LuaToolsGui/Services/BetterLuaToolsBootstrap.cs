@@ -328,6 +328,7 @@ public static class BetterLuaToolsBootstrap
             }
             else if (code == 3)
             {
+                SteamPatchPending = true; // the balloon offers it, and the next time Steam opens applies it
                 Log("Steam patch deferred by the helper: a game is running");
             }
             else
