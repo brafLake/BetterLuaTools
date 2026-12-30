@@ -165,6 +165,7 @@ function Get-Tree([string]$Dir) {
     return (Invoke-Git $Dir @('write-tree')).Text.Trim()
 }
 function Invoke-Editor([string]$Dir, [string]$Allowed, [string]$Task, [string[]]$Files) {
+    Remove-AgentConfig $Dir # before looking: one that upstream brought is not a change the AI made
     $before = if ((Invoke-Git $Dir @('diff', '--name-only', '--diff-filter=U')).Text) {
         [void](Invoke-Git $Dir @('add', '-A')); (Invoke-Git $Dir @('write-tree')).Text.Trim()
     } else { Get-Tree $Dir }
