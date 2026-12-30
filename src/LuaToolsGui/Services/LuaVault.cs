@@ -337,6 +337,7 @@ public class LuaVault
                 var v = index.Variants[i];
                 if (v.Kind != LuaVariantKind.Build)
                     index.Variants[i] = v with { Kind = LuaVariantKind.Preset, Label = v.Label ?? label };
+                index.EditBaseHash = null; // an unsaved edit is kept now, and the rewrite is no part of it
                 SaveIndex(appId, index);
             }
         }
