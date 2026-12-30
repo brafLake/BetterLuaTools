@@ -507,6 +507,21 @@ public class LuaVault
             var variant = Capture(appId, tmp, LuaVariantKind.Preset);
             if (variant is null) return null;
 
+            // Same bytes as the Default: that slot follows the live file, so it has to become a preset to be kept.
+            if (variant.Kind == LuaVariantKind.Default)
+            {
+                lock (_gate)
+                {
+                    var index = LoadIndex(appId);
+                    int i = index.Variants.FindIndex(v => v.Hash == variant.Hash);
+                    if (i < 0) return null;
+                    variant = index.Variants[i] with { Kind = LuaVariantKind.Preset, CapturedAt = DateTime.UtcNow };
+                    index.Variants[i] = variant;
+                    SaveIndex(appId, index);
+                }
+                VaultChanged?.Invoke(appId);
+            }
+
             SetEditBase(appId, null); // the edit now has a home of its own
             if (!string.IsNullOrWhiteSpace(label))
             {
