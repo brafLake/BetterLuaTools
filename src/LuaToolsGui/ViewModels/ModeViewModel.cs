@@ -485,9 +485,10 @@ public partial class ModeViewModel : ObservableObject
             if (result.Success)
             {
                 bool started = await Task.Run(_steam.StartSteam);
+                string name = _unlocker.Modes.First(m => m.Mode == mode).DisplayName; // the enum says "Bst"
                 _toast.Show(Resources.Strings.Mode_Toast_Updated, started
-                    ? string.Format(Resources.Strings.Mode_Toast_Updated_Restarting, mode)
-                    : string.Format(Resources.Strings.Mode_Toast_Updated_Start, mode));
+                    ? string.Format(Resources.Strings.Mode_Toast_Updated_Restarting, name)
+                    : string.Format(Resources.Strings.Mode_Toast_Updated_Start, name));
             }
             else
             {
