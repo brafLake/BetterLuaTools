@@ -79,6 +79,21 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanDownloadFix))]
     private DownloadItem? _fixItem;
 
+    // The buttons are greyed while their item runs, so they have to hear when it stops.
+    partial void OnManifestItemChanged(DownloadItem? value) => Watch(value);
+    partial void OnFixItemChanged(DownloadItem? value) => Watch(value);
+
+    private void Watch(DownloadItem? item)
+    {
+        if (item is null) return;
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(DownloadItem.IsActive)) return;
+            OnPropertyChanged(nameof(CanDownloadManifest));
+            OnPropertyChanged(nameof(CanDownloadFix));
+        };
+    }
+
     /// <summary>
     /// Whether the game is installed on disk. Only the FIX slot cares: it extracts a zip into the game
     /// folder, so with no folder there is nothing to apply. The MANIFEST slot installs a lua and works
