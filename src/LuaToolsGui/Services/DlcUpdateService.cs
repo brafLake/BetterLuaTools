@@ -147,6 +147,7 @@ public class DlcUpdateService
         {
             if (!IsDue(appId)) return Known(appId);
             List<NewDlc>? found = null;
+            var unanswered = new List<long>();
             try
             {
                 _depots.Invalidate(appId); // its cache lasts the whole session
@@ -156,6 +157,7 @@ public class DlcUpdateService
                     foreach (long id in info.DlcIds.Distinct().Where(id => id != appId))
                     {
                         if (await ReleasedDlcAsync(id, ct) is { } dlc) released.Add(dlc);
+                        else if (_appInfo.GetFullDetails(id) is null) unanswered.Add(id); // nothing came back
                         ct.ThrowIfCancellationRequested();
                     }
                     found = released;
@@ -166,8 +168,10 @@ public class DlcUpdateService
             {
                 PluginLog.Log($"NewDlc appid={appId}: check failed ({ex.Message})");
             }
-            if (found is not null) Remember(appId, UtcNow(), found);
-            else Remember(appId, UtcNow() - CheckEvery + TimeSpan.FromHours(1), Released(appId));
+            var soon = UtcNow() - CheckEvery + TimeSpan.FromHours(1);
+            if (found is null) Remember(appId, soon, Released(appId));
+            else if (unanswered.Count == 0) Remember(appId, UtcNow(), found);
+            else Remember(appId, soon, [.. found, .. Released(appId).Where(d => unanswered.Contains(d.AppId))]);
             return Known(appId);
         }
         finally { _oneAtATime.Release(); }
