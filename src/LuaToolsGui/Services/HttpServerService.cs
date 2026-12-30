@@ -197,8 +197,8 @@ public class HttpServerService : IHostedService
                 await resp.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(JsonErr("Forbidden")));
                 return;
             }
-            // Log everything except the noisy status poll.
-            if (path is not null && !path.StartsWith("/add-status/") && !path.StartsWith("/has/"))
+            // Log everything except the noisy status polls.
+            if (path is not null && !IsPoll(path))
                 PluginLog.Log($"HTTP {req.HttpMethod} {path}");
             (int status, string body) = path switch
             {
@@ -257,6 +257,13 @@ public class HttpServerService : IHostedService
             resp.Close();
         }
     }
+
+    /// <summary>Asked several times a second while something runs: logging them buries everything else.</summary>
+    internal static bool IsPoll(string path) =>
+        path.StartsWith("/add-status/", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/download-status/", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/has/", StringComparison.OrdinalIgnoreCase)
+        || (path.StartsWith("/fixes/", StringComparison.OrdinalIgnoreCase) && path.EndsWith("/status", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>An id from the address, or 400 for anything that is no Steam appid.</summary>
     private static long AppIdOf(string text) =>
