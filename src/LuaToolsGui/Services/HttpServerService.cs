@@ -109,16 +109,42 @@ public class HttpServerService : IHostedService
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _appCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        try { _listener = Listen("http://127.0.0.1:6767/", ReserveAddress); }
+        try { _listener = Listen(Prefix, ReserveAddress); }
         catch (Exception ex)
         {
             _log.LogError(ex, "Failed to start HTTP server on :6767");
-            return Task.CompletedTask;
+            PluginLog.Log($"Port 6767 not available, the buttons in Steam will not work: {ex.Message}");
+            PortTaken = true;
         }
 
-        _log.LogInformation("HTTP server listening on http://127.0.0.1:6767");
-        _ = Task.Run(() => ListenLoop(_appCts.Token), _appCts.Token);
+        var token = _appCts.Token;
+        _ = Task.Run(async () =>
+        {
+            _listener ??= await ListenWhenFreeAsync(Prefix, TimeSpan.FromSeconds(10), token);
+            if (_listener is null) return;
+            if (token.IsCancellationRequested) { _listener.Close(); return; }
+            _log.LogInformation("HTTP server listening on http://127.0.0.1:6767");
+            await ListenLoop(token);
+        }, token);
         return Task.CompletedTask;
+    }
+
+    private const string Prefix = "http://127.0.0.1:6767/";
+
+    /// <summary>True when the port could not be taken at startup, so the person has to be told.</summary>
+    public bool PortTaken { get; private set; }
+
+    /// <summary>Whoever holds the port may let it go (another copy closing, a second Windows user signing
+    /// out). Never asks for administrator rights. Null when cancelled first.</summary>
+    internal static async Task<HttpListener?> ListenWhenFreeAsync(string prefix, TimeSpan every, CancellationToken ct)
+    {
+        while (true)
+        {
+            try { await Task.Delay(every, ct); }
+            catch (OperationCanceledException) { return null; }
+            try { return Listen(prefix, _ => { }); }
+            catch (HttpListenerException) { }
+        }
     }
 
     private const int ErrorAccessDenied = 5;

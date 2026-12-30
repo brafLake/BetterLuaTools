@@ -656,6 +656,11 @@ public partial class App : Application
             window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false,
                 () => _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
 
+        // Every button in Steam goes through this port. The text is the one for Steam's own port 8080.
+        if (_host.Services.GetRequiredService<HttpServerService>().PortTaken)
+            window.ShowInstallNotification(
+                LuaToolsGui.Resources.Strings.Plugin_Status_Port8080Busy.Replace("8080", "6767"), error: true);
+
         var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();
         _ = Task.Run(() => watcher.RunAsync(
             look: () =>
