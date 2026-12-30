@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -12,7 +13,22 @@ public class ApiException(string message, HttpStatusCode? status = null) : Excep
     public HttpStatusCode? Status { get; } = status;
 }
 
-public record DownloadedFile(string FilePath, string FileName);
+public record DownloadedFile(string FilePath, string FileName)
+{
+    /// <summary>Optional label of the provider that actually served the bytes (e.g. "Ryuu's Manifest"
+    /// when the lua.tools request failed and the Ryuu fallback answered). Null = use the caller's source name.</summary>
+    public string? Provider { get; init; }
+}
+
+/// <summary>One fix listed in Ryuu's Manifest public database (generator.ryuu.lol/files/fixes.json).</summary>
+public sealed class RyuuFixEntry
+{
+    public string GameName { get; set; } = "";
+    public string Filename { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Size { get; set; } = "";
+    public List<string> Badges { get; set; } = new();
+}
 
 /// <summary>Typed client for the lua.tools web API, authenticated with a Supabase bearer token.</summary>
 public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, CoverCache covers)
@@ -20,6 +36,16 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     private readonly HttpClient _http = AppHttp.Create(
         TimeSpan.FromMinutes(5), // large manifest zips on slow connections
         new Uri(AppConfig.ApiBaseUrl));
+    // Optional fallback provider (Ryuu's Manifest, generator.ryuu.lol). Separate client so the 5-minute
+    // lua.tools timeout and auth headers never apply to it.
+    private readonly HttpClient _ryuuHttp = AppHttp.Create(
+        TimeSpan.FromSeconds(45),
+        new Uri("https://generator.ryuu.lol/"));
+    // Ryuu's Manifest fixes database (/files/fixes.json): public list, cached ~10 min.
+    private readonly object _ryuuFixesGate = new();
+    private Dictionary<long, List<RyuuFixEntry>>? _ryuuFixes;
+    private long _ryuuFixesAtMs;
+    private long? _ryuuFixesFailedAtMs;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
@@ -90,8 +116,11 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         // by a fixed User-Agent rather than a token, so guests can check availability.
         var req = new HttpRequestMessage(HttpMethod.Get, $"{AppConfig.ManifestBackendUrl}/check_apis?appid={appid}");
         req.Headers.TryAddWithoutValidation("User-Agent", AppConfig.ManifestBackendUserAgent);
-        var res = await _http.SendAsync(req, ct);
-        if (!res.IsSuccessStatusCode) return [];
+        using var res = await _http.SendAsync(req, ct);
+        // A non-2xx here is a backend error (429/500/401), not "this game has no sources". Returning []
+        // made the add flow report "no source available" instead of retrying / surfacing the failure.
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"Check sources failed ({(int)res.StatusCode})", null, res.StatusCode);
         return await ReadJsonAsync<Dictionary<string, string>>(res, ct) ?? [];
     }
 
@@ -100,12 +129,16 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
     /// table via Supabase REST. The same source the website reads. RLS scopes it to the signed-in
     /// user, so no user id is needed. Null on failure / not signed in.
     /// </summary>
+    // Invariant: under a Thai interface the year is Buddhist, under a Finnish one ':' becomes '.'.
+    internal static string StartOfDayUtc(DateTime utcNow) =>
+        utcNow.Date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
     public async Task<StandardUsage?> GetStandardUsageAsync(CancellationToken ct = default)
     {
         try
         {
             // Count today's rows without fetching them: HEAD + Prefer: count=exact → Content-Range header.
-            var todayUtc = DateTime.UtcNow.Date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+            var todayUtc = StartOfDayUtc(DateTime.UtcNow);
             string url = $"{AppConfig.SupabaseUrl}/rest/v1/user_downloads" +
                          $"?select=appid&downloaded_at=gte.{Uri.EscapeDataString(todayUtc)}";
 
@@ -173,6 +206,222 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
         string url = $"/api/manifest/download?appid={appid}&source={Uri.EscapeDataString(source)}";
         if (!string.IsNullOrEmpty(gameName)) url += $"&game_name={Uri.EscapeDataString(gameName)}";
         return DownloadFileAsync(url, $"{appid}.zip", progress, ct);
+    }
+
+    /// <summary>
+    /// Optional fallback for the lua.tools daily limit: Ryuu's Manifest public API (generator.ryuu.lol).
+    /// Downloads the generated manifest bundle for an appid with the user's own auth_key (X-Auth-Key
+    /// header, never logged): GET api/download/{appid}?file_type=manifest returns a ZIP with
+    /// &lt;appid&gt;.lua (with ACTIVE setManifestid pins) plus the depot .manifest files, exactly what the
+    /// LuaTools manifest pipeline installs through LuaInstaller.InstallZip. The bare ?file_type=lua
+    /// endpoint returns a lua whose setManifestid lines are commented out and carries no manifests, which
+    /// made Steam install only depots that happened to be cached in depotcache (e.g. GTA Vice City DE
+    /// installed only the 283 MB shared redistributable depot and missed the game depot).
+    /// No lua.tools quota is involved; Ryuu's account limits and terms apply to its service.
+    /// When Ryuu has nothing generated yet (404), asks for generation once (/request?appid=) and retries
+    /// once after a short wait.
+    /// </summary>
+    public async Task<DownloadedFile> DownloadRyuuLuaAsync(
+        string appid, string authKey, IProgress<DownloadProgress>? progress, CancellationToken ct = default)
+    {
+        async Task<HttpResponseMessage> GetAsync(string relative)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, relative);
+            req.Headers.TryAddWithoutValidation("X-Auth-Key", authKey);
+            req.Headers.TryAddWithoutValidation("User-Agent", "BetterLuaTools");
+            return await _ryuuHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+
+        string url = $"api/download/{Uri.EscapeDataString(appid)}?file_type=manifest";
+        var res = await GetAsync(url);
+        if (res.StatusCode == HttpStatusCode.NotFound)
+        {
+            res.Dispose();
+            // Best-effort generation request; a failure here is reported by the retry below.
+            try
+            {
+                using var rreq = new HttpRequestMessage(HttpMethod.Get, $"request?appid={Uri.EscapeDataString(appid)}");
+                rreq.Headers.TryAddWithoutValidation("X-Auth-Key", authKey);
+                rreq.Headers.TryAddWithoutValidation("User-Agent", "BetterLuaTools");
+                using var rres = await _ryuuHttp.SendAsync(rreq, ct);
+                await Task.Delay(TimeSpan.FromSeconds(5), ct); // give the generator a moment before one retry
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { /* generation is best-effort */ }
+            res = await GetAsync(url);
+        }
+        if (!res.IsSuccessStatusCode)
+        {
+            string message = $"Ryuu's Manifest: HTTP {(int)res.StatusCode}";
+            try
+            {
+                string body = await res.Content.ReadAsStringAsync(ct);
+                body = body.Trim();
+                if (body.Length > 0) message += " - " + (body.Length > 200 ? body.Substring(0, 200) : body);
+            }
+            catch { /* non-text error body */ }
+            var status = res.StatusCode;
+            res.Dispose();
+            throw new ApiException(message, status);
+        }
+        try
+        {
+            DownloadedFile file = await HttpFileDownloader.SaveResponseAsync(res, $"{appid}.zip", progress, ct);
+            // Never hand a non-zip body (error page, JSON, bare lua) to InstallZip.
+            bool isZip = false;
+            try
+            {
+                using var fs = File.OpenRead(file.FilePath);
+                int b0 = fs.ReadByte(), b1 = fs.ReadByte();
+                isZip = b0 == 'P' && b1 == 'K';
+            }
+            catch { }
+            if (!isZip)
+            {
+                HttpFileDownloader.DeleteStaged(file.FilePath);
+                throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
+            }
+            return file with { Provider = "Ryuu's Manifest" };
+        }
+        finally { res.Dispose(); }
+    }
+
+    // ── Ryuu's Manifest fixes (generator.ryuu.lol/fixes) ─────────────────────────
+
+    private async Task<Dictionary<long, List<RyuuFixEntry>>> GetRyuuFixesDatabaseAsync(CancellationToken ct)
+    {
+        lock (_ryuuFixesGate)
+        {
+            if (_ryuuFixes is not null && Environment.TickCount64 - _ryuuFixesAtMs < 600_000) return _ryuuFixes;
+            // Ryuu just failed: do not make every page visit wait for it again. Keep serving the last list.
+            if (_ryuuFixesFailedAtMs is { } failed && Environment.TickCount64 - failed < 60_000)
+                return _ryuuFixes ?? [];
+        }
+        try { return await FetchRyuuFixesDatabaseAsync(ct); }
+        catch
+        {
+            lock (_ryuuFixesGate)
+            {
+                _ryuuFixesFailedAtMs = Environment.TickCount64;
+                if (_ryuuFixes is not null) return _ryuuFixes;
+            }
+            throw;
+        }
+    }
+
+    private async Task<Dictionary<long, List<RyuuFixEntry>>> FetchRyuuFixesDatabaseAsync(CancellationToken ct)
+    {
+        using var res = await _ryuuHttp.GetAsync("files/fixes.json", HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!res.IsSuccessStatusCode)
+            throw new ApiException($"Ryuu's Manifest: fixes list HTTP {(int)res.StatusCode}", res.StatusCode);
+        await using var stream = await res.Content.ReadAsStreamAsync(ct);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        var map = new Dictionary<long, List<RyuuFixEntry>>();
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (el.ValueKind != JsonValueKind.Object) continue;
+                if (!el.TryGetProperty("appid", out var aidEl)) continue;
+                string aidText = aidEl.ValueKind == JsonValueKind.String ? (aidEl.GetString() ?? "") : aidEl.GetRawText();
+                if (!long.TryParse(aidText, out long appId)) continue;
+                if (!el.TryGetProperty("fixes", out var fixesEl) || fixesEl.ValueKind != JsonValueKind.Array) continue;
+                string gameName = el.TryGetProperty("name", out var gn) && gn.ValueKind == JsonValueKind.String ? (gn.GetString() ?? "") : "";
+                var list = new List<RyuuFixEntry>();
+                foreach (var fx in fixesEl.EnumerateArray())
+                {
+                    if (fx.ValueKind != JsonValueKind.Object) continue;
+                    string filename = fx.TryGetProperty("filename", out var fn) && fn.ValueKind == JsonValueKind.String ? (fn.GetString() ?? "") : "";
+                    string href = fx.TryGetProperty("href", out var hr) && hr.ValueKind == JsonValueKind.String ? (hr.GetString() ?? "") : "";
+                    if (string.IsNullOrWhiteSpace(filename)) continue;
+                    if (string.IsNullOrWhiteSpace(href)) href = "https://generator.ryuu.lol/fixes/" + Uri.EscapeDataString(filename);
+                    var entry = new RyuuFixEntry
+                    {
+                        GameName = gameName,
+                        Filename = filename,
+                        Url = href,
+                        Size = fx.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.String ? (sz.GetString() ?? "") : "",
+                    };
+                    if (fx.TryGetProperty("badges", out var bg) && bg.ValueKind == JsonValueKind.Array)
+                        foreach (var b in bg.EnumerateArray())
+                            if (b.ValueKind == JsonValueKind.String && b.GetString() is { Length: > 0 } bs) entry.Badges.Add(bs);
+                    list.Add(entry);
+                }
+                if (list.Count > 0) map[appId] = list;
+            }
+        }
+        lock (_ryuuFixesGate) { _ryuuFixes = map; _ryuuFixesAtMs = Environment.TickCount64; _ryuuFixesFailedAtMs = null; }
+        return map;
+    }
+
+    /// <summary>The whole public Ryuu list by appid, for the Fixes page. Empty on any failure.</summary>
+    public async Task<IReadOnlyDictionary<long, List<RyuuFixEntry>>> GetAllRyuuFixesAsync(CancellationToken ct = default)
+    {
+        try { return await GetRyuuFixesDatabaseAsync(ct); }
+        catch (Exception ex)
+        {
+            PluginLog.Log($"Ryuu fixes list failed: {ex.Message}");
+            return new Dictionary<long, List<RyuuFixEntry>>();
+        }
+    }
+
+    /// <summary>Ryuu's Manifest fixes for an appid (public list from generator.ryuu.lol/files/fixes.json;
+    /// listing needs no auth, downloading each fix uses the user's auth_key). Cached ~10 min.
+    /// Empty on any failure (the lua.tools fixes list stays authoritative).</summary>
+    public async Task<List<RyuuFixEntry>> GetRyuuFixesAsync(long appId, CancellationToken ct = default)
+    {
+        try
+        {
+            var map = await GetRyuuFixesDatabaseAsync(ct);
+            return map.TryGetValue(appId, out var list) ? list : new List<RyuuFixEntry>();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            PluginLog.Log($"Ryuu fixes list failed: {ex.Message}");
+            return new List<RyuuFixEntry>();
+        }
+    }
+
+    /// <summary>Download URL for a Ryuu fix, from the cached fixes list (falls back to the canonical
+    /// /fixes/<filename> path). Only Ryuu's own https host is accepted (the href comes from remote JSON).</summary>
+    public async Task<string> ResolveRyuuFixUrlAsync(long appId, string filename, CancellationToken ct = default)
+    {
+        var list = await GetRyuuFixesAsync(appId, ct);
+        var hit = list.FirstOrDefault(e => string.Equals(e.Filename, filename, StringComparison.OrdinalIgnoreCase));
+        string href = hit?.Url ?? ("https://generator.ryuu.lol/fixes/" + Uri.EscapeDataString(filename));
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "generator.ryuu.lol", StringComparison.OrdinalIgnoreCase))
+            throw new ApiException("Ryuu's Manifest: " + Resources.Strings.Fixes_Toast_DownloadFailed_Body);
+        return uri.AbsoluteUri;
+    }
+
+    /// <summary>Download a Ryuu's Manifest fix zip with the user's auth_key (X-Auth-Key). Counts toward
+    /// the user's own Ryuu daily limit (50/day on the free tier). Throws ApiException on non-2xx.</summary>
+    public async Task<DownloadedFile> DownloadRyuuFixAsync(
+        long appId, string filename, string url, string authKey,
+        IProgress<DownloadProgress>? progress, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("X-Auth-Key", authKey);
+        req.Headers.TryAddWithoutValidation("User-Agent", "BetterLuaTools");
+        using var res = await _ryuuHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            string message = $"Ryuu's Manifest: HTTP {(int)res.StatusCode}";
+            try
+            {
+                string body = (await res.Content.ReadAsStringAsync(ct)).Trim();
+                if (body.Length > 0) message += " - " + (body.Length > 200 ? body.Substring(0, 200) : body);
+            }
+            catch { /* non-text body */ }
+            throw new ApiException(message, res.StatusCode);
+        }
+        string safe = string.Concat(Path.GetFileName(filename).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        if (string.IsNullOrWhiteSpace(safe)) safe = $"{appId}_fix.zip";
+        if (!safe.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) safe += ".zip";
+        return await HttpFileDownloader.SaveResponseAsync(res, safe, progress, ct);
     }
 
     /// <summary>

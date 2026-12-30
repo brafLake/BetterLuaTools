@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>以訪客身分瀏覽</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>已登入</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>立即重新啟動 Steam？這會關閉 Steam 及所有執行中的遊戲，然後重新啟動它。</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>有遊戲正在執行。請關閉遊戲後再試一次。</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>帳戶</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>一般</value></data>
@@ -113,11 +114,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>一律使用 Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>僅使用系統 DNS</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>關於</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>正在檢查更新…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>更新已就緒</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>版本 {0} 已下載。重新啟動以完成更新，或在關閉 LuaTools 時自動安裝。</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>此版本無法自行更新。請從 lua.tools 安裝 LuaTools 以取得更新。</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>版本 {0} 已下載。重新啟動以完成更新，或在關閉 BetterLuaTools 時自動安裝。</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>此版本無法自行更新。請從 lua.tools 安裝 BetterLuaTools 以取得更新。</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>工具</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>在左側選擇一款遊戲，管理其倉庫、成就、統計資料、啟動選項和遊玩時數。</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>成就</value></data>
@@ -126,7 +127,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>本體遊戲</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>搜尋成就</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>沒有符合搜尋的成就。</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam 尚未下載此遊戲的成就清單。開啟 Steam 後再回來，LuaTools 會自動取得。</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam 尚未下載此遊戲的成就清單。開啟 Steam 後再回來，BetterLuaTools 會自動取得。</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>正在從 Steam 取得成就清單…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>無法從 Steam 取得成就清單（{0}）。請按重新整理再試一次。</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>在此電腦上找不到 Steam 登入記錄。</value></data>
@@ -164,7 +165,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>語言已變更</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>重新啟動應用程式以套用新語言。</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>立即重新啟動</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>歡迎使用 LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>歡迎使用 BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>已新增的 Lua</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>外掛狀態</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>最近新增</value></data>
@@ -178,14 +179,14 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>未選擇模式</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>模式 · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>模式</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>切換用於解鎖透過 LuaTools 新增的遊戲的後端——同一時間僅有一個生效。</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>切換用於解鎖透過 BetterLuaTools 新增的遊戲的後端——同一時間僅有一個生效。</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>檢查更新</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>已啟用</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>推薦</value></data>
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>將關閉 Steam 以便變更其檔案，隨後自動重新啟動。所有執行中的遊戲或下載都會停止。</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>取消</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>關閉 Steam 並繼續</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools 的開源分支，由 LuaTools 團隊積極維護。帶來各種修正和新功能！</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>OpenSteamTools 的開源分支，由 BetterLuaTools 團隊積極維護。帶來各種修正和新功能！</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>管理</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>無法下載或啟動 CloudRedirect。</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>全靠你自己了</value></data>
@@ -203,13 +204,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>已啟用 — 重新啟動 Steam 以生效。</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>已停用 — 重新啟動 Steam 以生效。</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>已更新 — 重新啟動 Steam 以生效。</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>歡迎使用 LuaTools 應用程式！</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>歡迎使用 BetterLuaTools 應用程式！</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>登入以解鎖新增遊戲與修正。</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>已登入 ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>套用建議設定</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>模式：BetterSteamTools · 開啟 FastFetch</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>安裝我們著名的外掛</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>在 Steam 商店頁面新增「Add via LuaTools」按鈕。</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>在 Steam 商店頁面新增「Add via BetterLuaTools」按鈕。</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>好的</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>不用了</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>開始吧！</value></data>
@@ -394,24 +395,28 @@
   <data name="Confirm_Replace" xml:space="preserve"><value>取代</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>啟動</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>隨 Windows 啟動</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>在 Windows 啟動時自動執行 LuaTools。</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>在 Windows 啟動時自動執行 BetterLuaTools。</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>最小化至系統匣</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>關閉視窗時讓 LuaTools 留在系統匣繼續執行，而非結束程式。雙擊系統匣圖示即可還原。</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>開啟 LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>關閉視窗時讓 BetterLuaTools 留在系統匣繼續執行，而非結束程式。雙擊系統匣圖示即可還原。</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>開啟 BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>結束</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>自動從首個可用來源下載</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>未找到此遊戲的可用來源</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· 來源：{0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>LuaTools 外掛</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>LuaTools 的 Steam 外掛！ — 現已改用 LuaLoader 取代 Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>本機複本</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam 已更新，目前尚未支援此版本，已新增的遊戲可能會暫時消失。BetterLuaTools 會持續檢查，並在可用時通知你。</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>現已支援新版 Steam。重新啟動 Steam 即可恢復已新增的遊戲。</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools 已更新。按一下此處重新啟動 Steam 以完成更新，否則將在您下次開啟 Steam 時完成。</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools 外掛</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools 的 Steam 外掛！ — 現已改用 LuaLoader 取代 Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>狀態</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>有可用更新</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>已安裝版本</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>前端</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>載入器 (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>偵測到 Millennium——LuaTools 與其並行執行。安裝會停用 Millennium 自帶的此外掛副本，以便僅由 LuaLoader 注入。</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>偵測到 Millennium——BetterLuaTools 與其並行執行。安裝會停用 Millennium 自帶的此外掛副本，以便僅由 LuaLoader 注入。</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader 會安裝到你的 Steam 資料夾。此應用程式作為後端運行——如果你從系統匣關閉它，外掛將無法再運作！</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>安裝</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>更新</value></data>
@@ -442,7 +447,7 @@
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>{0} 的雜湊驗證失敗。</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip 未包含 public/luatools.js。</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>主要功能</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>在 Steam 商店頁面新增「Add via LuaTools」按鈕</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>在 Steam 商店頁面新增「Add via BetterLuaTools」按鈕</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>自動保持更新</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>無論是否安裝 Millennium 都能使用</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…也可以拖入 SteamDB / Steam 商店連結來新增該遊戲。</value></data>
@@ -495,7 +500,7 @@
   <data name="Launch_Title" xml:space="preserve"><value>啟動選項</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>正在讀取 Steam 的應用程式快取…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam 尚未有這款遊戲的快取資訊。請先啟動一次 Steam，然後再試一次。</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steam 的應用程式快取格式目前版本無法識別（{0}）。請更新 LuaTools。</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steam 的應用程式快取格式目前版本無法識別（{0}）。請更新 BetterLuaTools。</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>無法讀取 Steam 的應用程式快取。{0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>每個啟動選項都必須填寫執行檔。</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>新增</value></data>
@@ -511,7 +516,7 @@
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>僅在擁有 DLC 時（App ID）</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>安裝路徑：{0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>還原成原始設定</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>還原 LuaTools 修改之前、Steam 隨附的啟動選項。</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>還原 BetterLuaTools 修改之前、Steam 隨附的啟動選項。</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>還原原始啟動選項？</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>這會把啟動選項還原成 Steam 原本的樣子，並捨棄你的變更。Steam 將被關閉並重新開啟。是否繼續？</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>這款遊戲沒有被修改過，因此沒有可還原的內容。</value></data>
@@ -654,7 +659,7 @@
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>修復部分還原</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>有 {0} 個檔案無法復原。請關閉遊戲後重試。</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>為 LuaTools 支持者提供的雲端存檔託管。儲存金鑰後 CloudRedirect 會切換到 LuaCloud；重新啟動 Steam 生效。</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>為 BetterLuaTools 支持者提供的雲端存檔託管。儲存金鑰後 CloudRedirect 會切換到 LuaCloud；重新啟動 Steam 生效。</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>貼上你的 LuaCloud 金鑰（lc_…）</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>儲存金鑰</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>取得我的金鑰</value></data>
@@ -663,6 +668,48 @@
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect 尚未使用 LuaCloud。</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect 正在使用 LuaCloud。</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>這不是 LuaCloud 金鑰。請從 lua.tools/cloud 複製，它以 lc_ 開頭。</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>請先登入 LuaTools，或從 lua.tools/cloud 貼上你的金鑰。</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>請先登入 BetterLuaTools，或從 lua.tools/cloud 貼上你的金鑰。</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud 已設定完成。重新啟動 Steam 即可開始同步。</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest（每日 50 次免費下載 · 可選備援）</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>清單與 .lua 下載的可選第二來源。點擊下方 Discord 連結並登入（需要加入 Ryuu 的 Discord 伺服器），複製 generator.ryuu.lol/api 顯示的 auth_key 並貼到這裡。免費額度：每日 50 次下載；適用 Ryuu 自身的限制與條款。</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>貼上你的 auth_key</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>提供者（lua.tools / Ryuu's Manifest）</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools 優先，Ryuu's Manifest 作為備援</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu's Manifest 優先，lua.tools 作為備援</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>永不使用 Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>以 Discord 連線並複製 auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — 你的第二個下載選擇</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>清單與 .lua 檔案的免費備份（每日 50 次免費下載）</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. 點擊「以 Discord 連線」（如需要請加入 Ryuu 的 Discord 伺服器）並登入。</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. 複製 generator.ryuu.lol/api 顯示的 auth_key，貼到 設定 &gt; Ryuu's Manifest（就在帳戶下方）。</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. 選擇提供者模式：lua.tools 優先 + Ryuu 備援（推薦）、Ryuu 優先，或永不使用。</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>當 lua.tools 達到每日 25 次上限時，若你有金鑰，BetterLuaTools 會自動使用 Ryuu's Manifest。Ryuu 免費方案依其條款每日允許 50 次下載。此為選用功能，隨時可關閉。</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>以 Discord 連線並複製 auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>開啟設定</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>知道了</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 個新 DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} 個新 DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>安裝 DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>下載 {0} 的新清單？
+
+{1}
+
+這會使用今天的一次下載次數。</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>已新增到 {0} 的 DLC：{1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>來源還沒有 {0} 的新 DLC。未做任何變更。</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>無法下載新清單。未做任何變更。</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>已套用的修正鎖定了此遊戲的版本。請先還原修正，再更新 DLC。</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>此遊戲已有正在進行的下載。</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>更新 DLC 之前（{0}）</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· 已解鎖</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· 已關閉</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· 缺少</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>所有 DLC 皆已解鎖。</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>未加入：{0}。</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>重新開啟 {0} 的這些 DLC？
+
+{1}
+
+不會使用下載次數。</value></data>
 </root>

@@ -149,8 +149,6 @@ public class SteamService(SettingsService settings)
         catch { return false; }
     }
 
-    /// <summary>Kill any running steam.exe (and its tree) and wait for it to exit. Safe to call when
-    /// Steam isn't running. Use before changing Steam's files so they aren't locked.</summary>
     /// <summary>True while a Steam client process is running. Appinfo.vdf can't be edited under it.</summary>
     public static bool IsSteamRunning()
     {
@@ -159,18 +157,28 @@ public class SteamService(SettingsService settings)
         finally { foreach (var p in procs) p.Dispose(); }
     }
 
+    /// <summary>Close Steam on the app's own initiative (to write files it holds). Throws while a game is
+    /// running: Steam takes it down with itself, unsaved progress included.</summary>
     public void StopSteam()
     {
-        foreach (var proc in Process.GetProcessesByName("steam"))
-        {
-            try { proc.Kill(entireProcessTree: true); proc.WaitForExit(8000); }
-            catch { /* already gone / access denied */ }
-            finally { proc.Dispose(); }
-        }
+        if (IsSteamRunning()) RefuseWhileAGameRuns(AppUpdateWatcher.GameRunning());
+        CloseSteam();
     }
 
+    internal static void RefuseWhileAGameRuns(bool gameRunning)
+    {
+        if (gameRunning) throw new InvalidOperationException(Resources.Strings.Steam_GameRunning);
+    }
+
+    /// <summary>Close Steam and wait until it is gone. Safe to call when it isn't running. May take a while
+    /// when Steam is only just opening, so never call it from the UI thread.</summary>
+    private void CloseSteam() => SteamCloser.For(EffectivePath).Close();
+
     /// <summary>Launch Steam from the effective path. Returns false if it can't be located/launched.</summary>
-    public bool StartSteam()
+    public bool StartSteam() => StartSteam(null);
+
+    /// <summary>Launch Steam from the effective path with optional command-line arguments.</summary>
+    public bool StartSteam(string? arguments)
     {
         string? path = EffectivePath;
         if (path is null) return false;
@@ -182,20 +190,73 @@ public class SteamService(SettingsService settings)
             // WorkingDirectory matters: without it Steam inherits OUR working directory — the LuaTools
             // install folder — and holds it for as long as Steam runs, which blocks the auto-updater from
             // replacing that folder ("Failed to remove existing application directory").
-            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = path });
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = path };
+            if (!string.IsNullOrWhiteSpace(arguments)) psi.Arguments = arguments;
+            Process.Start(psi);
             return true;
         }
         catch { return false; }
     }
 
     /// <summary>
-    /// Kill any running steam.exe and relaunch it from the effective path. lua changes only take
+    /// Close Steam and relaunch it from the effective path. lua changes only take
     /// effect after a Steam restart. Returns false if Steam can't be located/launched.
     /// </summary>
-    public bool RestartSteam()
+    public bool RestartSteam() => RestartSteam(null);
+
+    /// <summary>Close Steam and relaunch it with the given steam.exe arguments.</summary>
+    public bool RestartSteam(string? arguments)
     {
-        StopSteam();
-        return StartSteam();
+        CloseSteam(); // the person asked for it, and was told games close too
+        return StartSteam(arguments);
+    }
+
+    /// <summary>
+    /// Close Steam and relaunch it straight into Big Picture (GamepadUI). Used by the Big Picture mod's
+    /// "Restart Steam" buttons, because the normal RestartSteam() launches steam.exe without arguments,
+    /// which opens in desktop mode when Steam's permanent StartupMode isn't Big Picture.
+    /// </summary>
+    public bool RestartSteamBigPicture(long refreshAppId = 0)
+    {
+        CloseSteam();
+        ClearStaleStartupOverride();
+        // Big Picture mod: when the restart is for a specific app (add -> "Reiniciar e abrir", or the
+        // row's "Reiniciar Steam"), drop its cached appinfo shard now that Steam is stopped so the
+        // relaunched client fetches it fresh; otherwise the first install can fail with
+        // "Invalid content configuration" (BuildDepotDependency returns 0 depots from a stale cache).
+        // Always retry the appids whose shard could not be dropped while Steam was running (or was rewritten
+        // on shutdown), even for a restart that is not tied to a specific app.
+        try
+        {
+            if (refreshAppId > 0) SteamAppInfoShardCache.Invalidate(EffectivePath, refreshAppId);
+            SteamAppInfoShardCache.InvalidatePending(EffectivePath);
+        }
+        catch { /* best effort */ }
+        // hard-kill + immediate relaunch made Steam exit by itself ~20s later (twice in live testing);
+        // waiting a few seconds lets the old bootstrap/webhelper tree finish dying, matching the
+        // manual kill + wait + "steam.exe -gamepadui" sequence that stayed up.
+        Thread.Sleep(4000);
+        return StartSteam("-gamepadui");
+    }
+
+    /// <summary>
+    /// Steam's StartupModeTmp is a one-shot next-startup override. After a hard kill it can be left
+    /// valid with value 7 (silent/tray startup, ltsteamplugin#51), which makes the relaunched client
+    /// come up without its UI. Clear it when marked valid so the explicit -gamepadui launch decides.
+    /// </summary>
+    private static void ClearStaleStartupOverride()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam", writable: true);
+            if (key is null) return;
+            if (key.GetValue("StartupModeTmpIsValid") is int valid && valid != 0)
+            {
+                key.SetValue("StartupModeTmp", 0, RegistryValueKind.DWord);
+                key.SetValue("StartupModeTmpIsValid", 0, RegistryValueKind.DWord);
+            }
+        }
+        catch { /* best effort */ }
     }
 
     private static string? DetectFromRegistry()
@@ -216,7 +277,8 @@ public class SteamService(SettingsService settings)
                 // Inaccessible key: try the next one
             }
         }
-        return null;
+        const string usual = @"C:\Program Files (x86)\Steam";
+        return File.Exists(SteamExePathFor(usual)) ? usual : null;
     }
 
     /// <summary>Registry values vary (forward vs back slashes, casing). Canonicalize to a Windows path.</summary>

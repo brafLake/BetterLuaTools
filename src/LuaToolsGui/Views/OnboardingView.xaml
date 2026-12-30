@@ -173,6 +173,7 @@
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     Appearance="Primary"
+                    AutomationProperties.AutomationId="Welcome.Finish"
                     Command="{Binding FinishCommand}"
                     Content="{x:Static res:Strings.Onboarding_Go}"
                     FontSize="14"

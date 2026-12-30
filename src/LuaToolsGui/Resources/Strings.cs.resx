@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Procházení jako host</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Přihlášeno</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Restartovat Steam nyní? Tím se zavře Steam i všechny spuštěné hry a poté se znovu spustí.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Běží hra. Zavřete ji a zkuste to znovu.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Nastavení</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>ÚČET</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>OBECNÉ</value></data>
@@ -113,11 +114,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Vždy použít Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Používat jen systémové DNS</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>O APLIKACI</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Hledání aktualizací…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Aktualizace je připravena</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Verze {0} je stažena. Restartujte pro dokončení aktualizace, nebo se nainstaluje po zavření LuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Toto sestavení se nemůže samo aktualizovat. Pro aktualizace nainstalujte LuaTools z lua.tools.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Verze {0} je stažena. Restartujte pro dokončení aktualizace, nebo se nainstaluje po zavření BetterLuaTools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Toto sestavení se nemůže samo aktualizovat. Pro aktualizace nainstalujte BetterLuaTools z lua.tools.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Nástroje</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Vyberte vlevo hru a spravujte její depoty, úspěchy, statistiky, možnosti spuštění a herní čas.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Úspěchy</value></data>
@@ -126,7 +127,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Základní hra</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Hledat úspěchy</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Hledání neodpovídají žádné úspěchy.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam zatím nestáhl seznam úspěchů této hry. Otevřete Steam a vraťte se, LuaTools ho získá.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam zatím nestáhl seznam úspěchů této hry. Otevřete Steam a vraťte se, BetterLuaTools ho získá.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Získávání seznamu úspěchů ze Steamu…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Seznam úspěchů se ze Steamu nepodařilo získat ({0}). Klikněte na Obnovit a zkuste to znovu.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Na tomto počítači nebylo nalezeno přihlášení do Steamu.</value></data>
@@ -164,7 +165,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Jazyk změněn</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Restartujte aplikaci, aby se nový jazyk použil.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Restartovat nyní</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Vítejte v LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Vítejte v BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua na palubě</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Stav pluginu</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Nedávno přidané</value></data>
@@ -178,14 +179,14 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Není vybrán žádný režim</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Režim · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Režim</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Přepněte backend používaný k odemykání her přidaných pomocí LuaTools — aktivní vždy jen jeden.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Přepněte backend používaný k odemykání her přidaných pomocí BetterLuaTools — aktivní vždy jen jeden.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Zkontrolovat aktualizace</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>AKTIVNÍ</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>DOPORUČENO</value></data>
   <data name="Mode_Confirm_Body" xml:space="preserve"><value>Steam bude zavřen, aby bylo možné změnit jeho soubory, a poté se automaticky restartuje. Všechny spuštěné hry nebo stahování se zastaví.</value></data>
   <data name="Mode_Cancel" xml:space="preserve"><value>Zrušit</value></data>
   <data name="Mode_CloseSteamContinue" xml:space="preserve"><value>Zavřít Steam a pokračovat</value></data>
-  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Open source fork OpenSteamTools, který aktivně udržuje tým LuaTools. Přináší opravy a nové funkce!</value></data>
+  <data name="Mode_Desc_Bst" xml:space="preserve"><value>Open source fork OpenSteamTools, který aktivně udržuje tým BetterLuaTools. Přináší opravy a nové funkce!</value></data>
   <data name="Mode_CloudRedirect_Manage" xml:space="preserve"><value>Spravovat</value></data>
   <data name="Mode_CloudRedirect_LaunchFailed" xml:space="preserve"><value>Nepodařilo se stáhnout ani spustit CloudRedirect.</value></data>
   <data name="Mode_UserManaged" xml:space="preserve"><value>Teď je to na tobě</value></data>
@@ -203,13 +204,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Zapnuto — restartujte Steam pro použití.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Vypnuto — restartujte Steam pro použití.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Aktualizováno — restartujte Steam pro použití.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Vítejte v aplikaci LuaTools!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Vítejte v aplikaci BetterLuaTools!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Přihlaste se a odemkněte přidávání her a oprav.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Přihlášeno ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Použít doporučená nastavení</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Režim: BetterSteamTools · FastFetch zapnutý</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Nainstalovat náš slavný plugin</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Přidá tlačítko „Add via LuaTools“ na stránky obchodu Steam.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Přidá tlačítko „Add via BetterLuaTools“ na stránky obchodu Steam.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Ano, prosím</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Ne, děkuji</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Jdeme na to!</value></data>
@@ -394,24 +395,28 @@ Tím se smažou soubory .lua ze Steam\config\stplug-in.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Nahradit</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>SPUŠTĚNÍ</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Spustit se systémem Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Automaticky spustit LuaTools při startu systému Windows.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Automaticky spustit BetterLuaTools při startu systému Windows.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimalizovat do oznamovací oblasti</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Při zavření okna nechat LuaTools běžet v oznamovací oblasti místo ukončení. Dvojklikem na ikonu obnovíte okno.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>Otevřít LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Při zavření okna nechat BetterLuaTools běžet v oznamovací oblasti místo ukončení. Dvojklikem na ikonu obnovíte okno.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Otevřít BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Ukončit</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatické stažení z prvního dostupného zdroje</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Pro tuto hru nebyly nalezeny žádné dostupné zdroje</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· přes {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>Plugin LuaTools</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin LuaTools pro Steam! — Nyní používá LuaLoader místo Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>místní kopie</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam byl aktualizován a tato verze zatím není podporována, takže přidané hry mohou prozatím zmizet. BetterLuaTools dál kontroluje stav a dá vědět, až bude hotovo.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Nová verze Steamu je nyní podporována. Restartujte Steam a přidané hry se vrátí.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools byl aktualizován. Kliknutím sem restartujete Steam a dokončíte aktualizaci. Jinak se dokončí při příštím spuštění Steamu.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin BetterLuaTools pro Steam! — Nyní používá LuaLoader místo Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Stav</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Dostupná aktualizace</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Nainstalovaná verze</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Zavaděč (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Zjištěn Millennium — LuaTools běží vedle něj. Instalace zakáže vlastní kopii tohoto pluginu v Millenniu, takže vkládá pouze LuaLoader.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Zjištěn Millennium — BetterLuaTools běží vedle něj. Instalace zakáže vlastní kopii tohoto pluginu v Millenniu, takže vkládá pouze LuaLoader.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader se nainstaluje do složky Steam. Tato aplikace funguje jako backend — pokud ji zavřete z oznamovací oblasti, plugin přestane fungovat!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Instalovat</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Aktualizovat</value></data>
@@ -442,7 +447,7 @@ Tím se smažou soubory .lua ze Steam\config\stplug-in.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Ověření hashe {0} selhalo.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip neobsahoval public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Hlavní funkce</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Přidá tlačítko „Add via LuaTools“ na stránky obchodu Steam</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Přidá tlačítko „Add via BetterLuaTools“ na stránky obchodu Steam</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Automaticky se aktualizuje</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Funguje s Millennium i bez něj</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…nebo sem přetáhněte odkaz ze SteamDB / obchodu Steam a hru tím přidejte.</value></data>
@@ -495,7 +500,7 @@ Tím se smažou soubory .lua ze Steam\config\stplug-in.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Možnosti spuštění</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Načítání mezipaměti aplikací Steamu…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam zatím nemá o této hře uložené informace. Spusťte jednou Steam a zkuste to znovu.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Mezipaměť aplikací Steamu je ve formátu, kterému tato verze nerozumí ({0}). Aktualizujte LuaTools.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Mezipaměť aplikací Steamu je ve formátu, kterému tato verze nerozumí ({0}). Aktualizujte BetterLuaTools.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Nepodařilo se načíst mezipaměť aplikací Steamu. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Každá možnost spuštění potřebuje spustitelný soubor.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Přidat</value></data>
@@ -511,7 +516,7 @@ Tím se smažou soubory .lua ze Steam\config\stplug-in.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Jen při vlastnictví DLC (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Cesta instalace: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Obnovit původní</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Vrátí možnosti spuštění, se kterými Steam přišel, před jejich změnou v LuaTools.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Vrátí možnosti spuštění, se kterými Steam přišel, před jejich změnou v BetterLuaTools.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Obnovit původní možnosti spuštění?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Tím se možnosti spuštění vrátí do stavu, v jakém je měl Steam, a vaše změny se zahodí. Steam bude zavřen a znovu otevřen. Pokračovat?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Tato hra nebyla změněna, takže není co obnovovat.</value></data>
@@ -654,7 +659,7 @@ Zrušit - pokračovat ve stahování</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Oprava vrácena zpět částečně</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} soubor(ů) se nepodařilo obnovit. Zavřete hru a zkuste to znovu.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
-  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostované cloudové uložené pozice pro Supportery LuaTools. Uložením klíče se CloudRedirect přepne na LuaCloud; pro použití restartuj Steam.</value></data>
+  <data name="LuaCloud_Desc" xml:space="preserve"><value>Hostované cloudové uložené pozice pro Supportery BetterLuaTools. Uložením klíče se CloudRedirect přepne na LuaCloud; pro použití restartuj Steam.</value></data>
   <data name="LuaCloud_KeyPlaceholder" xml:space="preserve"><value>Vlož svůj klíč LuaCloud (lc_…)</value></data>
   <data name="LuaCloud_SaveKey" xml:space="preserve"><value>Uložit klíč</value></data>
   <data name="LuaCloud_GetMyKey" xml:space="preserve"><value>Získat můj klíč</value></data>
@@ -663,6 +668,48 @@ Zrušit - pokračovat ve stahování</value></data>
   <data name="LuaCloud_Status_NotSet" xml:space="preserve"><value>CloudRedirect zatím LuaCloud nepoužívá.</value></data>
   <data name="LuaCloud_Status_Connected" xml:space="preserve"><value>CloudRedirect používá LuaCloud.</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>To není klíč LuaCloud. Zkopíruj ho z lua.tools/cloud; začíná na lc_.</value></data>
-  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Nejdřív se přihlas do LuaTools, nebo vlož klíč z lua.tools/cloud.</value></data>
+  <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Nejdřív se přihlas do BetterLuaTools, nebo vlož klíč z lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud je nastaven. Restartuj Steam a synchronizace začne.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 bezplatných stažení/den · volitelný fallback)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Volitelný druhý zdroj manifestů a .lua souborů. Klikněte na Discord odkaz níže, přihlaste se (musíte být na Discord serveru Ryuu), zkopírujte auth_key z generator.ryuu.lol/api a vložte ho sem. Bezplatný tarif: 50 stažení/den; platí limity a podmínky Ryuu.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Vložte svůj auth_key</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Poskytovatel (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>nejdříve lua.tools, Ryuu's Manifest jako fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>nejdříve Ryuu's Manifest, lua.tools jako fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Nikdy nepoužívat Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Připojit Discord a zkopírovat auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — vaše druhá možnost stahování</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Bezplatná záloha manifestů a .lua souborů (+50 bezplatných stažení/den)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Klikněte na Připojit Discord (v případě potřeby se připojte k Discord serveru Ryuu) a přihlaste se.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Zkopírujte auth_key z generator.ryuu.lol/api a vložte ho v Nastavení &gt; Ryuu's Manifest (přímo pod Účet).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Vyberte režim: nejdříve lua.tools s fallbackem Ryuu (doporučeno), nejdříve Ryuu nebo nikdy nepoužívat.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Když lua.tools dosáhne limitu 25/den, BetterLuaTools automaticky použije Ryuu's Manifest, pokud máte klíč. Bezplatný tarif Ryuu umožňuje 50 stažení/den podle jeho podmínek. Je volitelný — lze kdykoli vypnout.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Připojit Discord a zkopírovat auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Otevřít nastavení</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Rozumím</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nové DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Nová DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Nainstalovat DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Stáhnout nový seznam pro {0}?
+
+{1}
+
+Spotřebuje se jedno z dnešních stažení.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC přidaná do {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Zdroj zatím nové DLC pro {0} nemá. Nic se nezměnilo.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Nový seznam se nepodařilo stáhnout. Nic se nezměnilo.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Použitá oprava drží verzi této hry. Pro aktualizaci DLC opravu vraťte zpět.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Pro tuto hru už probíhá stahování.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Před aktualizací DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· odemčeno</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· vypnuto</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· chybí</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Všechna DLC jsou už odemčená.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Nepřidáno: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Znovu zapnout tato DLC hry {0}?
+
+{1}
+
+Nespotřebuje se žádné stažení.</value></data>
 </root>

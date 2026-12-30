@@ -152,7 +152,11 @@ public partial class HomeViewModel : ObservableObject
                       ? $"{Resources.Strings.Plugin_Status_Installed} · {tag}"
                       : Resources.Strings.Plugin_Status_Installed, "#34d399");
         }
-        catch { /* leave the prior value (e.g. "Checking…") on any failure */ }
+        catch
+        {
+            // An earlier result stays, but "Checking…" would never end.
+            if (PluginStatusText == Resources.Strings.Plugin_Checking) PluginStatusText = Resources.Strings.Mode_StatusUnavailable;
+        }
     }
 
     private void RefreshMode() =>
@@ -180,6 +184,9 @@ public partial class HomeViewModel : ObservableObject
             return;
         }
 
+        // The names may still have to be downloaded; the count must not wait for them, or a full library
+        // reads as empty on a first start.
+        GameCount = await Task.Run(() => CountGames(dir));
         await _appList.EnsureLoadedAsync();
 
         var tiles = await Task.Run(() =>
@@ -204,6 +211,9 @@ public partial class HomeViewModel : ObservableObject
         Recent = new ObservableCollection<LuaTileViewModel>(recent);
         foreach (var t in recent) _ = t.EnsureResolvedAsync(_appInfo, _covers); // warm covers
     }
+
+    internal static int CountGames(string dir) => Directory.EnumerateFiles(dir, "*.lua")
+        .Count(path => long.TryParse(Path.GetFileNameWithoutExtension(path), out _));
 
     private void RefreshAccount()
     {

@@ -1,0 +1,1608 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index cd6cccb..ce507c7 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -175,9 +175,15 @@ target_link_libraries(OpenSteamTool PRIVATE
+ )
+ 
+ # Logging is compiled in only for Debug; Release reduces LOG_* to no-ops.
++# OST_RELEASE_LOGGING keeps the loggers enabled in Release builds too (diagnostics).
++option(OST_RELEASE_LOGGING "Compile logging into Release builds too (diagnostics)" OFF)
+ target_compile_definitions(OpenSteamTool PRIVATE
+     $<$<CONFIG:Debug>:OPENSTEAMTOOL_LOGGING_ENABLED>
+ )
++if(OST_RELEASE_LOGGING)
++    target_link_libraries(OpenSteamTool PRIVATE spdlog::spdlog)
++    target_compile_definitions(OpenSteamTool PRIVATE OPENSTEAMTOOL_LOGGING_ENABLED)
++endif()
+ 
+ # Backend endpoint for on-demand eticket minting (strict Denuvo titles that bind
+ # their encrypted app ticket to a launch nonce). Empty by default: the feature is
+@@ -231,16 +237,25 @@ add_library(dwmapi SHARED
+ # OST can self-heal a stale/broken on-disk dwmapi.dll (Utils/Update/ProxyHeal).
+ # Per-config output (the proxy differs per Debug/Release), in the same generated/
+ # dir already on OpenSteamTool's include path. DEPENDS dwmapi orders the build.
++# OST_PROXY_DLL embeds a ready-made dwmapi.dll instead of the one built here (then the dwmapi target is not needed).
++set(OST_PROXY_DLL "" CACHE FILEPATH "Ready-made dwmapi.dll to embed")
++if(OST_PROXY_DLL)
++    set(_DWMAPI_IN "${OST_PROXY_DLL}")
++    set(_DWMAPI_DEP "${OST_PROXY_DLL}")
++else()
++    set(_DWMAPI_IN "$<TARGET_FILE:dwmapi>")
++    set(_DWMAPI_DEP dwmapi)
++endif()
+ set(_DWMAPI_BLOB "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/dwmapi_blob.gen.h")
+ add_custom_command(
+     OUTPUT "${_DWMAPI_BLOB}"
+     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>"
+     COMMAND ${CMAKE_COMMAND}
+-        -DIN=$<TARGET_FILE:dwmapi>
++        -DIN=${_DWMAPI_IN}
+         -DOUT=${_DWMAPI_BLOB}
+         -DSYMBOL=kDwmapiProxy
+         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Bin2Header.cmake"
+-    DEPENDS dwmapi
++    DEPENDS ${_DWMAPI_DEP}
+     COMMENT "Embedding dwmapi proxy into OpenSteamTool"
+     VERBATIM
+ )
+diff --git a/src/Hook/Hooks_CallBack.cpp b/src/Hook/Hooks_CallBack.cpp
+index d9d5edb..74ffedb 100644
+--- a/src/Hook/Hooks_CallBack.cpp
++++ b/src/Hook/Hooks_CallBack.cpp
+@@ -1,20 +1,58 @@
+ #include "Hooks_CallBack.h"
+ #include "HookMacros.h"
+ #include "dllmain.h"
++#include "Steam/Callback.h"
++#include "Utils/Logging/Log.h"
++
++#include <atomic>
++#include <cstddef>
++
+ namespace {
+-    
++
++    std::atomic<uint64_t> g_licenseCallbackCount{0};
++
+     HOOK_FUNC(SendCallbackToPipe, bool, void* pSteamEngine, HSteamPipe hSteamPipe,
+             HSteamUser iClientUser, int iCallback, void* pCallbackData, int cubCallbackData) {
+-        // ── Callback modifier dispatch ─────────────────────────────────────────
++        // -- Callback modifier dispatch ------------------------------------------
+         // Intercept callbacks before they reach the pipe and modify data in-place.
+         // To add a new callback: add an else-if branch here.
+-        
++
++        // Force a full library reload when Steam reports changed licenses.
++        // ProcessPendingLicenseUpdates() may only send a delta for apps whose state changed; the
++        // SteamUI caches overviews and does not always re-query a hot-added app. Setting m_bReloadAll
++        // makes the AppLicensesChanged_t consumer reload the whole library (same technique as
++        // LumaCore/Aether), which lets a Lua added while Steam is running appear in the library and
++        // Big Picture without restarting Steam.
++        if (iCallback == AppLicensesChanged_t::k_iCallback && pCallbackData) {
++            g_licenseCallbackCount.fetch_add(1, std::memory_order_relaxed);
++            if (cubCallbackData >= static_cast<int>(offsetof(AppLicensesChanged_t, m_bReloadAll) + sizeof(bool))) {
++                auto* pChanged = static_cast<AppLicensesChanged_t*>(pCallbackData);
++                if (!pChanged->m_bReloadAll) {
++                    pChanged->m_bReloadAll = true;
++                    // The diagnostic log reads m_unCount/m_unAppsAdded, which live past the
++                    // m_bReloadAll prefix: only read them when the whole struct is present (short
++                    // callbacks from other client builds would otherwise be an out-of-bounds read
++                    // in Debug / -Logging builds).
++                    if (cubCallbackData >= static_cast<int>(sizeof(AppLicensesChanged_t)))
++                        LOG_INFO("SendCallbackToPipe: AppLicensesChanged_t (remaining={}, count={}, added=0x{:X}) -> forced m_bReloadAll",
++                                 pChanged->m_unRemainingPackets, pChanged->m_unCount, pChanged->m_unAppsAdded);
++                    else
++                        LOG_INFO("SendCallbackToPipe: AppLicensesChanged_t (short {} bytes) -> forced m_bReloadAll",
++                                 cubCallbackData);
++                }
++            }
++        }
++
+         return oSendCallbackToPipe(pSteamEngine, hSteamPipe, iClientUser,
+                                     iCallback, pCallbackData, cubCallbackData);
+     }
+ }
+ 
+ namespace Hooks_CallBack {
++    uint64_t LicenseCallbackCount() {
++        return g_licenseCallbackCount.load(std::memory_order_relaxed);
++    }
++
+     void Install() {
+         HOOK_BEGIN();
+         INSTALL_HOOK_C(SendCallbackToPipe);
+@@ -26,4 +64,4 @@ namespace Hooks_CallBack {
+         UNINSTALL_HOOK_C(SendCallbackToPipe);
+         UNHOOK_END();
+     }
+-}
++}
+\ No newline at end of file
+diff --git a/src/Hook/Hooks_CallBack.h b/src/Hook/Hooks_CallBack.h
+index 3839bbb..9b0bbe0 100644
+--- a/src/Hook/Hooks_CallBack.h
++++ b/src/Hook/Hooks_CallBack.h
+@@ -1,7 +1,13 @@
+ #pragma once
+ 
++#include <cstdint>
++
+ namespace Hooks_CallBack {
+     // CallBack hook: handles various callback events.
+     void Install();
+     void Uninstall();
++
++    // Count of AppLicensesChanged_t callbacks observed (monotonic). Used as the "callback arrived"
++    // signal by the one-shot license refresh fallback in Hooks_Package.
++    uint64_t LicenseCallbackCount();
+ }
+\ No newline at end of file
+diff --git a/src/Hook/Hooks_Manifest.cpp b/src/Hook/Hooks_Manifest.cpp
+index 6c8e0be..98880c5 100644
+--- a/src/Hook/Hooks_Manifest.cpp
++++ b/src/Hook/Hooks_Manifest.cpp
+@@ -169,28 +169,12 @@ namespace {
+         //
+         // A row with ManifestGid == 0 is as useless as no row: nothing to
+         // download, so committing it instant-completes the app just the same.
+-        bool hasRealManifest = false;
+-        if (pDepotInfo)
+-            for (uint32 i = 0; i < pDepotInfo->m_Size; ++i)
+-                if (pDepotInfo->m_Memory.m_pMemory[i].ManifestGid != 0) {
+-                    hasRealManifest = true;
+-                    break;
+-                }
+-
+-        if (AppId != 0 && !hasRealManifest && LuaConfig::HasDepot(AppId, false))
+-        {
+-            LOG_MANIFEST_WARN("BuildDepotDependency: app {} has 0 usable depots "
+-                "(empty or all zero-gid, appinfo mid-refresh) — failing the call so "
+-                "Steam keeps its existing config, and queueing a re-eval", AppId);
+-            Hooks_SteamUI::QueueReeval(AppId);
+-            return false;
+-        }
+-
++        // (Evaluated after the overrides below, so a lua-pinned gid counts as usable.)
+         // Before the override pass, so what is cached is Steam's GID.
+         RecordDepots(pDepotInfo);
+         RecordDepots(pSharedDepotInfo);
+ 
+-        const auto& overrides = LuaConfig::GetManifestOverrides();
++        const auto overrides = LuaConfig::GetManifestOverrides(); // snapshot copy (thread-safe)
+ 
+         // Apply manifest overrides in place (only depots a lua explicitly pins).
+         if (!overrides.empty() && pDepotInfo && pDepotInfo->m_Size) {
+@@ -209,6 +193,33 @@ namespace {
+             }
+         }
+ 
++        // Guard AFTER the overrides: a depot whose manifest gid comes only from a lua setManifestid
++        // override is usable even when Steam's own row arrived with gid 0 (checking before the
++        // override pass failed and re-queued such apps forever).
++        if (AppId != 0 && LuaConfig::HasDepot(AppId, false))
++        {
++            bool hasUsableManifest = false;
++            if (pDepotInfo)
++                for (uint32 i = 0; i < pDepotInfo->m_Size; ++i)
++                    if (pDepotInfo->m_Memory.m_pMemory[i].ManifestGid != 0) {
++                        hasUsableManifest = true;
++                        break;
++                    }
++
++            if (!hasUsableManifest)
++            {
++                LOG_MANIFEST_WARN("BuildDepotDependency: app {} has 0 usable depots "
++                    "(empty or all zero-gid, appinfo mid-refresh) — failing the call so "
++                    "Steam keeps its existing config, and queueing a re-eval", AppId);
++                Hooks_SteamUI::QueueReeval(AppId);
++                return false;
++            }
++
++            // A real depot config built: clear the self-heal counter so a later hot-add of this app
++            // gets a fresh retry window (stale attempts from an earlier attempt cannot cap it early).
++            Hooks_SteamUI::ResetReeval(AppId);
++        }
++
+         // No pre-seeding here. It used to run a synchronous sweep over the depot
+         // list on Steam's own thread, fetching manifests for every pinned depot
+         // while Steam was still building depot configs at startup — speculative
+diff --git a/src/Hook/Hooks_NetPacket.cpp b/src/Hook/Hooks_NetPacket.cpp
+index 3730ac0..eee194b 100644
+--- a/src/Hook/Hooks_NetPacket.cpp
++++ b/src/Hook/Hooks_NetPacket.cpp
+@@ -23,6 +23,7 @@
+ #include <cstdio>
+ #include <cstring>
+ #include <deque>
++#include <fstream>
+ #include <string>
+ #include <future>
+ #include <mutex>
+@@ -293,7 +294,27 @@ namespace Hooks_NetPacket_AccessToken {
+             LOG_PICS_WARN("Failed to ParseFromArray CMsgClientPICSProductInfoRequest");
+             return false;
+         }
+-        LOG_PICS_DEBUG("CMsgClientPICSProductInfoRequest original body:\n{}", req.DebugString());
++        LOG_PICS_DEBUG("CMsgClientPICSProductInfoRequest: meta={} pending_failed={} apps({}) packages({})",
++                       req.meta_data_only(), req.num_prev_failed(), req.apps_size(), req.packages_size());
++        #ifdef OPENSTEAMTOOL_LOGGING_ENABLED
++        {
++            std::string appList;
++            for (const auto& app : req.apps()) {
++                if (!appList.empty()) appList += ',';
++                appList += std::to_string(app.appid());
++                if (app.has_access_token()) {
++                    appList += ":tok=set"; // never log the token value itself (credential)
++                }
++            }
++            std::string pkgList;
++            for (const auto& pkg : req.packages()) {
++                if (!pkgList.empty()) pkgList += ',';
++                pkgList += std::to_string(pkg.packageid());
++                if (pkg.has_access_token()) pkgList += ":tok";
++            }
++            LOG_PICS_DEBUG("CMsgClientPICSProductInfoRequest: appids=[{}] packageids=[{}]", appList, pkgList);
++        }
++#endif
+ 
+         bool needsPatch = false;
+         for (const auto& app : req.apps()) {
+@@ -339,12 +360,102 @@ namespace Hooks_NetPacket_AccessToken {
+             return false;
+         }
+ 
+-        LOG_PICS_DEBUG("CMsgClientPICSProductInfoRequest: modified body: {}", req.DebugString());
++        LOG_PICS_DEBUG("CMsgClientPICSProductInfoRequest: modified body ready ({} bytes, injected={}, no_token={})",
++                   g_cbSendNewBody, injected, noToken);
+         return true;
+     }
+ 
+ } // namespace Hooks_NetPacket_AccessToken
+ 
++// ════════════════════════════════════════════════════════════════
++//  Hooks_NetPacket_PicsDiag: diagnostics for PICS product info / access tokens
++//  (temporary: lets us see which appinfo the backend serves for hot-added apps)
++// ════════════════════════════════════════════════════════════════
++namespace Hooks_NetPacket_PicsDiag {
++// Local diagnostics only: compiled out even in -Logging builds unless OPENSTEAMTOOL_PICS_DIAG is
++// defined explicitly. It used to dump hardcoded app 1547000 appinfo to disk on every PICS response.
++#if defined(OPENSTEAMTOOL_LOGGING_ENABLED) && defined(OPENSTEAMTOOL_PICS_DIAG)
++    constexpr AppId_t kWatchAppId = 1547000;
++
++    void HandleRecvProductInfo(const uint8* pBody, uint32 cbBody)
++    {
++        CMsgClientPICSProductInfoResponse resp;
++        if (!resp.ParseFromArray(pBody, cbBody)) {
++            LOG_PICS_WARN("CMsgClientPICSProductInfoResponse: parse failed ({} bytes)", cbBody);
++            return;
++        }
++        std::string apps;
++        for (const auto& a : resp.apps()) {
++            apps += ' ';
++            apps += std::to_string(a.appid());
++            apps += "(mt=" + std::to_string(a.missing_token() ? 1 : 0);
++            apps += ",pub=" + std::to_string(a.only_public() ? 1 : 0);
++            apps += ",chg=" + std::to_string(a.change_number());
++            apps += ",buf=" + std::to_string(a.buffer().size());
++            apps += ",size=" + std::to_string(a.size());
++            apps += ",sha=" + std::to_string(a.sha().size()) + ")";
++            if (a.appid() == kWatchAppId) {
++                const std::string& buf = a.buffer();
++                const bool hasMain = buf.find("1547001") != std::string::npos;
++                const bool hasShared = buf.find("1899671") != std::string::npos;
++                const bool hasName = buf.find("San Andreas") != std::string::npos;
++                LOG_PICS_INFO("PICS Diag: app {} appinfo buffer={} bytes missing_token={} only_public={} | "
++                              "contains 1547001={} 1899671={} SanAndreas={}",
++                              a.appid(), buf.size(), a.missing_token(), a.only_public(),
++                              hasMain, hasShared, hasName);
++                if (!buf.empty()) {
++                    const std::string dump = Config::GetLogDir() + "\\pics_" + std::to_string(a.appid()) + ".bin";
++                    std::ofstream ofs(dump, std::ios::binary | std::ios::trunc);
++                    if (ofs) ofs.write(buf.data(), static_cast<std::streamsize>(buf.size()));
++                }
++            } else if (LuaConfig::HasDepot(a.appid()) && !a.buffer().empty()) {
++                LOG_PICS_INFO("PICS Diag: lua app {} appinfo buffer={} bytes missing_token={} only_public={}",
++                              a.appid(), a.buffer().size(), a.missing_token(), a.only_public());
++            }
++        }
++        std::string unknown;
++        for (uint32_t id : resp.unknown_appids()) {
++            if (!unknown.empty()) unknown += ',';
++            unknown += std::to_string(id);
++        }
++        std::string pkgs;
++        for (const auto& p : resp.packages()) {
++            pkgs += ' ';
++            pkgs += std::to_string(p.packageid());
++            pkgs += "(mt=" + std::to_string(p.missing_token() ? 1 : 0);
++            pkgs += ",buf=" + std::to_string(p.buffer().size()) + ")";
++        }
++        LOG_PICS_DEBUG("CMsgClientPICSProductInfoResponse: body={} apps({})=[{}] unknown_apps({})=[{}] "
++                       "packages({})=[{}] pending={} meta={}",
++                       cbBody, resp.apps_size(), apps, resp.unknown_appids_size(), unknown,
++                       resp.packages_size(), pkgs, resp.response_pending(), resp.meta_data_only());
++    }
++
++    void HandleRecvAccessToken(const uint8* pBody, uint32 cbBody)
++    {
++        CMsgClientPICSAccessTokenResponse resp;
++        if (!resp.ParseFromArray(pBody, cbBody)) return;
++        std::string granted, denied;
++        for (const auto& p : resp.package_access_tokens()) {
++            granted += "pkg" + std::to_string(p.packageid()) + " ";
++        }
++        for (const auto& a : resp.app_access_tokens()) {
++            granted += std::to_string(a.appid()) + " ";
++        }
++        for (uint32_t id : resp.package_denied_tokens()) {
++            denied += "pkg" + std::to_string(id) + " ";
++        }
++        for (uint32_t id : resp.app_denied_tokens()) {
++            denied += std::to_string(id) + " ";
++        }
++        LOG_PICS_DEBUG("CMsgClientPICSAccessTokenResponse: granted=[{}] denied=[{}]", granted, denied);
++    }
++#else
++    inline void HandleRecvProductInfo(const uint8*, uint32) {}
++    inline void HandleRecvAccessToken(const uint8*, uint32) {}
++#endif
++} // namespace Hooks_NetPacket_PicsDiag
++
+ 
+ // ════════════════════════════════════════════════════════════════
+ //  Hooks_NetPacket_UserStats
+@@ -2258,6 +2369,14 @@ namespace {
+             Hooks_NetPacket_Licenses::HandleRecv(pBody, cbBody);
+             return;
+ 
++        case k_EMsgClientPICSProductInfoResponse:      // 8904
++            Hooks_NetPacket_PicsDiag::HandleRecvProductInfo(pBody, cbBody);
++            return;
++
++        case k_EMsgClientPICSAccessTokenResponse:      // 8906
++            Hooks_NetPacket_PicsDiag::HandleRecvAccessToken(pBody, cbBody);
++            return;
++
+         default:
+             return;
+         }
+diff --git a/src/Hook/Hooks_Package.cpp b/src/Hook/Hooks_Package.cpp
+index a48d491..f7a20ef 100644
+--- a/src/Hook/Hooks_Package.cpp
++++ b/src/Hook/Hooks_Package.cpp
+@@ -1,9 +1,12 @@
+ #include "Hooks_Package.h"
++#include "Hooks_CallBack.h"
+ #include "HookMacros.h"
+ #include "Hooks_SteamUI.h"
+ #include "dllmain.h"
+ #include "Utils/HookSupport/VehCommon.h"
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
+ #include <mutex>
+ #include <string>
+ #include <unordered_set>
+@@ -17,29 +20,69 @@ namespace {
+     CAPTURE_THIS_FUNC(GetPackageInfo, PackageInfo*,g_pCPackageInfo,void* pThis, uint32 packageId, uint64 accessToken);
+     
+     void* g_pCUser = nullptr;
+-    PackageInfo* g_pInjectedPackageInfo = nullptr;
++    // C2: the injected PackageInfo pointer and package 0's AppIdVec are touched from steamclient
++    // threads (TryInitFakeLicenseOnce in CheckAppOwnership) and the watcher thread
++    // (NotifyLicenseChanged). g_injectMutex (recursive: InitFakeLicenseOnce calls
++    // MarkLicenseAsChangedAndProcessUpdates, which can synchronously re-enter CheckAppOwnership on the
++    // same thread) serializes init and ALL AppIdVec mutations. g_pInjectedPackageInfo is atomic for
++    // the unsynchronized "is it ready yet" reads.
++    std::recursive_mutex g_injectMutex;
++    std::atomic<PackageInfo*> g_pInjectedPackageInfo{nullptr};
+     bool  g_licenseInitialized = false;
+-    bool  g_licenseRefreshPending = false;
++
++    // A3: one-shot fallback when ProcessPendingLicenseUpdates returns false (it does for lua ids) and
++    // no AppLicensesChanged_t arrives: re-mark once after ~2 s, unless the callback showed up
++    // meanwhile or a newer change superseded it. Serviced from CheckAppOwnership (no timer thread and
++    // deliberately NOT a 1/s retry loop, which kept PICS requests spinning).
++    std::atomic<bool> g_retryPending{false};
++    std::atomic<int64_t> g_retryDueMs{0};
++    std::atomic<uint64_t> g_retryCbBaseline{0};
+ 
+     constexpr PackageId_t kInjectedPackageId = 0;
+     constexpr uint64_t kInjectedPkgAccessToken = 10660652434190618804ull;
+ 
++    // Marks package 0 changed and asks Steam to process pending license updates. Steam does the
++    // work asynchronously and reports completion via AppLicensesChanged_t; the bool returned by
++    // ProcessPendingLicenseUpdates is only logged for diagnostics. (It is false for the injected
++    // lua ids, so do NOT retry in a loop: every call makes the client send another PICS
++    // ProductInfoRequest, which we observed happening once per second and never resolving.)
+     bool MarkLicenseAsChangedAndProcessUpdates() {
+         if (!g_pCUser || !oMarkLicenseAsChanged || !oProcessPendingLicenseUpdates) {
+             LOG_PACKAGE_WARN("MarkLicenseAsChangedAndProcessUpdates: dependencies not ready, skipping");
+             return false;
+         }
+         oMarkLicenseAsChanged(g_pCUser, kInjectedPackageId, true);
+-        oProcessPendingLicenseUpdates(g_pCUser);
+-        LOG_PACKAGE_DEBUG("MarkLicenseAsChangedAndProcessUpdates: marked package {} as changed and processed updates", kInjectedPackageId);
+-        return true;
++        const bool processed = oProcessPendingLicenseUpdates(g_pCUser);
++        LOG_PACKAGE_DEBUG("MarkLicenseAsChangedAndProcessUpdates: marked package {} as changed; ProcessPendingLicenseUpdates -> {}",
++                          kInjectedPackageId, processed);
++        return processed;
+     }
+ 
+-    void TryProcessPendingLicenseRefresh() {
+-        if (!g_licenseRefreshPending)
+-            return;
+-        if (MarkLicenseAsChangedAndProcessUpdates())
+-            g_licenseRefreshPending = false;
++    int64_t SteadyMs() {
++        return std::chrono::duration_cast<std::chrono::milliseconds>(
++                   std::chrono::steady_clock::now().time_since_epoch()).count();
++    }
++
++    // Arm the one-shot fallback (only when ProcessPendingLicenseUpdates returned false). A newer
++    // change simply overwrites the deadline/baseline, superseding the older retry.
++    void ScheduleLicenseRetryIfNeeded(bool processed) {
++        if (processed) return;
++        g_retryCbBaseline.store(Hooks_CallBack::LicenseCallbackCount(), std::memory_order_relaxed);
++        g_retryDueMs.store(SteadyMs() + 2000, std::memory_order_relaxed);
++        g_retryPending.store(true, std::memory_order_release);
++    }
++
++    // Runs on steamclient threads that reach CheckAppOwnership; cheap atomic check when nothing is
++    // pending. Fires at most one extra MarkLicenseAsChangedAndProcessUpdates per change.
++    void MaybeRetryLicenseChange() {
++        if (!g_retryPending.load(std::memory_order_acquire)) return;
++        if (SteadyMs() < g_retryDueMs.load(std::memory_order_relaxed)) return;
++        if (!g_retryPending.exchange(false, std::memory_order_acq_rel)) return; // another thread won
++        if (Hooks_CallBack::LicenseCallbackCount() != g_retryCbBaseline.load(std::memory_order_relaxed))
++            return; // AppLicensesChanged_t did arrive; nothing to do
++        LOG_PACKAGE_INFO("License change: no AppLicensesChanged_t within 2s and ProcessPendingLicenseUpdates returned false; issuing one-shot re-mark");
++        const bool processed = MarkLicenseAsChangedAndProcessUpdates();
++        LOG_PACKAGE_INFO("License change: one-shot re-mark done (processed={})", processed);
+     }
+ 
+     bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
+@@ -51,14 +94,26 @@ namespace {
+     }
+ 
+     bool InitFakeLicenseOnce(PackageInfo* pPkg) {
++        std::lock_guard<std::recursive_mutex> lock(g_injectMutex);
+         // check package status before injecting
+         if (pPkg->Status != EPackageStatus::Available) {
+             LOG_PACKAGE_WARN("InitFakeLicenseOnce: package status is not Available ({}), skipping injection", static_cast<int>(pPkg->Status));
+             return false;
+         }
+ 
+-        // Inject all depots from config into the fake license. 
++        // Inject all depots from config into the fake license. The id list may grow later through
++        // NotifyLicenseChanged; never append what is already present (a racing duplicate init used to
++        // append every id twice and corrupt the vector).
+         std::vector<AppId_t> appIds = LuaConfig::GetAllDepotIds();
++        {
++            std::unordered_set<AppId_t> present;
++            present.reserve(static_cast<size_t>(pPkg->AppIdVec.m_Size) * 2 + 1);
++            for (uint32 i = 0; i < pPkg->AppIdVec.m_Size; ++i)
++                present.insert(pPkg->AppIdVec.m_Memory.m_pMemory[i]);
++            appIds.erase(std::remove_if(appIds.begin(), appIds.end(),
++                                        [&](AppId_t id) { return !present.insert(id).second; }),
++                         appIds.end());
++        }
+         if (!appIds.empty()) {
+             uint32 oldSize = pPkg->AppIdVec.m_Size;
+             uint32 numToAdd = static_cast<uint32>(appIds.size());
+@@ -72,12 +127,12 @@ namespace {
+         }
+ 
+         g_licenseInitialized = true;
+-        g_licenseRefreshPending = true;
+-        TryProcessPendingLicenseRefresh();
++        ScheduleLicenseRetryIfNeeded(MarkLicenseAsChangedAndProcessUpdates());
+         return true;
+     }
+ 
+     bool TryInitFakeLicenseOnce() {
++        std::lock_guard<std::recursive_mutex> lock(g_injectMutex);
+         if (g_licenseInitialized) return true;
+         if(CAPTURE_READY(GetPackageInfo)){
+             PackageInfo* pPkg = oGetPackageInfo(g_pCPackageInfo, kInjectedPackageId, kInjectedPkgAccessToken);
+@@ -85,7 +140,8 @@ namespace {
+                 LOG_PACKAGE_WARN("TryInitFakeLicenseOnce: GetPackageInfo returned null for injected package");
+                 return false;
+             }
+-            if(!g_pInjectedPackageInfo) g_pInjectedPackageInfo = pPkg;
++            if(!g_pInjectedPackageInfo.load(std::memory_order_relaxed))
++                g_pInjectedPackageInfo.store(pPkg, std::memory_order_release);
+             return InitFakeLicenseOnce(pPkg);
+         }
+         return false;
+@@ -198,19 +254,22 @@ namespace {
+ 
+         bool result = oCheckAppOwnership(pObj, appId, pOwn);
+         TryInitFakeLicenseOnce();
++        MaybeRetryLicenseChange();
+         Hooks_Package::TryDumpOwnedDepots();
+ 
+         if (LuaConfig::HasDepot(appId,false)) {
+-            if (result && pOwn->ExistInPackageNums > 1) {
++            if (result && pOwn && pOwn->ExistInPackageNums > 1) {
+                 // Actually owned — record so HasDepot excludes it going forward
+                 LuaConfig::MarkOwned(appId);
+                 pOwn->ReleaseState = EAppReleaseState::Released;
+             } else {
+-                pOwn->PackageId    = kInjectedPackageId;
+-                pOwn->ReleaseState = EAppReleaseState::Released;
+-                pOwn->bOwnsLicense = true; //This forces DLCs on steam family shared games that u dont own when adding their appid via .lua
+-                // Setting this free flag to false will hide it from the library UI.
+-                pOwn->bFreeLicense = false;
++                if (pOwn) {
++                    pOwn->PackageId    = kInjectedPackageId;
++                    pOwn->ReleaseState = EAppReleaseState::Released;
++                    pOwn->bOwnsLicense = true; //This forces DLCs on steam family shared games that u dont own when adding their appid via .lua
++                    // Setting this free flag to false will hide it from the library UI.
++                    pOwn->bFreeLicense = false;
++                }
+                 return true;
+             }
+         }
+@@ -260,65 +319,81 @@ namespace Hooks_Package {
+     }
+ 
+     void NotifyLicenseChanged() {
+-        PackageInfo* pPkg = g_pInjectedPackageInfo;
++        // C2: all mutations of package 0's AppIdVec are serialized with TryInitFakeLicenseOnce (and
++        // with a concurrent NotifyLicenseChanged from the other watcher) by g_injectMutex. The lock is
++        // released before marking the license changed / queueing UI work, so a Steam call that waits
++        // on another CheckAppOwnership thread can never deadlock against it.
++        PackageInfo* pPkg = g_pInjectedPackageInfo.load(std::memory_order_acquire);
+         if (!pPkg) {
+             LOG_PACKAGE_WARN("NotifyLicenseChanged: injected PackageInfo not ready, cannot notify");
+             return;
+         }
+ 
+-        // ── Remove depots that were unloaded ──
+         std::vector<AppId_t> removals = LuaConfig::TakePendingRemovals();
+-        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: processing {} removals", removals.size());
++        std::vector<AppId_t> additions = LuaConfig::TakePendingAdditions();
++        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: processing {} removals, {} additions", removals.size(), additions.size());
++
+         uint32_t removedCount = 0;
+-        for (AppId_t id : removals) {
+-            if (pPkg->AppIdVec.FindAndFastRemove(id)) {
+-                ++removedCount;
+-                LOG_PACKAGE_DEBUG("NotifyLicenseChanged: removed AppId {}", id);
+-            }else {
+-                LOG_PACKAGE_WARN("NotifyLicenseChanged: AppId {} not found in package AppIdVec during removal", id);
++        std::unordered_set<AppId_t> addedIds;
++        bool growFailed = false;
++        {
++            std::lock_guard<std::recursive_mutex> lock(g_injectMutex);
++            // ── Remove depots that were unloaded ──
++            for (AppId_t id : removals) {
++                if (pPkg->AppIdVec.FindAndFastRemove(id)) {
++                    ++removedCount;
++                    LOG_PACKAGE_DEBUG("NotifyLicenseChanged: removed AppId {}", id);
++                } else {
++                    LOG_PACKAGE_WARN("NotifyLicenseChanged: AppId {} not found in package AppIdVec during removal", id);
++                }
+             }
+-        }
+ 
+-        // ── Add depots that are newly loaded ──
+-        std::vector<AppId_t> additions = LuaConfig::TakePendingAdditions();
+-        std::unordered_set<AppId_t> addedIds;
+-        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: processing {} additions", additions.size());
+-        if (!additions.empty()) {
+-            uint32_t oldSize = pPkg->AppIdVec.m_Size;
+-            if (CUtlMemoryGrowWrap(&pPkg->AppIdVec, additions.size())) {
+-                // An applied addition invalidates any UI removal that has not
+-                // reached the UI thread yet.
++            // ── Add depots that are newly loaded ──
++            if (!additions.empty()) {
++                // Never append an id package 0 already contains (or a duplicate inside the batch): the
++                // vector is the license list; duplicates waste space and confuse removal bookkeeping.
++                std::unordered_set<AppId_t> present;
++                present.reserve(static_cast<size_t>(pPkg->AppIdVec.m_Size) * 2 + additions.size() + 1);
++                for (uint32 i = 0; i < pPkg->AppIdVec.m_Size; ++i)
++                    present.insert(pPkg->AppIdVec.m_Memory.m_pMemory[i]);
++                std::vector<AppId_t> toInsert;
++                toInsert.reserve(additions.size());
+                 for (AppId_t id : additions)
+-                    Hooks_SteamUI::CancelRemoval(id);
+-
+-                for (size_t i = 0; i < additions.size(); ++i) {
+-                    pPkg->AppIdVec.m_Memory.m_pMemory[oldSize + i] = additions[i];
+-                    addedIds.insert(additions[i]);
+-                    LOG_PACKAGE_DEBUG("NotifyLicenseChanged: inserted AppId {} at [{}]", additions[i], oldSize + i);
++                    if (present.insert(id).second) toInsert.push_back(id);
++
++                if (!toInsert.empty()) {
++                    uint32_t oldSize = pPkg->AppIdVec.m_Size;
++                    if (CUtlMemoryGrowWrap(&pPkg->AppIdVec, toInsert.size())) {
++                        for (size_t i = 0; i < toInsert.size(); ++i) {
++                            pPkg->AppIdVec.m_Memory.m_pMemory[oldSize + i] = toInsert[i];
++                            addedIds.insert(toInsert[i]);
++                            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: inserted AppId {} at [{}]", toInsert[i], oldSize + i);
++                        }
++                    } else {
++                        // Put the additions back so the next NotifyLicenseChanged retries them instead
++                        // of losing them for good (LuaConfig had them, package 0 did not).
++                        growFailed = true;
++                        LuaConfig::RequeuePendingAdditions(toInsert);
++                        LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to grow AppId vector for {} additions (requeued)", toInsert.size());
++                    }
+                 }
+-            }else {
+-                LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to grow AppId vector for additions");
+             }
+         }
+ 
+-        if (addedIds.empty() && removedCount == 0) {
+-            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: no changes");
+-            return;
+-        }
+-
+-        // Mark package 0 as changed and trigger library refresh.
+-        if (!MarkLicenseAsChangedAndProcessUpdates()) {
+-            LOG_PACKAGE_WARN("NotifyLicenseChanged: failed to mark license as changed");
+-            return;
++        if (!growFailed && !additions.empty()) {
++            // An applied addition invalidates any UI removal that has not reached the UI thread yet.
++            // CancelRemoval only queues a restore for ids whose ownership flags we actually cleared.
++            for (AppId_t id : additions)
++                Hooks_SteamUI::CancelRemoval(id);
+         }
+-        LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed", addedIds.size(), removedCount);
+ 
+-        // Queue UI removals for the main-thread RunFrame hook to drain.
+-        // Never touch MarkAppChange from this (FileWatcher) thread.
++        // Queue UI removals for the main-thread RunFrame hook to drain BEFORE any early return: a
++        // removal that did not find its id in package 0 (or lost its addition to a failed grow) still
++        // needs the UI to drop the app. Never touch MarkAppChange from this (FileWatcher) thread.
++        // ParseFile unloads the old file before parsing the replacement: skip transient removals when
++        // the id was added again in the same batch.
+         size_t queuedRemovalCount = 0;
+         for (AppId_t id : removals) {
+-            // ParseFile unloads the old file before parsing the replacement.
+-            // Do not queue that transient removal when the id was added again.
+             if (!addedIds.contains(id)) {
+                 Hooks_SteamUI::QueueRemoval(id);
+                 ++queuedRemovalCount;
+@@ -326,5 +401,34 @@ namespace Hooks_Package {
+         }
+         LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued {} UI removals, skipped {} transient removals",
+                           queuedRemovalCount, removals.size() - queuedRemovalCount);
++
++        if (addedIds.empty() && removedCount == 0) {
++            LOG_PACKAGE_DEBUG("NotifyLicenseChanged: no package changes{}", growFailed ? " (grow failed)" : "");
++            return;
++        }
++
++        // Mark package 0 as changed; Steam processes the update asynchronously and calls back with
++        // AppLicensesChanged_t (whose full library reload we force in Hooks_CallBack.cpp). When
++        // ProcessPendingLicenseUpdates returns false (observed for the lua ids), a single re-mark is
++        // scheduled ~2 s later in case no callback shows up; see ScheduleLicenseRetryIfNeeded.
++        const bool processed = MarkLicenseAsChangedAndProcessUpdates();
++        ScheduleLicenseRetryIfNeeded(processed);
++        LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed (processed={})",
++                         addedIds.size(), removedCount, processed);
++
++        // Library-root apps (the <appid>.lua main app) that were just added: touch their overview on
++        // the SteamUI thread. Without this the app can be licensed (GetIsSubscribedApp true) while
++        // its overview never appears and the store/game page stays on "Comprar".
++        std::vector<AppId_t> addedRoots;
++        {
++            const std::vector<AppId_t> roots = LuaConfig::GetLibraryRootAppIds();
++            for (AppId_t id : addedIds) {
++                if (std::find(roots.begin(), roots.end(), id) != roots.end())
++                    addedRoots.push_back(id);
++            }
++        }
++        for (AppId_t id : addedRoots)
++            Hooks_SteamUI::QueueTouch(id);
++        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued {} UI touch(es) for added library roots", addedRoots.size());
+     }
+ }
+diff --git a/src/Hook/Hooks_SteamUI.cpp b/src/Hook/Hooks_SteamUI.cpp
+index b6fcd0e..3342495 100644
+--- a/src/Hook/Hooks_SteamUI.cpp
++++ b/src/Hook/Hooks_SteamUI.cpp
+@@ -4,6 +4,7 @@
+ #include "dllmain.h"
+ #include "steam_messages.pb.h"
+ #include "Utils/HookSupport/VehCommon.h"
++#include <algorithm>
+ #include <chrono>
+ #include <mutex>
+ #include <set>
+@@ -56,6 +57,16 @@ namespace
+     std::mutex g_removalMutex;
+     std::vector<AppId_t> g_pendingRemovals;
+     std::unordered_set<AppId_t> g_removedAppIds;
++    // Ownership flags we cleared for removal (saved so a re-add can restore them) and the re-add
++    // restores queued by CancelRemoval from the watcher thread. Drained on the UI thread before the
++    // touch so a re-added app gets its overview rebuilt as owned / visible in the library again.
++    std::unordered_map<AppId_t, EAppOwnershipFlags> g_clearedOwnership;
++    std::vector<AppId_t> g_pendingRestores;
++
++    // Apps added by a hot reload: queued off-thread, touched on the UI thread so the SteamUI
++    // rebuilds their overview instead of keeping a stale/absent cache entry.
++    std::mutex g_touchMutex;
++    std::vector<AppId_t> g_pendingTouches;
+ 
+     // ── Depot-config re-eval (instant-complete self-heal) ──────────────────────
+     // When BuildDepotDependency hands Steam an unusable config (empty or all
+@@ -69,8 +80,11 @@ namespace
+     std::set<AppId_t>                 g_pendingReeval;
+     std::unordered_map<AppId_t, int>  g_reevalAttempts;
+     std::chrono::steady_clock::time_point g_lastReeval{};
+-    constexpr int  kMaxReeval      = 8;
+-    constexpr auto kReevalInterval = std::chrono::seconds(3);
++    // A hot-added app whose appinfo is not in the live cache yet needs a PICS refetch; observed taking
++    // up to ~80 s. Keep re-evaluating for ~90 s (45 x 2 s) before giving up; the counter is reset when
++    // the app is added again (QueueTouch) or its depot config finally builds (Hooks_Manifest).
++    constexpr int  kMaxReeval      = 45;
++    constexpr auto kReevalInterval = std::chrono::seconds(2);
+ 
+     // A full rebuild never lists removed_appid for apps still in the map
+     // so re-assert our set after the snapshot is built.
+@@ -78,15 +92,21 @@ namespace
+               CAppOverview_Change *pChange, void *optionalCallbackSlot)
+     {
+         oBuildCompleteAppOverviewChange(pController, pChange, optionalCallbackSlot);
+-        std::lock_guard<std::mutex> lock(g_removalMutex);
+-        if (pChange && !g_removedAppIds.empty() && oRepeatedFieldUint32_Add)
++        // Copy the ids under the lock and call into steamui's RepeatedField helper AFTER releasing it:
++        // never call an external module's function while holding g_removalMutex.
++        std::vector<AppId_t> removed;
++        {
++            std::lock_guard<std::mutex> lock(g_removalMutex);
++            removed.assign(g_removedAppIds.begin(), g_removedAppIds.end());
++        }
++        if (pChange && !removed.empty() && oRepeatedFieldUint32_Add)
+         {
+             auto* field = pChange->mutable_removed_appid();
+-            for (AppId_t appId : g_removedAppIds){
++            for (AppId_t appId : removed) {
+                 oRepeatedFieldUint32_Add(field, &appId);
+             }
+             LOG_STEAMUI_DEBUG("BuildCompleteAppOverviewChange: appended {} removed_appid entries",
+-                              g_removedAppIds.size());
++                              removed.size());
+         }
+     }
+ 
+@@ -111,17 +131,98 @@ namespace
+                 }
+                 if (CSteamApp *pApp = oGetAppByID(g_pController, appId, false))
+                 {
+-                    // Only remove from the library if it's not already uninstalled
+-                    pApp->OwnershipFlags = k_EAppOwnershipFlags_None;
+-                    if(pApp->AppStateFlags == k_EAppStateUninstalled){
++                    // Remember the ownership flags we are about to clear so a re-add can restore them.
++                    {
+                         std::lock_guard<std::mutex> lock(g_removalMutex);
+-                        g_removedAppIds.insert(appId);
++                        if (pApp->OwnershipFlags != k_EAppOwnershipFlags_None)
++                            g_clearedOwnership[appId] = pApp->OwnershipFlags;
++                        // Only remove from the library if it's not already uninstalled. AppStateFlags is
++                        // a bitmask: an uninstalled app can also carry UpdateRequired/FilesMissing, so
++                        // test the Uninstalled BIT (equality missed those and let a full reload re-add
++                        // the app to the library).
++                        if ((pApp->AppStateFlags & k_EAppStateUninstalled) != 0)
++                            g_removedAppIds.insert(appId);
+                     }
++                    pApp->OwnershipFlags = k_EAppOwnershipFlags_None;
+                 }
+                 
+                 oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
+             }
+ 
++            // Re-added apps we had cleared for removal: put their ownership flags back before the
++            // touch below rebuilds the overview. Without this the CSteamApp stays "not owned" and
++            // the app never returns to the library after a hot remove + hot add.
++            std::vector<AppId_t> restores;
++            {
++                std::lock_guard<std::mutex> lock(g_removalMutex);
++                restores.swap(g_pendingRestores);
++            }
++            for (AppId_t appId : restores)
++            {
++                // The lua was removed again after the re-add was queued: nothing to restore, and the
++                // saved flags are dropped (the app is gone, not hidden).
++                if (!LuaConfig::HasDepot(appId, false))
++                {
++                    std::lock_guard<std::mutex> lock(g_removalMutex);
++                    g_clearedOwnership.erase(appId);
++                    continue;
++                }
++                CSteamApp *pApp = oGetAppByID(g_pController, appId, false);
++                EAppOwnershipFlags saved = k_EAppOwnershipFlags_None;
++                {
++                    std::lock_guard<std::mutex> lock(g_removalMutex);
++                    auto it = g_clearedOwnership.find(appId);
++                    if (it == g_clearedOwnership.end()) continue; // nothing was cleared for this id
++                    if (!pApp)
++                    {
++                        // The controller has no CSteamApp for it right now: keep the saved flags and
++                        // retry on a later frame (they used to be erased before this check, losing
++                        // them for good and leaving a re-added app permanently "not owned").
++                        if (std::find(g_pendingRestores.begin(), g_pendingRestores.end(), appId) == g_pendingRestores.end())
++                            g_pendingRestores.push_back(appId);
++                        continue;
++                    }
++                    saved = it->second;
++                    g_clearedOwnership.erase(it);
++                }
++                // OR instead of assignment: if Steam recomputed OwnershipFlags while the app was hidden
++                // (e.g. a real purchase, family share), keep those new bits.
++                pApp->OwnershipFlags = static_cast<EAppOwnershipFlags>(pApp->OwnershipFlags | saved);
++                LOG_STEAMUI_INFO("RunFrame: restored ownership flags 0x{:X} for re-added appId {}",
++                                 static_cast<uint32_t>(saved), appId);
++            }
++
++            // Live-refresh apps added by a Lua hot reload: MarkAppChange makes the SteamUI
++            // re-evaluate the app's overview (ownership + appinfo) without a Steam restart.
++            std::vector<AppId_t> touches;
++            {
++                std::lock_guard<std::mutex> lock(g_touchMutex);
++                touches.swap(g_pendingTouches);
++            }
++            for (AppId_t appId : touches)
++            {
++                // Skip ids whose lua is no longer loaded (a removal queued after the touch): marking
++                // a removed app changed again could resurrect its overview/list entry.
++                if (!LuaConfig::HasDepot(appId, false))
++                {
++                    LOG_STEAMUI_DEBUG("RunFrame: skip touch for appId {} (no longer in LuaConfig)", appId);
++                    continue;
++                }
++                // Steam may already keep a record of the app from before it was added (it asked for its
++                // appinfo at startup), marked as not owned. It never checks that record again, so the app
++                // stayed out of the library until Steam was reopened. Give it the flags Steam itself gives
++                // an app that is added without a record.
++                if (CSteamApp *pApp = oGetAppByID(g_pController, appId, false);
++                    pApp && pApp->OwnershipFlags == k_EAppOwnershipFlags_None)
++                {
++                    pApp->OwnershipFlags = static_cast<EAppOwnershipFlags>(k_EAppOwnershipFlags_OwnsLicense |
++                        k_EAppOwnershipFlags_LicensePermanent | k_EAppOwnershipFlags_LegacyFreeSub);
++                    LOG_STEAMUI_INFO("RunFrame: appId {} had a record without a license; marked as owned", appId);
++                }
++                oMarkAppChange(g_pAppChangeSource, appId, EAppChangeFlags::AppInfoOrConfig);
++                LOG_STEAMUI_DEBUG("RunFrame: appId {} touched for live library refresh", appId);
++            }
++
+             // Self-heal: re-eval apps whose depot config came back unusable.
+             // Throttled so each MarkAppChange has a few seconds to let appinfo
+             // settle before the guard can re-queue the app.
+@@ -129,14 +230,22 @@ namespace
+             if (now - g_lastReeval >= kReevalInterval)
+             {
+                 std::vector<AppId_t> reeval;
++                std::vector<AppId_t> cappedOut;
+                 {
+                     std::lock_guard<std::mutex> lock(g_reevalMutex);
+                     for (AppId_t appId : g_pendingReeval)
+-                        if (g_reevalAttempts[appId] < kMaxReeval)
+-                            reeval.push_back(appId);
++                    {
++                        // find(), not operator[]: operator[] inserted a residual 0 entry for every
++                        // pending app, including ones that never recover.
++                        auto it = g_reevalAttempts.find(appId);
++                        const int attempts = it == g_reevalAttempts.end() ? 0 : it->second;
++                        if (attempts < kMaxReeval) reeval.push_back(appId);
++                        else cappedOut.push_back(appId);
++                    }
+                     // Clear the queue; a still-bad app is re-queued by the guard,
+-                    // a capped-out one is intentionally dropped.
++                    // a capped-out one is intentionally dropped (and its counter cleaned up).
+                     g_pendingReeval.clear();
++                    for (AppId_t appId : cappedOut) g_reevalAttempts.erase(appId);
+                 }
+                 for (AppId_t appId : reeval)
+                 {
+@@ -184,7 +293,16 @@ namespace Hooks_SteamUI
+     void QueueRemoval(AppId_t appId)
+     {
+         std::lock_guard<std::mutex> lock(g_removalMutex);
++        // A removal is newer than any pending restore/touch for the same id: drop both, otherwise the
++        // RunFrame drain order (removals -> restores -> touches) resurrected the just-removed app.
++        std::erase(g_pendingRestores, appId);
+         g_pendingRemovals.push_back(appId);
++        {
++            // Lock order removal -> touch (QueueTouch only takes touch -> reeval; RunFrame never holds
++            // both at once), so this cannot deadlock.
++            std::lock_guard<std::mutex> tLock(g_touchMutex);
++            std::erase(g_pendingTouches, appId);
++        }
+     }
+ 
+     void CancelRemoval(AppId_t appId)
+@@ -192,6 +310,30 @@ namespace Hooks_SteamUI
+         std::lock_guard<std::mutex> lock(g_removalMutex);
+         std::erase(g_pendingRemovals, appId);
+         g_removedAppIds.erase(appId);
++        // Re-add: queue a restore ONLY if we actually cleared this app's ownership flags before.
++        // Queueing every added id (all depots of a reload) put unrelated ids in g_pendingRestores and
++        // made a later removal of the same id get undone by that stale restore.
++        if (g_clearedOwnership.contains(appId) &&
++            std::find(g_pendingRestores.begin(), g_pendingRestores.end(), appId) == g_pendingRestores.end())
++            g_pendingRestores.push_back(appId);
++    }
++
++    void QueueTouch(AppId_t appId)
++    {
++        std::lock_guard<std::mutex> lock(g_touchMutex);
++        if (std::find(g_pendingTouches.begin(), g_pendingTouches.end(), appId) == g_pendingTouches.end())
++            g_pendingTouches.push_back(appId);
++        // A fresh add gets a fresh self-heal window (the appinfo may still need to be fetched).
++        std::lock_guard<std::mutex> reLock(g_reevalMutex);
++        g_pendingReeval.erase(appId);
++        g_reevalAttempts.erase(appId);
++    }
++
++    void ResetReeval(AppId_t appId)
++    {
++        std::lock_guard<std::mutex> lock(g_reevalMutex);
++        g_pendingReeval.erase(appId);
++        g_reevalAttempts.erase(appId);
+     }
+ 
+     void QueueReeval(AppId_t appId)
+diff --git a/src/Hook/Hooks_SteamUI.h b/src/Hook/Hooks_SteamUI.h
+index cf53941..4ed83d6 100644
+--- a/src/Hook/Hooks_SteamUI.h
++++ b/src/Hook/Hooks_SteamUI.h
+@@ -13,12 +13,21 @@ namespace Hooks_SteamUI {
+     // Cancels a queued removal when the app is added again before the UI drains it.
+     void CancelRemoval(AppId_t appId);
+ 
++    // Queues an appId for a live library refresh on the UI thread
++    // (MarkAppChange(AppInfoOrConfig)). Used after a hot-reload addition so the
++    // SteamUI rebuilds the overview of the new app.
++    void QueueTouch(AppId_t appId);
++
+     // Queues an appId for a depot-config re-eval on the UI thread. Called from the
+     // BuildDepotDependency guard when a lua app's config came back unusable, so
+     // Steam rebuilds it (via MarkAppChange) once appinfo settles — the
+     // instant-complete self-heal. Throttled/capped in the RunFrame drain.
+     void QueueReeval(AppId_t appId);
+ 
++    // Clears the retry counter / pending entry for an app: called when the app is hot-added again
++    // (fresh 90 s window for a slow appinfo fetch) and when BuildDepotDependency finally succeeds.
++    void ResetReeval(AppId_t appId);
++
+     // How many apps are actively downloading right now (AppStateFlags has the
+     // UpdateRunning/UpdateStarted bit). Fed from FillInAppOverview on the UI
+     // thread and safe to read from any thread. Used to tell "a real download is
+diff --git a/src/Utils/Config/LuaConfig.cpp b/src/Utils/Config/LuaConfig.cpp
+index 1094579..506af79 100644
+--- a/src/Utils/Config/LuaConfig.cpp
++++ b/src/Utils/Config/LuaConfig.cpp
+@@ -8,10 +8,12 @@
+ #include <lua.hpp>
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cctype>
+ #include <cstdint>
+ #include <filesystem>
+ #include <fstream>
++#include <mutex>
+ #include <string>
+ #include <unordered_set>
+ #include <vector>
+@@ -21,9 +23,19 @@ extern "C" {
+ }
+ 
+ namespace LuaConfig{
++    // Thread-safety (hot-add/remove):
++    // g_cfgMutex guards EVERY global map/set/vector below (and the per-file tracking maps). All of
++    // them are read from steamclient / SteamUI / network threads while the config/lua watcher threads
++    // mutate them in ParseFile / UnloadFile / ReloadDirectories and the lua_* callbacks. It is
++    // recursive because lua callbacks run inside ParseFile and some public getters call each other.
++    // g_luaMutex serializes every use of the shared lua_State (ParseFile/ParseDirectory/
++    // ReloadDirectories and CallManifestFetchCode*), since both watchers can parse at the same time.
++    // Lock order is always g_luaMutex -> g_cfgMutex; nothing holding g_cfgMutex takes g_luaMutex.
++    static std::recursive_mutex g_cfgMutex;
++    static std::recursive_mutex g_luaMutex;
+     static lua_State* g_lua_state = nullptr;
+-    static bool g_hasManifestCodeFunc = false;
+-    static bool g_hasManifestCodeFuncEx = false;
++    static std::atomic<bool> g_hasManifestCodeFunc{false};
++    static std::atomic<bool> g_hasManifestCodeFuncEx{false};
+     std::unordered_map<AppId_t, std::string>DepotKeySet{};
+     std::unordered_map<AppId_t, uint64_t>AccessTokenSet{};
+     std::unordered_map<AppId_t, std::string>LegacyCDKeySet{};
+@@ -193,6 +205,7 @@ namespace LuaConfig{
+ 
+     // ── Lua: addappid / addtoken / pinApp / setManifestid ────────
+     static int lua_addappid(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // addappid(integer, integer, string)
+         int argc = lua_gettop(L);
+         // Validate argument count and required argument types.
+@@ -245,6 +258,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_addtoken(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // addtoken(integer, string(uint64_t))
+         int argc = lua_gettop(L);
+         // Validate argument count and required argument types.
+@@ -277,6 +291,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_setlegacycdkey(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // setlegacycdkey(integer appid, string key)
+         int argc = lua_gettop(L);
+         if (argc < 2) {
+@@ -298,6 +313,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_addprocess(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // addprocess(appid, "ExeName.exe")
+         // Maps a process exe name to an appid so OST can identify games
+         // that launch without exporting SteamAppId env vars.
+@@ -315,6 +331,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_forcedenuvo(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // forcedenuvo(appid) — bypass ProtectionScan for games where the heuristic fails.
+         if (lua_gettop(L) < 1 || !lua_isinteger(L, 1))
+             return luaL_error(L, "forcedenuvo requires (appid: integer)");
+@@ -326,6 +343,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_seteticketurl(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // seteticketurl("http://your-backend/eticket")
+         // Endpoint that mints fresh nonce-bound encrypted app tickets for
+         // strict Denuvo titles. Set to "" (or omit the call) to disable.
+@@ -336,6 +354,7 @@ namespace LuaConfig{
+     }
+ 
+     static int lua_pinApp(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // pinApp(integer)
+         int argc = lua_gettop(L);
+         // Validate argument count and required argument types.
+@@ -360,6 +379,7 @@ namespace LuaConfig{
+ 
+     static int lua_setManifestid(lua_State* L)
+     {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // setManifestid(depotId, gid_string [, size])
+         // size is always forced to 0 to prevent incorrect size from breaking Steam.
+         int argc = lua_gettop(L);
+@@ -464,6 +484,7 @@ namespace LuaConfig{
+     
+     // ── Lua: setStat ────────────────────────────────────────────
+     static int lua_setStat(lua_State* L) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         // setStat(appid, "steamid")
+         int argc = lua_gettop(L);
+         if (argc < 2)
+@@ -489,6 +510,7 @@ namespace LuaConfig{
+ 
+     // ── init / cleanup ───────────────────────────────────────────
+     static bool Initialize() {
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
+         if (g_lua_state)
+             return true;
+         g_lua_state = luaL_newstate();
+@@ -528,15 +550,18 @@ namespace LuaConfig{
+     }
+ 
+     static void Cleanup() {
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
+         if (g_lua_state) {
+             lua_close(g_lua_state);
+             g_lua_state = nullptr;
+         }
+         g_hasManifestCodeFunc = false;
++        g_hasManifestCodeFuncEx = false;
+     }
+ 
+     // ── public query API ─────────────────────────────────────────
+     AppId_t GetAppIdForProcess(const std::string& imageName) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         std::string lower(imageName);
+         for (char& ch : lower)
+             ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+@@ -545,22 +570,27 @@ namespace LuaConfig{
+     }
+ 
+     bool IsForcedDenuvo(AppId_t appId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         return ForcedDenuvoSet.count(appId) > 0;
+     }
+ 
+-    const std::string& GetEticketUrl() {
++    std::string GetEticketUrl() {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         return EticketUrl;
+     }
+ 
+     bool HasDepot(AppId_t DepotId,bool excludeOwned) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         return DepotKeySet.count(DepotId) && (!excludeOwned || !IsOwned(DepotId));
+     }
+ 
+     bool IsOwned(AppId_t AppId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         return OwnedAppIdSet.count(AppId);
+     }
+ 
+     void MarkOwned(AppId_t AppId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         if(!OwnedAppIdSet.count(AppId)) {
+             LOG_PACKAGE_INFO("Marking app {} as owned", AppId);
+             OwnedAppIdSet.insert(AppId);
+@@ -568,17 +598,45 @@ namespace LuaConfig{
+     }
+ 
+     std::vector<AppId_t> GetAllDepotIds() {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         std::vector<AppId_t> DepotIds;
++        DepotIds.reserve(DepotKeySet.size());
+         for (const auto& pair : DepotKeySet) {
+             DepotIds.push_back(pair.first);
+         }
+         return DepotIds;
+     }
+ 
++    std::vector<AppId_t> GetLibraryRootAppIds() {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++        std::vector<AppId_t> roots;
++        for (const auto& [filePath, depots] : g_fileDepots) {
++            const std::string stem = std::filesystem::path(filePath).stem().string();
++            if (stem.empty()) continue;
++            uint64_t value = 0;
++            bool numeric = true;
++            for (char ch : stem) {
++                if (ch < '0' || ch > '9') { numeric = false; break; }
++                // Checked before multiplying: a 20+ digit stem used to wrap uint64 and could come
++                // back as a small "valid" appid.
++                const uint64_t digit = static_cast<uint64_t>(ch - '0');
++                if (value > (static_cast<uint64_t>(UINT32_MAX) - digit) / 10) { numeric = false; break; }
++                value = value * 10 + digit;
++            }
++            if (!numeric || value == 0) continue;
++            const AppId_t appId = static_cast<AppId_t>(value);
++            if (!depots.contains(appId)) continue;
++            if (std::find(roots.begin(), roots.end(), appId) == roots.end())
++                roots.push_back(appId);
++        }
++        return roots;
++    }
++
+     std::vector<uint8> GetDecryptionKey(AppId_t DepotId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         std::vector<uint8> keyBytes;
+-        if (DepotKeySet.count(DepotId)) {
+-            const std::string& keyStr = DepotKeySet[DepotId];
++        if (auto it = DepotKeySet.find(DepotId); it != DepotKeySet.end()) {
++            const std::string& keyStr = it->second;
+             // Convert hex string to byte vector.
+             for (size_t i = 0; i < keyStr.length(); i += 2) {
+                 keyBytes.push_back(ParseHexByte(std::string_view(keyStr).substr(i, 2)));
+@@ -588,13 +646,15 @@ namespace LuaConfig{
+     }
+ 
+     uint64_t GetAccessToken(AppId_t AppId) {
+-        if (AccessTokenSet.count(AppId)) {
+-            return AccessTokenSet[AppId];
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++        if (auto it = AccessTokenSet.find(AppId); it != AccessTokenSet.end()) {
++            return it->second;
+         }
+         return 0;
+     }
+ 
+     std::optional<std::string> GetLegacyCDKey(AppId_t AppId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         auto it = LegacyCDKeySet.find(AppId);
+         if (it != LegacyCDKeySet.end())
+             return it->second;
+@@ -602,12 +662,18 @@ namespace LuaConfig{
+     }
+ 
+     bool pinApp(AppId_t AppId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         return PinnedApps.count(AppId);
+     }
+ 
+     uint64_t GetStatSteamId(AppId_t AppId) {
+-        if (StatSteamIdSet.count(AppId))
+-            return StatSteamIdSet[AppId];
++        {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++            if (auto it = StatSteamIdSet.find(AppId); it != StatSteamIdSet.end())
++                return it->second;
++        }
++        // Network/credential-store lookup OUTSIDE the lock: it can block for seconds and must not
++        // stall every other LuaConfig reader (HasDepot etc. run on steamclient threads).
+         uint64_t apiSteamId = 0;
+         if (StatsClient::FetchStatSteamId(AppId, &apiSteamId))
+             return apiSteamId;
+@@ -615,20 +681,25 @@ namespace LuaConfig{
+     }
+ 
+     uint32_t GetPurchaseTime(AppId_t AppId) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         auto it = g_purchaseTime.find(AppId);
+         return it != g_purchaseTime.end() ? it->second : 0;
+     }
+ 
+-    const std::unordered_map<uint64_t, ManifestOverride>& GetManifestOverrides() {
+-      return ManifestOverrides;
++    std::unordered_map<uint64_t, ManifestOverride> GetManifestOverrides() {
++        // Snapshot copy under the lock. Callers (BuildDepotDependency) iterate it on steamclient
++        // threads while the watcher inserts/erases/rehashes the live map.
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++        return ManifestOverrides;
+     }
+ 
+     bool HasManifestCodeFunc() {
+-        return g_hasManifestCodeFunc;
++        return g_hasManifestCodeFunc.load();
+     }
+ 
+     bool CallManifestFetchCode(uint64_t gid, uint64_t* outCode) {
+-        if (!g_hasManifestCodeFunc || !g_lua_state)
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
++        if (!g_hasManifestCodeFunc.load() || !g_lua_state)
+             return false;
+ 
+         lua_getglobal(g_lua_state, "fetch_manifest_code");
+@@ -675,11 +746,12 @@ namespace LuaConfig{
+     }
+ 
+     bool HasManifestCodeFuncEx() {
+-        return g_hasManifestCodeFuncEx;
++        return g_hasManifestCodeFuncEx.load();
+     }
+ 
+     bool CallManifestFetchCodeEx(uint64_t app_id, uint64_t depot_id, uint64_t gid, uint64_t* outCode) {
+-        if (!g_hasManifestCodeFuncEx || !g_lua_state)
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
++        if (!g_hasManifestCodeFuncEx.load() || !g_lua_state)
+             return false;
+ 
+         lua_getglobal(g_lua_state, "fetch_manifest_code_ex");
+@@ -726,6 +798,7 @@ namespace LuaConfig{
+ 
+     // ── per-file unload ────────────────────────────────────────
+     void UnloadFile(const std::string& filePath) {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         auto depotsIt = g_fileDepots.find(filePath);
+         auto manifestIt = g_fileManifestOverrides.find(filePath);
+         if (depotsIt == g_fileDepots.end() && manifestIt == g_fileManifestOverrides.end()) return;
+@@ -765,17 +838,25 @@ namespace LuaConfig{
+     }
+ 
+     std::vector<AppId_t> TakePendingRemovals() {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         std::vector<AppId_t> result;
+         result.swap(g_pendingRemovals);
+         return result;
+     }
+ 
+     std::vector<AppId_t> TakePendingAdditions() {
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         std::vector<AppId_t> result;
+         result.swap(g_pendingAdditions);
+         return result;
+     }
+ 
++    void RequeuePendingAdditions(const std::vector<AppId_t>& ids) {
++        if (ids.empty()) return;
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++        g_pendingAdditions.insert(g_pendingAdditions.end(), ids.begin(), ids.end());
++    }
++
+     static std::vector<std::string> CollectLuaFiles(const std::string& directory) {
+         std::vector<std::string> files;
+ 
+@@ -796,20 +877,29 @@ namespace LuaConfig{
+ 
+     // ── single-file parser ──────────────────────────────────────
+     void ParseFile(const std::string& filePath) {
++        // Serializes the shared lua_State across the config watcher and the lua file watcher.
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
+         if (!Initialize()) return;
+ 
+         // Remove old entries from this file before re-parsing.
+         UnloadFile(filePath);
+-        g_currentFile = filePath;
++        {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++            g_currentFile = filePath;
++        }
+ 
+         std::filesystem::path path(filePath);
+         std::ifstream file(path);
+         if (!file) {
+             LOG_WARN("ParseFile: failed to open {}", path.filename().string());
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+             g_currentFile.clear();
+             return;
+         }
+-        g_fileParseSequence[filePath] = ++g_nextFileParseSequence;
++        {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++            g_fileParseSequence[filePath] = ++g_nextFileParseSequence;
++        }
+         
+         // Capture the file's last-modified time (unix epoch, seconds) so
+         // lua_addappid can stamp it onto every appId this file contributes.
+@@ -823,6 +913,7 @@ namespace LuaConfig{
+                     ftime - decltype(ftime)::clock::now() + std::chrono::system_clock::now());
+                 mtime = static_cast<uint32_t>(std::chrono::system_clock::to_time_t(sctp));
+             }
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+             g_fileMtime[filePath] = mtime;
+         }
+ 
+@@ -872,7 +963,10 @@ namespace LuaConfig{
+         }
+         lua_pop(g_lua_state, 1);
+ 
+-        g_currentFile.clear();
++        {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++            g_currentFile.clear();
++        }
+     }
+ 
+     // ── directory scanner ────────────────────────────────────────
+@@ -911,6 +1005,7 @@ namespace LuaConfig{
+     }
+ 
+     void ParseDirectory(const std::string& directory) {
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
+         if (!Initialize()) return;
+ 
+         for (const auto& filePath : CollectLuaFiles(directory)) {
+@@ -919,10 +1014,12 @@ namespace LuaConfig{
+ 
+         // Initial parse — discard pending additions so NotifyLicenseChanged
+         // only sees changes that happen after startup.
++        std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+         g_pendingAdditions.clear();
+     }
+ 
+     void ReloadDirectories(const std::vector<std::string>& directories, bool clearPendingAdditions) {
++        std::lock_guard<std::recursive_mutex> luaLock(g_luaMutex);
+         if (!Initialize()) return;
+ 
+         std::unordered_set<std::string> activeFiles;
+@@ -944,11 +1041,14 @@ namespace LuaConfig{
+             }
+         };
+ 
+-        for (const auto& [filePath, _] : g_fileDepots) {
+-            rememberTracked(filePath);
+-        }
+-        for (const auto& [filePath, _] : g_fileManifestOverrides) {
+-            rememberTracked(filePath);
++        {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
++            for (const auto& [filePath, _] : g_fileDepots) {
++                rememberTracked(filePath);
++            }
++            for (const auto& [filePath, _] : g_fileManifestOverrides) {
++                rememberTracked(filePath);
++            }
+         }
+ 
+         for (const auto& filePath : trackedFiles) {
+@@ -962,6 +1062,7 @@ namespace LuaConfig{
+         }
+ 
+         if (clearPendingAdditions) {
++            std::lock_guard<std::recursive_mutex> cfgLock(g_cfgMutex);
+             g_pendingAdditions.clear();
+         }
+     }
+diff --git a/src/Utils/Config/LuaConfig.h b/src/Utils/Config/LuaConfig.h
+index 40d5e1c..2a03d1e 100644
+--- a/src/Utils/Config/LuaConfig.h
++++ b/src/Utils/Config/LuaConfig.h
+@@ -14,6 +14,9 @@ namespace LuaConfig{
+     bool IsOwned(AppId_t appId);
+     void MarkOwned(AppId_t appId);
+     std::vector<AppId_t> GetAllDepotIds();
++    // Main app ids of the currently loaded Lua files: for each `<appid>.lua` whose file itself adds
++    // that id, the numeric file stem. Used to refresh the SteamUI overview after a hot reload.
++    std::vector<AppId_t> GetLibraryRootAppIds();
+     std::vector<uint8> GetDecryptionKey(AppId_t appId);
+     uint64_t GetAccessToken(AppId_t appId);
+     // Legacy third-party CD key override for an app, if the user set one via
+@@ -27,13 +30,18 @@ namespace LuaConfig{
+           uint64_t gid;
+           uint64_t size;
+     };
+-    const std::unordered_map<uint64_t, ManifestOverride>& GetManifestOverrides();
++    // A snapshot copy, taken under the config lock. It used to return a reference to the live map,
++    // which the watcher thread mutates (insert/erase/rehash) while steamclient threads iterate it.
++    std::unordered_map<uint64_t, ManifestOverride> GetManifestOverrides();
+ 
+     void ParseFile(const std::string& filePath);
+     void UnloadFile(const std::string& filePath);
+     // Returns and clears the list of depot IDs removed/added since last call.
+     std::vector<AppId_t> TakePendingRemovals();
+     std::vector<AppId_t> TakePendingAdditions();
++    // Put additions that could not be applied to package 0 back in the pending list (e.g. the
++    // CUtlVector grow failed), so the next NotifyLicenseChanged retries them instead of losing them.
++    void RequeuePendingAdditions(const std::vector<AppId_t>& ids);
+     void ParseDirectory(const std::string& directory);
+     void ReloadDirectories(const std::vector<std::string>& directories, bool clearPendingAdditions = false);
+ 
+@@ -62,7 +70,8 @@ namespace LuaConfig{
+     // On-demand eticket backend URL set via seteticketurl() in Lua config.
+     // Empty string means the feature is disabled and EticketClient falls
+     // back to the static credential-store ticket (original behaviour).
+-    const std::string& GetEticketUrl();
++    // Returned by value (thread-safe copy under the config lock).
++    std::string GetEticketUrl();
+ }
+ 
+ #endif // LUACONFIG_H
+diff --git a/src/Utils/Tokeer/TokeerBridge.cpp b/src/Utils/Tokeer/TokeerBridge.cpp
+index 311f99a..3422433 100644
+--- a/src/Utils/Tokeer/TokeerBridge.cpp
++++ b/src/Utils/Tokeer/TokeerBridge.cpp
+@@ -122,6 +122,12 @@ namespace {
+                     ++removed;
+             }
+         } else {
++            // arg comes from a bst:// link, which any web page can open. Only an appid may become part of
++            // the file name: "..\\" would delete a file somewhere else.
++            if (arg.size() > 10 || arg.find_first_not_of("0123456789") != std::string::npos) {
++                LOG_WARN("TokeerBridge: RefreshAchievements refused, not an appid");
++                return;
++            }
+             const fs::path f = statsDir / ("UserGameStatsSchema_" + arg + ".bin");
+             if (fs::remove(f, ec)) ++removed;
+         }
+diff --git a/src/dllmain.cpp b/src/dllmain.cpp
+index a8aa34e..53c6405 100644
+--- a/src/dllmain.cpp
++++ b/src/dllmain.cpp
+@@ -18,7 +18,9 @@
+ #include "OSTPlatform/include/Thread.h"
+ 
+ #include <string>
++#include <vector>
+ #include <windows.h>
++#include <tlhelp32.h>
+ 
+ // prepare key runtime paths.
+ bool InitializeSteamComponents()
+@@ -50,12 +52,56 @@ bool InitializeSteamComponents()
+     return true;
+ }
+ 
++// BetterLuaTools starts together with Steam. The loader that LuaTools installs (winmm.dll) only knows
++// where the original program is, so with that one installed it would be the one to open, and without it
++// nothing would. Our program takes over when both start.
++static void StartBetterLuaTools()
++{
++    // "steam.exe -shutdown", a steam:// link and the like run a second, short-lived steam.exe.
++    const DWORD self = GetCurrentProcessId();
++    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
++    if (snap != INVALID_HANDLE_VALUE) {
++        bool other = false;
++        PROCESSENTRY32W entry{};
++        entry.dwSize = sizeof(entry);
++        for (BOOL ok = Process32FirstW(snap, &entry); ok && !other; ok = Process32NextW(snap, &entry))
++            other = entry.th32ProcessID != self && _wcsicmp(entry.szExeFile, L"steam.exe") == 0;
++        CloseHandle(snap);
++        if (other) return;
++    }
++    if (wcsstr(GetCommandLineW(), L"-shutdown")) return;
++
++    wchar_t base[MAX_PATH];
++    const DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
++    if (len == 0 || len >= MAX_PATH) return;
++    const std::wstring exe = std::wstring(base) + L"\\BetterLuaTools\\current\\LuaTools.exe";
++    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return;   // uninstalled
++
++    const std::wstring line = L"\"" + exe + L"\" --minimized --tray-locked";
++    STARTUPINFOW si{};
++    si.cb = sizeof(si);
++    // Out of Steam's job when it has one, so the program does not close with Steam.
++    for (DWORD flags : { DWORD{CREATE_BREAKAWAY_FROM_JOB}, DWORD{0} }) {
++        std::vector<wchar_t> command(line.begin(), line.end());
++        command.push_back(L'\0');
++        PROCESS_INFORMATION pi{};
++        if (CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr, &si, &pi)) {
++            CloseHandle(pi.hThread);
++            CloseHandle(pi.hProcess);
++            LOG_INFO("Started BetterLuaTools");
++            return;
++        }
++    }
++    LOG_WARN("Could not start BetterLuaTools (err={})", GetLastError());
++}
++
+ // All initialisation that touches the filesystem, loads modules, scans
+ // memory, or installs detours runs here on a worker thread — we MUST NOT do
+ // any of that from inside DllMain (loader lock).
+ static uint32_t InitThread(OSTPlatform::DynamicLibrary::ModuleHandle selfModule) {
+     Log::Init(selfModule);
+     LOG_INFO("OpenSteamTool init thread started");
++    StartBetterLuaTools();
+ 
+     if (!InitializeSteamComponents()) {
+         LOG_ERROR("InitializeSteamComponents failed");
+diff --git a/src/proto/steam_messages.proto b/src/proto/steam_messages.proto
+index 5730054..704073c 100644
+--- a/src/proto/steam_messages.proto
++++ b/src/proto/steam_messages.proto
+@@ -116,6 +116,59 @@ message CMsgClientPICSProductInfoRequest {
+ 	optional bool single_response = 7;
+ }
+ 
++// ============================================================
++// CMsgClientPICSProductInfoResponse  (eMsg 8904)
++// ============================================================
++message CMsgClientPICSProductInfoResponse {
++	message AppInfo {
++		optional uint32 appid = 1;
++		optional uint32 change_number = 2;
++		optional bool missing_token = 3;
++		optional bytes sha = 4;
++		optional bytes buffer = 5;
++		optional bool only_public = 6;
++		optional uint32 size = 7;
++	}
++
++	message PackageInfo {
++		optional uint32 packageid = 1;
++		optional uint32 change_number = 2;
++		optional bool missing_token = 3;
++		optional bytes sha = 4;
++		optional bytes buffer = 5;
++		optional uint32 size = 6;
++	}
++
++	repeated .CMsgClientPICSProductInfoResponse.AppInfo apps = 1;
++	repeated uint32 unknown_appids = 2;
++	repeated .CMsgClientPICSProductInfoResponse.PackageInfo packages = 3;
++	repeated uint32 unknown_packageids = 4;
++	optional bool meta_data_only = 5;
++	optional bool response_pending = 6;
++	optional uint32 http_min_size = 7;
++	optional string http_host = 8;
++}
++
++// ============================================================
++// CMsgClientPICSAccessTokenResponse  (eMsg 8906)
++// ============================================================
++message CMsgClientPICSAccessTokenResponse {
++	message PackageToken {
++		optional uint32 packageid = 1;
++		optional uint64 access_token = 2;
++	}
++
++	message AppToken {
++		optional uint32 appid = 1;
++		optional uint64 access_token = 2;
++	}
++
++	repeated .CMsgClientPICSAccessTokenResponse.PackageToken package_access_tokens = 1;
++	repeated uint32 package_denied_tokens = 2;
++	repeated .CMsgClientPICSAccessTokenResponse.AppToken app_access_tokens = 3;
++	repeated uint32 app_denied_tokens = 4;
++}
++
+ // ============================================================
+ // CFamilyGroupsClient_NotifyRunningApps_Notification  (eMsg 147 target_job_name)
+ // ============================================================

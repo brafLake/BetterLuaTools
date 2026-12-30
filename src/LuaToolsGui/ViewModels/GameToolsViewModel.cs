@@ -94,12 +94,13 @@ public partial class StatRowViewModel : ObservableObject
 {
     public StatInfo Info { get; }
     private double _original;
+    private string _shown; // the text rounds: until it is edited, nothing has changed
 
     public StatRowViewModel(StatInfo info)
     {
         Info = info;
         _original = info.Value;
-        _text = Format(info.Value);
+        _text = _shown = Format(info.Value);
     }
 
     [ObservableProperty][NotifyPropertyChangedFor(nameof(IsDirty), nameof(IsValid))] private string _text;
@@ -112,10 +113,10 @@ public partial class StatRowViewModel : ObservableObject
             : null;
 
     public bool IsValid => Parsed is not null;
-    public bool IsDirty => Parsed is { } v && v != _original;
+    public bool IsDirty => Text != _shown && Parsed is { } v && v != _original;
     public bool IsReadOnly => Info.Protected;
 
-    public void Commit() { _original = Parsed ?? _original; OnPropertyChanged(nameof(IsDirty)); }
+    public void Commit() { _original = Parsed ?? _original; _shown = Text; OnPropertyChanged(nameof(IsDirty)); }
 
     private string Format(double v) => Info.IsFloat ? v.ToString("0.###", CultureInfo.CurrentCulture) : ((long)v).ToString();
 }
@@ -140,6 +141,7 @@ public partial class GameToolsViewModel : ObservableObject
     private readonly Dictionary<long, string?> _schemaFetch = [];
     private CancellationTokenSource? _iconLoad;
     private int? _originalMinutes;
+    private string _shownHours = ""; // rounded, see StatRowViewModel
 
     public GameToolsViewModel(SteamService steam, SteamAppListCache appList, GameStatsService stats, PlaytimeService playtime,
         AchievementIconCache icons, ToastService toast, LaunchModStore launchMods)
@@ -259,7 +261,7 @@ public partial class GameToolsViewModel : ObservableObject
 
     [ObservableProperty][NotifyCanExecuteChangedFor(nameof(SavePlaytimeCommand))] private string _playtimeHours = "";
     [ObservableProperty] private string? _playtimeMessage;
-    public bool PlaytimeDirty => ParseHours(PlaytimeHours) is { } m && m != (_originalMinutes ?? 0);
+    public bool PlaytimeDirty => PlaytimeHours != _shownHours && ParseHours(PlaytimeHours) is { } m && m != (_originalMinutes ?? 0);
 
     /// <summary>Saving playtime with Steam open closes and reopens it; shown only while there's a change to save.</summary>
     public string? PlaytimeRestartNote => PlaytimeDirty && SteamRunning
@@ -282,6 +284,13 @@ public partial class GameToolsViewModel : ObservableObject
 
         ShowStats(snap);
         RefreshLaunchOverrides();
+        _originalMinutes = minutes;
+        _shownHours = minutes is { } m ? (m / 60.0).ToString("0.#", CultureInfo.CurrentCulture) : "0";
+        PlaytimeHours = _shownHours;
+        PlaytimeMessage = minutes is null ? Resources.Strings.GameTools_Playtime_None : null;
+        OnPropertyChanged(nameof(PlaytimeDirty));
+        OnPropertyChanged(nameof(PlaytimeRestartNote));
+        SavePlaytimeCommand.NotifyCanExecuteChanged();
 
         // Steam has never fetched this game's achievement list. With Steam open, get it to — exactly what
         // SAM does — rather than sending the user off to launch the game. Once per game per session.
@@ -294,12 +303,6 @@ public partial class GameToolsViewModel : ObservableObject
             if (fetched) ShowStats(await Task.Run(() => _stats.Load(game.AppId)));
             else ShowStats(snap);
         }
-        _originalMinutes = minutes;
-        PlaytimeHours = minutes is { } m ? (m / 60.0).ToString("0.#", CultureInfo.CurrentCulture) : "0";
-        PlaytimeMessage = minutes is null ? Resources.Strings.GameTools_Playtime_None : null;
-        OnPropertyChanged(nameof(PlaytimeDirty));
-        OnPropertyChanged(nameof(PlaytimeRestartNote));
-        SavePlaytimeCommand.NotifyCanExecuteChanged();
     }
 
     private void ShowStats(GameStatsSnapshot snap)
@@ -417,8 +420,8 @@ public partial class GameToolsViewModel : ObservableObject
     {
         if (ActiveGame is not { } game) return;
         var edit = new GameStatsEdit(
-            Achievements.Where(a => a.IsDirty).ToDictionary(a => a.Info.ApiName, a => a.Unlocked),
-            Stats.Where(s => s.IsDirty && s.Parsed is not null).ToDictionary(s => s.Info.ApiName, s => s.Parsed!.Value));
+            Achievements.Where(a => a.IsDirty).DistinctBy(a => a.Info.ApiName).ToDictionary(a => a.Info.ApiName, a => a.Unlocked),
+            Stats.Where(s => s.IsDirty && s.Parsed is not null).DistinctBy(s => s.Info.ApiName).ToDictionary(s => s.Info.ApiName, s => s.Parsed!.Value));
 
         IsSaving = true;
         try { await HandleSave(game, edit, await _stats.SaveAsync(game.AppId, edit)); }
@@ -436,9 +439,15 @@ public partial class GameToolsViewModel : ObservableObject
         {
             case StatsSaveOutcome.SavedLive:
                 // Steam may not have rewritten its file yet, so keep what's on screen as the new baseline.
-                foreach (var a in Achievements) a.Commit();
-                foreach (var s in Stats) s.Commit();
-                RowsChanged();
+                // Only what was saved: another game may be open by now, or something changed meanwhile.
+                if (ActiveGame?.AppId == game.AppId)
+                {
+                    foreach (var a in Achievements)
+                        if (edit.Achievements.TryGetValue(a.Info.ApiName, out bool saved) && saved == a.Unlocked) a.Commit();
+                    foreach (var s in Stats)
+                        if (edit.Stats.TryGetValue(s.Info.ApiName, out double saved) && saved == s.Parsed) s.Commit();
+                    RowsChanged();
+                }
                 _toast.Show(Resources.Strings.Nav_GameTools, Resources.Strings.GameTools_Saved_Live);
                 break;
 
@@ -467,10 +476,10 @@ public partial class GameToolsViewModel : ObservableObject
     {
         var r = await Task.Run(() =>
         {
-            _steam.StopSteam();
-            var result = _stats.SaveToFile(game.AppId, edit);
-            _steam.StartSteam();
-            return result;
+            try { _steam.StopSteam(); }
+            catch (InvalidOperationException ex) { return new StatsSaveResult(StatsSaveOutcome.Failed, ex.Message); }
+            try { return _stats.SaveToFile(game.AppId, edit); }
+            finally { _steam.StartSteam(); }
         });
         await HandleSave(game, edit, r);
     }
@@ -478,7 +487,8 @@ public partial class GameToolsViewModel : ObservableObject
     // ── Playtime ─────────────────────────────────────────────────────
 
     private static int? ParseHours(string text) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double h) && h >= 0
+        (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out double h)
+            || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out h)) && h is >= 0 and <= 1_000_000
             ? (int)Math.Round(h * 60) : null;
 
     private bool CanSavePlaytime() => PlaytimeDirty;
@@ -493,7 +503,8 @@ public partial class GameToolsViewModel : ObservableObject
         string? error = await Task.Run(() =>
         {
             bool wasRunning = SteamService.IsSteamRunning();
-            if (wasRunning) _steam.StopSteam();
+            try { if (wasRunning) _steam.StopSteam(); }
+            catch (InvalidOperationException ex) { return ex.Message; }
             string? err = _playtime.SetMinutes(game.AppId, minutes);
             if (wasRunning) _steam.StartSteam();
             return err;

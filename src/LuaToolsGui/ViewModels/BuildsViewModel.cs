@@ -277,6 +277,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     partial void OnActiveGameChanged(LuaTileViewModel? value)
     {
         Tools.ActiveGame = value;
+        // The depots being picked belong to the previous game.
+        if (IsSelectMode && value?.AppId != _pickingFor) CancelDepotDownload();
         CancelEdit();
         IsRenaming = false;
         // A filter carried over from the previous game would show the new one's table as empty or
@@ -784,6 +786,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     [NotifyPropertyChangedFor(nameof(IsBrowseMode))]
     private bool _isSelectMode;
 
+    private long _pickingFor;
+
     /// <summary>Inverse of <see cref="IsSelectMode"/>, for collapsing the normal table.</summary>
     public bool IsBrowseMode => !IsSelectMode;
 
@@ -868,6 +872,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
         // gives us the appid the default destination is built from.
         if (ActiveGame is not { } game) return;
 
+        _pickingFor = game.AppId;
         foreach (var old in DepotPicks) old.PropertyChanged -= OnPickChanged;
 
         // Read once per picker open rather than cached: Steam's language can change without this app

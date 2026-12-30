@@ -41,6 +41,14 @@ public partial class OnboardingViewModel : ObservableObject
     /// and plugin status tiles reflect the fresh install).</summary>
     public Func<Task>? RefreshHome { get; set; }
 
+    /// <summary>Applying the choices closes Steam, which may not happen over a running game.</summary>
+    internal Func<bool> SteamCannotBeClosed { get; init; } =
+        () => SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning();
+
+    /// <summary>Puts our DLL into Steam if the start left that to this screen. Asks for permission (UAC).</summary>
+    internal Action FinishSteamPatch { get; init; } =
+        () => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGuest))]
     private bool _isSignedIn;
@@ -87,11 +95,20 @@ public partial class OnboardingViewModel : ObservableObject
         bool applyRecommended = ApplyRecommended;
         bool installPlugin = InstallPlugin;
 
+        // Stay open rather than mark the welcome done with nothing applied.
+        if ((applyRecommended || installPlugin) && SteamCannotBeClosed())
+        {
+            _toast.Show(Resources.Strings.Onboarding_Title, Resources.Strings.Steam_GameRunning, error: true);
+            return;
+        }
+
         _cache.OnboardingComplete = true; // seen, never show again
         IsOpen = false;                    // dismiss now, before any slow work
 
         if (applyRecommended || installPlugin)
             _ = ApplyChoicesAsync(applyRecommended, installPlugin);
+        else
+            _ = Task.Run(FinishSteamPatch); // closes and reopens Steam itself
     }
 
     /// <summary>Applies the recommended-settings / plugin choices in the background (best-effort, with
@@ -107,6 +124,7 @@ public partial class OnboardingViewModel : ObservableObject
             // (The plugin installer only relaunches Steam if it was up when it ran; since we pre-stopped it,
             // it won't, and our StartSteam below is the single relaunch.)
             await Task.Run(_steam.StopSteam);
+            await Task.Run(FinishSteamPatch); // before the mode below, which keeps our DLL when it finds it
 
             if (applyRecommended)
             {

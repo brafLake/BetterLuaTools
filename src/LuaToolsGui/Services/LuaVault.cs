@@ -319,6 +319,33 @@ public class LuaVault
     }
 
     /// <summary>
+    /// Keep the live lua before something adds to it. The Default slot follows the live file, so only a
+    /// preset survives the rewrite. False when it could not be stored.
+    /// </summary>
+    public bool KeepAsPreset(long appId, string label)
+    {
+        if (LivePath(appId) is not { } live || Capture(appId, live, LuaVariantKind.Preset) is not { } kept)
+            return false;
+        try
+        {
+            lock (_gate)
+            {
+                File.Copy(live, VariantPath(appId, kept.Hash), overwrite: true);
+                var index = LoadIndex(appId);
+                int i = index.Variants.FindIndex(v => v.Hash == kept.Hash);
+                if (i < 0) return false;
+                var v = index.Variants[i];
+                if (v.Kind != LuaVariantKind.Build)
+                    index.Variants[i] = v with { Kind = LuaVariantKind.Preset, Label = v.Label ?? label };
+                SaveIndex(appId, index);
+            }
+        }
+        catch { return false; }
+        VaultChanged?.Invoke(appId);
+        return true;
+    }
+
+    /// <summary>
     /// Point the Default SLOT at whatever Steam is running. Unlike builds and presets, of which there can
     /// be many, a game has exactly one Default: it's the working copy. The live lua when that lua isn't
     /// one of the saved ones.
@@ -442,7 +469,7 @@ public class LuaVault
             SyncDefaultFromLiveCore(appId);
 
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.Copy(source, live, overwrite: true);
+            AtomicFile.Copy(source, live);
             StampNow(live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
@@ -459,7 +486,7 @@ public class LuaVault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.WriteAllText(live, text);
+            AtomicFile.WriteAllText(live, text);
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;
@@ -652,22 +679,25 @@ public class LuaVault
 
     private VaultIndex LoadIndex(long appId)
     {
+        string path = IndexPath(appId);
+        // Present but unreadable → fall back to the .bak rather than starting empty, which a later
+        // save would then make permanent.
+        return ReadIndex(path) ?? ReadIndex(path + ".bak") ?? new VaultIndex { AppId = appId };
+    }
+
+    private static VaultIndex? ReadIndex(string path)
+    {
         try
         {
-            string path = IndexPath(appId);
-            if (File.Exists(path) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) is { } loaded)
-                return loaded;
-
-            // Present but unreadable → fall back to the .bak rather than starting empty, which a later
-            // save would then make permanent.
-            string bak = path + ".bak";
-            if (File.Exists(bak) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(bak), JsonOpts) is { } fromBak)
-                return fromBak;
+            return File.Exists(path) ? JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) : null;
         }
-        catch { /* fall through to a fresh index */ }
-        return new VaultIndex { AppId = appId };
+        catch (JsonException)
+        {
+            // Set aside, so the next save cannot copy the damaged file over the good .bak.
+            try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>

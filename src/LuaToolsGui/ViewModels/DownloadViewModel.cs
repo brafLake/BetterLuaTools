@@ -89,8 +89,11 @@ public partial class DownloadViewModel : ObservableObject
     private readonly HardwareAppIdService _hardware;
     private readonly DownloadQueue _queue;
     private readonly ManifestJobFactory _jobs;
-    private CancellationTokenSource? _searchCts;
-    private CancellationTokenSource? _detailsCts;
+    // Title search and "load this game" share one slot: whichever was asked for last owns the page, so a
+    // slow answer to the other kind can't replace it.
+    private readonly LatestRequest _lookup = new();
+    // The source check of the game on screen. Superseded as soon as another game is loaded.
+    private readonly LatestRequest _check = new();
 
     // Per-confirm steamcmd lookup: depot/DLC id → its real depot info (name/size/os/lang).
     private IReadOnlyDictionary<long, ContentDepot> _depotsById = new Dictionary<long, ContentDepot>();
@@ -174,59 +177,80 @@ public partial class DownloadViewModel : ObservableObject
     // overwrite-confirm overlay (there's no surfaced window for the user to confirm it on).
     private bool _silentInstall;
 
+    // A luatools://install link downloads from the first source without asking. Only for that install:
+    // writing it to FastFetch would change the user's saved setting for every later add.
+    private bool _forceFastFetch;
+
+    // Links can arrive together and each one drives the whole page, so they take turns.
+    private readonly SemaphoreSlim _protocolGate = new(1, 1);
+
     /// <summary>
     /// Called by the protocol handler for luatools://install/&lt;appid&gt;. Seeds the app, fetches details,
-    /// enables FastFetch, and auto-fires the download. When <paramref name="onComplete"/> is supplied
+    /// and auto-fires the download from the best source. When <paramref name="onComplete"/> is supplied
     /// (the silent variant) the whole fetch→download→install chain runs headless and the final outcome
     /// is reported back via the callback (message, isError) so the caller can pop a tray notification.
     /// </summary>
     public async Task ProtocolInstall(long appId, Action<string, bool>? onComplete = null)
     {
-        _silentInstall = onComplete is not null;
-        // Cleared so the completion await below can't latch onto a PREVIOUS protocol install's item and
-        // report its stale outcome when this one enqueues nothing (no sources, or the fetch failed).
-        _lastEnqueued = null;
-        FastFetch = true;
-        _suppressSearch = true;
-        SearchText = appId.ToString();
-        _suppressSearch = false;
-        ResetResults();
-        IsResultsOpen = false;
+        DownloadItem? item;
+        string? via, error;
 
+        await _protocolGate.WaitAsync();
         try
         {
-            Details = await _api.GetDetailsAsync(appId.ToString());
-            OnPropertyChanged(nameof(GenresText));
+            _silentInstall = onComplete is not null;
+            _forceFastFetch = true;
+            // Cleared so the completion await below can't latch onto a PREVIOUS protocol install's item and
+            // report its stale outcome when this one enqueues nothing (no sources, or the fetch failed).
+            _lastEnqueued = null;
+            SetSearchText(appId.ToString());
+            ResetResults();
+            IsResultsOpen = false;
+
+            await LoadDetailsAsync(appId.ToString());
+            if (Details?.AppId == appId) await FetchAsync();
+
+            item = _lastEnqueued;
+            via = _lastEnqueuedVia;
+            error = Error;
         }
-        catch
+        finally
         {
-            onComplete?.Invoke(Resources.Strings.Add_Err_Generic, true);
-            _silentInstall = false;
-            return;
+            _silentInstall = _forceFastFetch = false;
+            _protocolGate.Release();
         }
+        if (onComplete is null) return;
 
-        if (HasDetails)
-            await FetchCommand.ExecuteAsync(null);
+        // FetchAsync only ENQUEUES. Wait for the item to reach a terminal state before reporting,
+        // otherwise the caller's tray balloon fires early and (on a cold silent launch) App's post-balloon
+        // shutdown timer can kill the app mid-download. The outcome is read from the item, not from the
+        // page: by now the page may be showing another game.
+        if (item is null) { onComplete(error ?? Resources.Strings.Add_Err_Generic, true); return; }
+        var result = await item.Completion;
+        onComplete((result is null ? item.Message : StatusFor(result, via)) ?? Resources.Strings.Add_Err_Generic,
+            result?.Ok != true);
+    }
 
-        // The download is no longer inline: FetchAsync only ENQUEUES it. Wait for the queue item to
-        // reach a terminal state before reporting, otherwise the caller's tray balloon fires early and
-        // (on a cold silent launch) App's post-balloon shutdown timer can kill the app mid-download.
-        if (onComplete is not null)
-        {
-            var item = _lastEnqueued;
-            if (item is not null) await item.Completion;
+    private void SetSearchText(string text)
+    {
+        _suppressSearch = true;
+        SearchText = text;
+        _suppressSearch = false;
+    }
 
-            if (InstallStatus is not null)
-                onComplete(InstallStatus, InstallFailed);
-            else
-                onComplete(Error ?? Resources.Strings.Add_Err_Generic, true);
-            _silentInstall = false;
-        }
+    /// <summary>The install status line, naming the source that served it when nobody picked one.</summary>
+    private static string? StatusFor(JobResult result, string? pickedFor)
+    {
+        string? via = string.IsNullOrWhiteSpace(result.Provider) ? pickedFor : result.Provider;
+        return result.Ok && !string.IsNullOrEmpty(via)
+            ? result.Message + " " + string.Format(Resources.Strings.Add_FastFetch_Via, via)
+            : result.Message;
     }
 
     // The most recent item this view model queued. ProtocolInstall awaits it so the silent-install
     // callback reflects the real outcome rather than "the download started".
     private DownloadItem? _lastEnqueued;
+    private string? _lastEnqueuedVia;
 
     // ── Steam-plugin headless add (reflected over HTTP; no window) ────
     /// <summary>Headless add driven by the Steam store plugin. Seeds the appid and runs the SAME
@@ -237,24 +261,14 @@ public partial class DownloadViewModel : ObservableObject
     public async Task StartPluginAddAsync(long appId)
     {
         _silentInstall = true; // headless: no surfaced window to confirm an overwrite on
-        _suppressSearch = true;
-        SearchText = appId.ToString();
-        _suppressSearch = false;
+        SetSearchText(appId.ToString());
         ResetResults();
         IsResultsOpen = false;
         InstallStatus = null;
         Error = null;
-        try
-        {
-            Details = await _api.GetDetailsAsync(appId.ToString());
-            OnPropertyChanged(nameof(GenresText));
-        }
-        catch
-        {
-            Error = Resources.Strings.Add_Err_Generic;
-            return;
-        }
-        if (HasDetails) await FetchCommand.ExecuteAsync(null);
+        await LoadDetailsAsync(appId.ToString());
+        if (Details?.AppId == appId) await FetchAsync();
+        else Error = Resources.Strings.Add_Err_Generic;
     }
 
     /// <summary>Plugin picked a source by name (FastFetch-off path). Download+install it headlessly.</summary>
@@ -349,14 +363,12 @@ public partial class DownloadViewModel : ObservableObject
     /// </summary>
     public void SeedSearch(long appId)
     {
-        _suppressSearch = true;
-        SearchText = appId.ToString();
-        _suppressSearch = false;
+        SetSearchText(appId.ToString());
 
         ResetResults();
         Details = null;
         IsResultsOpen = false;
-        _ = FetchDetailsDebouncedAsync(appId.ToString());
+        _ = LoadDetailsAsync(appId.ToString());
     }
 
     /// <summary>Guests can browse but must sign in for gated actions. Returns true if a sign-in was triggered.</summary>
@@ -387,7 +399,7 @@ public partial class DownloadViewModel : ObservableObject
         if (appid is not null)
         {
             IsResultsOpen = false;
-            _ = FetchDetailsDebouncedAsync(appid);
+            _ = LoadDetailsAsync(appid, debounce: true);
             return;
         }
 
@@ -396,11 +408,11 @@ public partial class DownloadViewModel : ObservableObject
 
     private async Task SearchDebouncedAsync(string query)
     {
-        _searchCts?.Cancel();
-        var cts = _searchCts = new CancellationTokenSource();
+        var token = _lookup.Begin();
+        IsSearching = false; // whatever was searching before is superseded
         try
         {
-            await Task.Delay(350, cts.Token);
+            await Task.Delay(350, token);
             if (string.IsNullOrWhiteSpace(query) || query.Length > 100)
             {
                 SearchResults.Clear();
@@ -409,8 +421,8 @@ public partial class DownloadViewModel : ObservableObject
             }
 
             IsSearching = true;
-            var results = await _api.SearchAsync(query.Trim(), cts.Token);
-            if (cts.Token.IsCancellationRequested) return;
+            var results = await _api.SearchAsync(query.Trim(), token);
+            if (!_lookup.IsCurrent(token)) return;
 
             SearchResults.Clear();
             foreach (var r in results)
@@ -418,47 +430,38 @@ public partial class DownloadViewModel : ObservableObject
             IsResultsOpen = SearchResults.Count > 0;
         }
         catch (OperationCanceledException) { /* superseded by newer input */ }
-        catch (ApiException ex) { Error = ex.Message; }
+        catch (ApiException ex) { if (_lookup.IsCurrent(token)) Error = ex.Message; }
         catch { /* network hiccup during typing. Ignore */ }
         finally
         {
-            if (_searchCts == cts) IsSearching = false;
+            if (_lookup.IsCurrent(token)) IsSearching = false;
         }
     }
 
-    private async Task FetchDetailsDebouncedAsync(string appid)
+    /// <summary>Load one game into the page. Neither its answer nor its failure touches the page once
+    /// something else was asked for.</summary>
+    private async Task LoadDetailsAsync(string appid, bool debounce = false)
     {
-        _detailsCts?.Cancel();
-        var cts = _detailsCts = new CancellationTokenSource();
+        var token = _lookup.Begin();
+        IsSearching = false;
         try
         {
-            await Task.Delay(400, cts.Token);
-            Details = await _api.GetDetailsAsync(appid, cts.Token);
+            if (debounce) await Task.Delay(400, token);
+            var details = await _api.GetDetailsAsync(appid, token);
+            if (!_lookup.IsCurrent(token)) return;
+            Details = details;
             OnPropertyChanged(nameof(GenresText));
         }
-        catch (OperationCanceledException) { }
-        catch { Details = null; }
+        catch (Exception) { if (_lookup.IsCurrent(token)) Details = null; }
     }
 
     [RelayCommand]
     private async Task SelectResultAsync(SteamSearchResult result)
     {
-        _suppressSearch = true;
-        SearchText = result.Name;
-        _suppressSearch = false;
-
+        SetSearchText(result.Name);
         IsResultsOpen = false;
         ResetResults();
-
-        _detailsCts?.Cancel();
-        var cts = _detailsCts = new CancellationTokenSource();
-        try
-        {
-            Details = await _api.GetDetailsAsync(result.AppId.ToString(), cts.Token);
-            OnPropertyChanged(nameof(GenresText));
-        }
-        catch (OperationCanceledException) { }
-        catch { Details = null; }
+        await LoadDetailsAsync(result.AppId.ToString());
     }
 
     /// <summary>Click a featured-strip card → load that game's details (same path as a search result).</summary>
@@ -466,22 +469,10 @@ public partial class DownloadViewModel : ObservableObject
     private async Task SelectFeaturedAsync(FeaturedItem item)
     {
         if (item is null) return;
-        _suppressSearch = true;
-        SearchText = item.Name;
-        _suppressSearch = false;
-
+        SetSearchText(item.Name);
         IsResultsOpen = false;
         ResetResults();
-
-        _detailsCts?.Cancel();
-        var cts = _detailsCts = new CancellationTokenSource();
-        try
-        {
-            Details = await _api.GetDetailsAsync(item.AppId.ToString(), cts.Token);
-            OnPropertyChanged(nameof(GenresText));
-        }
-        catch (OperationCanceledException) { }
-        catch { Details = null; }
+        await LoadDetailsAsync(item.AppId.ToString());
     }
 
     /// <summary>Fetch the Steam featured strips once (top sellers + new releases). Best-effort: on failure
@@ -508,24 +499,32 @@ public partial class DownloadViewModel : ObservableObject
 
     private bool CanFetch() => HasDetails && !IsChecking;
 
-    [RelayCommand(CanExecute = nameof(CanFetch))]
+    // Concurrency is IsChecking's job: a check for a game that is no longer on screen must not keep the
+    // button of the new one disabled.
+    [RelayCommand(CanExecute = nameof(CanFetch), AllowConcurrentExecutions = true)]
     private async Task FetchAsync()
     {
-        if (Details is null) return;
+        if (Details is not { } details) return;
         // DLC info is login-only; manifest source checking is public (guests allowed).
-        if (Details.IsDlc && await PromptSignInIfGuestAsync(Resources.Strings.Add_SignIn_Dlc)) return;
+        if (details.IsDlc && await PromptSignInIfGuestAsync(Resources.Strings.Add_SignIn_Dlc)) return;
         ResetResults();
+        var token = _check.Begin();
+        // Everything below describes `details`. Another game loaded meanwhile must not get these sources,
+        // and above all must not be downloaded in its place.
+        bool Current() => _check.IsCurrent(token) && ReferenceEquals(Details, details);
         IsChecking = true;
         try
         {
-            if (Details.IsDlc)
+            if (details.IsDlc)
             {
-                if (Details.BaseAppId is null)
+                if (details.BaseAppId is null)
                 {
                     Error = Resources.Strings.Add_Err_BaseGame;
                     return;
                 }
-                DlcInfo = await _api.GetDlcInfoAsync(Details.AppId.ToString(), Details.BaseAppId);
+                var dlc = await _api.GetDlcInfoAsync(details.AppId.ToString(), details.BaseAppId);
+                if (!Current()) return;
+                DlcInfo = dlc;
                 DlcDepots.Clear();
                 // Included depots first, then missing: mirrors the website ordering
                 foreach (var d in DlcInfo?.Depots.OrderByDescending(d => d.Included) ?? Enumerable.Empty<DlcDepot>())
@@ -533,19 +532,24 @@ public partial class DownloadViewModel : ObservableObject
             }
             else
             {
-                var statuses = await _api.CheckSourcesAsync(Details.AppId.ToString());
+                var statuses = await RyuuSourceProbe.CheckAsync(
+                    () => _api.CheckSourcesAsync(details.AppId.ToString()), _settings);
+                if (!Current()) return;
 
                 // The manifest backend no longer reports the Hubcap/Morrenus source. Synthesize it
                 // ourselves from a direct Hubcap status check (or show it locked if no key is set).
-                await AddHubcapSourceAsync(statuses, Details.AppId.ToString());
+                await AddHubcapSourceAsync(statuses, details.AppId.ToString());
+                if (!Current()) return;
 
                 // Premium (key-gated) sources first, like the website
-                foreach (var (name, status) in statuses.OrderByDescending(kv => SourceMeta.Get(kv.Key).RequiresUserKey ? 1 : 0))
+                foreach (var (name, status) in statuses.OrderByDescending(kv => SourceMeta.Get(kv.Key).RequiresUserKey)
+                    .ThenByDescending(kv => _settings.RyuuMode == "primary" && kv.Key == "Ryuu"))
                     Sources.Add(new SourceRowViewModel(this, name, status));
 
                 await ApplyHubcapStateAsync();
+                if (!Current()) return;
 
-                if (FastFetch)
+                if (FastFetch || _forceFastFetch)
                 {
                     var best = Sources.FirstOrDefault(s => s.CanDownload);
                     if (best is null)
@@ -565,15 +569,15 @@ public partial class DownloadViewModel : ObservableObject
         }
         catch (ApiException ex)
         {
-            Error = ex.Message;
+            if (Current()) Error = ex.Message;
         }
         catch (Exception)
         {
-            Error = Resources.Strings.Add_Err_Generic;
+            if (Current()) Error = Resources.Strings.Add_Err_Generic;
         }
         finally
         {
-            IsChecking = false;
+            if (_check.IsCurrent(token)) IsChecking = false;
         }
     }
 
@@ -679,17 +683,20 @@ public partial class DownloadViewModel : ObservableObject
         long appId = Details.AppId;
         string gameName = Details.Name;
         bool needsKey = source.NeedsKey;
+        string? via = _fastFetchSource;
+        _fastFetchSource = null;
 
         var job = _jobs.CreateManifestJob(
             appId, gameName, source.Name, needsKey,
             // Silent/headless installs have no surfaced window to confirm on, so they skip the gate.
             confirm: _silentInstall ? null : (file, _, ct) => ConfirmOverwriteAsync(file, appId, gameName, ct),
-            onFinished: (item, result) => OnManifestFinished(item, result, needsKey),
+            onFinished: (item, result) => OnManifestFinished(item, result, needsKey, via),
             onReveal: () => NavigateToGame?.Invoke(appId));
 
         var queued = _queue.Enqueue(job);
         source.QueueItem = queued;
         _lastEnqueued = queued;
+        _lastEnqueuedVia = via;
         return queued;
     }
 
@@ -707,7 +714,7 @@ public partial class DownloadViewModel : ObservableObject
         long appId = Details.AppId;
         var job = _jobs.CreateDlcJob(
             appId, Details.BaseAppId, Details.Name,
-            onFinished: (item, result) => OnManifestFinished(item, result, needsKey: false),
+            onFinished: (item, result) => OnManifestFinished(item, result, needsKey: false, via: null),
             onReveal: () => NavigateToGame?.Invoke(appId));
 
         DlcQueueItem = _lastEnqueued = _queue.Enqueue(job);
@@ -717,7 +724,7 @@ public partial class DownloadViewModel : ObservableObject
     /// Terminal callback for a manifest/DLC job: drive the install banner and refresh the usage badge.
     /// Runs on the dispatcher.
     /// </summary>
-    private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey)
+    private void OnManifestFinished(DownloadItem item, JobResult? result, bool needsKey, string? via)
     {
         _installedAppId = item.AppId; // the banner's "Reveal" target, even after the search is cleared
 
@@ -730,12 +737,7 @@ public partial class DownloadViewModel : ObservableObject
         else
         {
             InstallFailed = !result.Ok;
-            InstallStatus = result.Message;
-            if (result.Ok && _fastFetchSource is not null)
-            {
-                InstallStatus += " " + string.Format(Resources.Strings.Add_FastFetch_Via, _fastFetchSource);
-                _fastFetchSource = null;
-            }
+            InstallStatus = StatusFor(result, via);
         }
 
         // Usage just changed: Hubcap against the key's own quota, everything else against the 25/day.
@@ -919,8 +921,7 @@ public partial class DownloadViewModel : ObservableObject
             if (!ManifestJobFactory.IsZip(zipPath)) return LuaFileParser.Parse(zipPath, appId);
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
-            var luaEntry = archive.Entries.FirstOrDefault(e =>
-                e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase));
+            var luaEntry = LuaInstaller.LuasFor(archive, appId).LastOrDefault(); // the one the install leaves
             if (luaEntry is null) return null;
 
             string tmp = Path.Combine(Path.GetTempPath(), $"luatools_diff_{appId}_{Guid.NewGuid():N}.lua");
@@ -942,6 +943,8 @@ public partial class DownloadViewModel : ObservableObject
 
     private void ResetResults()
     {
+        _check.Cancel();
+        IsChecking = false;
         Sources.Clear();
         SourcesLoaded = false;
         DlcInfo = null;
