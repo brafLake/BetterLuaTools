@@ -38,6 +38,35 @@ public class Rev5LuaTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Fact]
+    public void ABuildLuaLeftInTheFolderDoesNotKeepARemovedGameInSteam()
+    {
+        File.WriteAllText(Live, "addappid(386940)");
+        string loose = Path.Combine(_plugIn, $"{AppId}_123.lua");
+        File.WriteAllText(loose, "addappid(386940)\nsetManifestid(386941, \"1\")");
+        string other = Path.Combine(_plugIn, "10_5.lua");
+        File.WriteAllText(other, "addappid(10)");
+
+        Assert.Equal(2, _installer.Remove(AppId).Count);
+
+        Assert.False(File.Exists(Live) || File.Exists(loose));
+        Assert.True(File.Exists(other));
+        Assert.Contains(_vault.GetVariants(AppId), v => v.BuildId == "123"); // still there to be chosen
+    }
+
+    [Fact]
+    public void AddingAGameTakesTheOldBuildLuaOutOfTheWay()
+    {
+        string loose = Path.Combine(_plugIn, $"{AppId}_123.lua");
+        File.WriteAllText(loose, "addappid(386940)\nsetManifestid(386941, \"1\")");
+
+        Assert.True(_installer.InstallLua(Staged($"{AppId}.lua", "addappid(386940)"), AppId).LuaInstalled);
+
+        Assert.True(File.Exists(Live));
+        Assert.False(File.Exists(loose));
+        Assert.Contains(_vault.GetVariants(AppId), v => v.BuildId == "123");
+    }
+
     private string Live => Path.Combine(_plugIn, $"{AppId}.lua");
 
     private string Staged(string name, string text)

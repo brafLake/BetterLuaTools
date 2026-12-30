@@ -40,7 +40,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     public IReadOnlyList<string> Remove(long appId)
     {
         try { cache.RemoveLoadedAppId(appId); } catch { /* the notification is cosmetic */ }
-        var deleted = steam.StPlugInDir is { } dir ? DeleteLuas(dir, appId) : [];
+        // A build-named lua left there would keep the game in Steam. Its build stays in the vault.
+        IReadOnlyList<string> loose;
+        try { loose = vault.StoreLooseBuildLuas(appId); } catch { loose = []; /* the vault is a convenience */ }
+        IReadOnlyList<string> deleted = steam.StPlugInDir is { } dir ? [.. loose, .. DeleteLuas(dir, appId)] : [];
         if (deleted.Count > 0)
             try { Removed?.Invoke(appId); } catch { /* a subscriber must not undo a removal */ }
         return deleted;
@@ -99,6 +102,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         {
             // The file an unsaved edit lived in was just replaced: nothing is left to save back.
             vault.SetEditBase(appId, null);
+            vault.StoreLooseBuildLuas(appId); // beside the new lua, its pins would win
             if (buildId is not null)
                 vault.Capture(appId, installedPath, LuaVariantKind.Build, buildId, source);
             else

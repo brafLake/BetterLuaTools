@@ -172,9 +172,10 @@ public class LuaVault
     }
 
     /// <summary>
-    /// Loose &lt;appid&gt;_&lt;buildid&gt;.lua files sitting directly in stplug-in. Steam only ever reads
-    /// &lt;appid&gt;.lua, so these are INERT where they are. Dropping one in the folder does nothing until
-    /// it's applied. Surfacing them lets the Builds page offer builds the user already has on disk.
+    /// Loose &lt;appid&gt;_&lt;buildid&gt;.lua files sitting directly in stplug-in. The unlocker reads every .lua
+    /// there, these after &lt;appid&gt;.lua, so beside it their pins win over the build that was chosen.
+    /// Surfacing them lets the Builds page offer builds the user already has on disk; see
+    /// <see cref="StoreLooseBuildLuas"/>.
     /// </summary>
     public IEnumerable<(long AppId, string BuildId, string Path)> EnumerateLooseBuildLuas()
     {
@@ -198,12 +199,31 @@ public class LuaVault
                 Capture(appId, path, LuaVariantKind.Build, buildId);
     }
 
+    /// <summary>Move the loose build-named luas of a game out of Steam's reach, into the vault, where they can
+    /// still be chosen. One that could not be stored stays. Returns the files taken out.</summary>
+    public IReadOnlyList<string> StoreLooseBuildLuas(long appId)
+    {
+        var moved = new List<string>();
+        foreach (var (id, buildId, path) in EnumerateLooseBuildLuas().ToList())
+        {
+            if (id != appId || Capture(appId, path, LuaVariantKind.Build, buildId) is not { } stored
+                || !File.Exists(VariantPath(appId, stored.Hash))) continue;
+            try
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+                moved.Add(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
+        }
+        return moved;
+    }
+
     /// <summary>
     /// Make a stored build live when the game has NO &lt;appid&gt;.lua at all, and return it.
     /// <para>
-    /// Dropping &lt;appid&gt;_&lt;buildid&gt;.lua into stplug-in does nothing on its own. Steam only reads
-    /// &lt;appid&gt;.lua, so a game in that state is loading nothing, and applying the build is plainly what
-    /// putting the file there meant. Deliberately does NOTHING when a live lua already exists: silently
+    /// With only a &lt;appid&gt;_&lt;buildid&gt;.lua in stplug-in, that build is plainly what the person meant to
+    /// run, and the rest of the program looks for &lt;appid&gt;.lua. Deliberately does NOTHING when a live lua already exists: silently
     /// swapping which version of a game the user runs is not a decision to make on their behalf.
     /// </para>
     /// </summary>

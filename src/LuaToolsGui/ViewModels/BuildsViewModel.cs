@@ -483,13 +483,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
         // saved build (a fresh install, a hand edit, another tool) is listed as the Default rather than
         // going unrepresented.
         _vault.SyncDefaultFromLive(game.AppId);
-        // Pick up any <appid>_<buildid>.lua the user already dropped in stplug-in. Steam ignores those
-        // files, so without this they'd sit there looking installed while doing nothing.
+        // Pick up any <appid>_<buildid>.lua the user already dropped in stplug-in.
         _vault.AdoptLooseBuildLuas(game.AppId);
 
-        // A dropped-in build lua is inert until it's the <appid>.lua Steam reads. See the method's docs
-        // for why this only fires when the game has nothing live at all.
+        // See the method's docs for why this only fires when the game has nothing live at all.
         _vault.ApplyBuildIfNothingLive(game.AppId);
+        // From here on the chosen build is the only one Steam reads.
+        if (_vault.GetActiveHash(game.AppId) is not null) _vault.StoreLooseBuildLuas(game.AppId);
 
         string? liveHash = _vault.GetActiveHash(game.AppId);
         var stored = _vault.GetVariants(game.AppId);

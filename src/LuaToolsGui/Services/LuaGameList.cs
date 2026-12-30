@@ -29,7 +29,7 @@ public class LuaGameList
         {
             // A game is listed while there is something here to act on:
             //   1. installed: a live <appid>.lua Steam reads
-            //   2. loose: <appid>_<buildid>.lua sitting in stplug-in, inert until applied
+            //   2. loose: <appid>_<buildid>.lua sitting in stplug-in
             //
             // Deliberately NOT a third "every app with vault variants" source. Every install captures
             // a Default variant (LuaInstaller.CaptureInstalled -> SyncDefaultFromLive), so every game
