@@ -192,6 +192,14 @@ public sealed partial class OnlineFixSite
     /// opened first, as a browser does; its anonymous cookie is kept by the shared HTTP handler.</summary>
     public async Task<DownloadedFile> DownloadAsync(string fixId, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
+        try { return await FetchAsync(fixId, progress, ct); }
+        // No network, a timeout or a stall is the site failing too: the copy of an earlier download stands
+        // in only for an ApiException.
+        catch (Exception ex) when (ex is not ApiException && !ct.IsCancellationRequested) { throw Failed(ex.Message); }
+    }
+
+    private async Task<DownloadedFile> FetchAsync(string fixId, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
         int slash = fixId.LastIndexOf('/');
         string folder = slash > IdPrefix.Length ? fixId[IdPrefix.Length..slash] : "", name = fixId[(slash + 1)..];
         if (!IsOnlineFix(fixId) || !IsSegment(folder) || !IsSteamFix(name)) throw Failed("invalid fix");
@@ -206,9 +214,11 @@ public sealed partial class OnlineFixSite
         res.Content.Headers.ContentDisposition = null; // the name is the one that was listed
         var archive = await HttpFileDownloader.SaveResponseAsync(res, name, progress, ct);
         string zip = Path.ChangeExtension(archive.FilePath, ".fix.zip");
+        bool done = false;
         try
         {
             await Task.Run(() => ToZip(archive.FilePath, zip, ct), ct);
+            done = true;
             return new DownloadedFile(zip, Path.GetFileNameWithoutExtension(name) + ".zip");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -218,6 +228,7 @@ public sealed partial class OnlineFixSite
         finally
         {
             try { File.Delete(archive.FilePath); } catch { /* swept later */ }
+            if (!done) HttpFileDownloader.DeleteStaged(zip); // half a repack, up to gigabytes
         }
     }
 
