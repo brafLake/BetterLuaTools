@@ -240,7 +240,8 @@ public class GameStatsService
             if (!_isSteamRunning()) return SaveToFile(appId, edit);
             return await Task.Run(() =>
             {
-                _stopSteam();
+                try { _stopSteam(); }
+                catch (InvalidOperationException ex) { return new StatsSaveResult(StatsSaveOutcome.Failed, ex.Message); }
                 try { return SaveToFile(appId, edit); }
                 finally { _startSteam(); }
             }, ct);
@@ -309,8 +310,8 @@ public class GameStatsService
         if (ReadSchema(appId) is not { } schema)
             return new(StatsSaveOutcome.Failed, "No achievement schema for this game.");
 
-        var achByName = schema.Achievements.ToDictionary(a => a.ApiName, StringComparer.Ordinal);
-        var statByName = schema.Stats.ToDictionary(s => s.ApiName, StringComparer.Ordinal);
+        var achByName = schema.Achievements.DistinctBy(a => a.ApiName).ToDictionary(a => a.ApiName, StringComparer.Ordinal);
+        var statByName = schema.Stats.DistinctBy(s => s.ApiName).ToDictionary(s => s.ApiName, StringComparer.Ordinal);
         string? crPath = CloudRedirectPath(appId, acct) is { } c && File.Exists(c) ? c : null;
 
         try

@@ -1,0 +1,176 @@
+name: Upstream bot
+
+# Follows LuaTools and BetterSteamTools. When one of them releases a version: merge it, let the AI adapt our
+# code, run every check, try the result on a clean Windows with Steam, let the AI look at that, and only then publish the release.
+# Installed copies update themselves from there. Needs the secrets AI_SETUP (see scripts/AiTask.ps1) and KEY.
+# Nothing starts it on a clock here: scripts/watch-upstream.sh does when there is a new version.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release when everything passes
+        type: boolean
+        default: true
+      release_now:
+        description: Release our own changes even when upstream has nothing new
+        type: boolean
+        default: false
+      version:
+        description: Version number to use (empty = the next one)
+        required: false
+      dll_commit:
+        description: 'Test only: BetterSteamTools commit to use'
+        required: false
+
+permissions: {}
+
+concurrency: upstream-bot
+
+jobs:
+  # Runs code from the two projects, so it can read this repository but not write to it.
+  prepare:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.update.outputs.ready }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DLL_COMMIT: ${{ inputs.dll_commit }}
+      RELEASE_NOW: ${{ inputs.release_now }}
+      NEW_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        shell: powershell
+        run: .\scripts\Invoke-UpstreamBot.ps1 -CheckOnly -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true')
+      - id: go
+        if: steps.check.outputs.new == 'true'
+        shell: bash
+        run: echo "go=true" >> "$GITHUB_OUTPUT"
+      - if: steps.go.outputs.go
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - if: steps.go.outputs.go
+        shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+        run: |
+          . .\scripts\AiTask.ps1; Install-AiTool
+          dotnet tool install -g vpk --version 1.2.0
+      - id: update
+        if: steps.go.outputs.go
+        shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+          AI_KEY_1: ${{ secrets.KEY }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
+        run: |
+          .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -Version "$env:NEW_VERSION" -OutDir "$env:GITHUB_WORKSPACE\out"
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
+      - if: always() && steps.go.outputs.go
+        uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: out
+
+  # A machine that never saw the source: what a new user would get.
+  try-it:
+    strategy:
+      matrix:
+        from: [nothing, luatools]
+    needs: prepare
+    if: needs.prepare.outputs.ready
+    runs-on: windows-2022
+    timeout-minutes: 80
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: out
+      - shell: powershell
+        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\out\dist" -Evidence "$env:GITHUB_WORKSPACE\evidence" -Migrate:('${{ matrix.from }}' -eq 'luatools')
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.from }}
+          path: evidence
+
+  # The AI reads the steps and logs and looks at the screenshots. On its own machine: the key never meets
+  # the programs under test.
+  confirm:
+    strategy:
+      matrix:
+        from: [nothing, luatools]
+    needs: try-it
+    runs-on: windows-2022
+    timeout-minutes: 130
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-${{ matrix.from }}
+          path: evidence
+      - shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+        run: . .\scripts\AiTask.ps1; Install-AiTool
+      - shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+          AI_KEY_1: ${{ secrets.KEY }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
+        run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-${{ matrix.from }}
+          path: evidence/ai-verdict.txt
+          if-no-files-found: ignore
+
+  publish:
+    needs: [prepare, confirm]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: out
+      - run: |
+          set -euo pipefail
+          version="$(cat out/version)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch -q out/update.bundle HEAD
+          sha="$(git rev-parse FETCH_HEAD)"
+          git merge-base --is-ancestor HEAD "$sha" || { echo "::error::The branch moved meanwhile; the next run starts over."; exit 1; }
+          if git diff --name-only HEAD "$sha" | grep -E '^(\.github|scripts)/'; then echo "::error::The update touches the automation."; exit 1; fi
+          d=out/dist
+          git push origin "$sha:refs/heads/bot/v$version"
+          gh release create "btl-v$version" "$d/BetterLuaTools-win-Setup.exe" "$d/BetterLuaTools-win-Portable.zip" \
+            "$d/BetterLuaTools-$version-full.nupkg" "$d/RELEASES" "$d/releases.win.json" \
+            --draft --target "$sha" --title "BetterLuaTools v$version" --notes-file out/notes.md
+          # Everything is uploaded: now the branch moves and the release becomes visible.
+          git push origin "$sha:refs/heads/$GITHUB_REF_NAME"
+          gh release edit "btl-v$version" --draft=false --latest
+          git push origin --delete "bot/v$version"

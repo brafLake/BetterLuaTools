@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text;
 using LuaToolsGui.Services;
 using Xunit;
@@ -23,6 +24,27 @@ public class CloudRedirectForkBuildTests
     [InlineData("/repos/Selectively11/CloudRedirect/releases")]
     public void UpstreamBuild_IsNotAForkBuild(string url) =>
         Assert.False(UnlockerService.IsForkBuild(DllWith(url)));
+
+    [Theory]
+    [InlineData("/repos/crghofficial/cloudredirect/releases/latest", true)]
+    [InlineData("/repos/Selectively11/CloudRedirect/releases", true)]
+    [InlineData("", true)] // from before it could update itself
+    [InlineData("/repos/madoiscool/CloudRedirect/releases", false)]
+    [InlineData("/repos/Vigno04/CloudRedirect/releases/latest", false)]
+    [InlineData("/repos/huanyuejue/CloudRedirect/releases?per_page=10", false)]
+    public async Task OnlyARetiredBuildThatIsTurnedOnIsReplaced(string url, bool retired)
+    {
+        Assert.Equal(retired, UnlockerService.IsRetiredBuild(DllWith(url)));
+        Assert.Equal(retired, UnlockerService.IsRetiredBuild([1, .. DllWith(url)])); // odd offset
+        using var steam = new TempDir();
+        Assert.False(await UnlockerService.NeedsCloudRedirectMigrationAsync(steam.Path));
+        File.WriteAllBytes(steam.File("cloud_redirect.dll"), DllWith(url));
+        Assert.False(await UnlockerService.NeedsCloudRedirectMigrationAsync(steam.Path));
+        File.WriteAllText(steam.File("opensteamtool.toml"), "[cloud]\nenabled = false\n");
+        Assert.False(await UnlockerService.NeedsCloudRedirectMigrationAsync(steam.Path));
+        File.WriteAllText(steam.File("opensteamtool.toml"), "[cloud]\nenabled = true\n");
+        Assert.Equal(retired, await UnlockerService.NeedsCloudRedirectMigrationAsync(steam.Path));
+    }
 
     [Fact]
     public void Utf8CopyOfTheUrl_DoesNotCount() =>

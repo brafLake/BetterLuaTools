@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LuaToolsGui.Services;
 
@@ -54,6 +55,9 @@ public class CacheData
     public long SteamlessCheckedAtMs { get; set; }
     public string? SteamAutoCrackVersion { get; set; }
     public long SteamAutoCrackCheckedAtMs { get; set; }
+
+    // The original LuaTools shares this file: what a newer version of it wrote stays when we save.
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 /// <summary>
@@ -63,10 +67,7 @@ public class CacheData
 /// </summary>
 public class CacheService
 {
-    private static readonly string Dir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
-    private static readonly string FilePath = Path.Combine(Dir, "cache.json");
-    private static readonly string TmpPath = FilePath + ".tmp";
+    private readonly string _filePath;
 
     /// <summary>
     /// Serializes every read-modify-write of the cache.
@@ -83,7 +84,14 @@ public class CacheService
 
     private CacheData _cache = new();
 
-    public CacheService() => Load();
+    public CacheService() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui")) { }
+
+    internal CacheService(string dir)
+    {
+        _filePath = Path.Combine(dir, "cache.json");
+        Load();
+    }
 
     /// <summary>OpenSteamTools: the release tag last installed (for the up-to-date check).</summary>
     public string? OpenSteamToolsInstalledVersion
@@ -137,13 +145,32 @@ public class CacheService
 
     // ── Loaded-apps notification list ────────────────────────────────
 
-    /// <summary>Appids surfaced as "recently loaded" on the store page (dismissable).</summary>
-    public IReadOnlyList<long> GetLoadedAppIds() => _cache.LoadedAppIds;
+    // All LoadedAppIds access goes through _gate: callers run on install threads (RecordLoaded), HTTP
+    // threads (Dismiss/Remove) and the UI, and a save writes the live list out under that same lock.
+
+    /// <summary>Appids surfaced as "recently loaded" on the store page (dismissable). Returns a copy.</summary>
+    public IReadOnlyList<long> GetLoadedAppIds()
+    {
+        lock (_gate) return _cache.LoadedAppIds.ToArray();
+    }
 
     public void SaveLoadedAppIds(IEnumerable<long> ids)
     {
-        _cache.LoadedAppIds = ids.Distinct().ToList();
+        lock (_gate) _cache.LoadedAppIds = ids.Distinct().ToList();
         Save();
+    }
+
+    /// <summary>Add one appid atomically (read-modify-write under one lock; two concurrent installs used
+    /// to overwrite each other's SaveLoadedAppIds).</summary>
+    public void AddLoadedAppId(long id)
+    {
+        bool changed;
+        lock (_gate)
+        {
+            changed = !_cache.LoadedAppIds.Contains(id);
+            if (changed) _cache.LoadedAppIds.Add(id);
+        }
+        if (changed) Save();
     }
 
     // ── Downloads tab history ────────────────────────────────────────
@@ -208,7 +235,7 @@ public class CacheService
     /// <summary>Clear the loaded-apps notification list (ReadLoadedApps → DismissLoadedApps).</summary>
     public void ClearLoadedAppIds()
     {
-        _cache.LoadedAppIds = [];
+        lock (_gate) _cache.LoadedAppIds = [];
         Save();
     }
 
@@ -216,8 +243,9 @@ public class CacheService
     /// removed) so a removed game doesn't linger in the "recently added" popup.</summary>
     public void RemoveLoadedAppId(long id)
     {
-        if (_cache.LoadedAppIds.Remove(id))
-            Save();
+        bool removed;
+        lock (_gate) removed = _cache.LoadedAppIds.Remove(id);
+        if (removed) Save();
     }
 
     /// <summary>True once the first-run onboarding overlay has been completed (or auto-skipped because the
@@ -237,15 +265,70 @@ public class CacheService
 
     private void Load()
     {
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(60); // locked for a moment (antivirus, backup)
+            if (TryAdoptFile()) return;
+        }
+    }
+
+    /// <summary>
+    /// Take in what is on disk. False while the file is there but cannot be read or set aside: saving then
+    /// would erase it, so until this works nothing is written (see <see cref="SaveLocked"/>, which retries).
+    /// </summary>
+    private bool TryAdoptFile()
+    {
         try
         {
-            if (File.Exists(FilePath))
-                _cache = JsonSerializer.Deserialize<CacheData>(File.ReadAllText(FilePath)) ?? new CacheData();
+            _cache = Merge(Parse(File.ReadAllText(_filePath)), _cache);
+            return _adopted = true;
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            _cache = new CacheData();
+            return _adopted = true; // first run
         }
+        catch (JsonException)
+        {
+            // Unreadable for good. Keep it aside instead of letting the next save erase it.
+            try { File.Copy(_filePath, _filePath + ".bad", overwrite: true); }
+            catch { return false; }
+            return _adopted = true;
+        }
+        catch { return false; }
+    }
+
+    private bool _adopted;
+
+    /// <summary>What the file says plus what this session recorded before it could be read. This session
+    /// wins where both have a value; lists keep the entries of both.</summary>
+    internal static CacheData Merge(CacheData disk, CacheData session)
+    {
+        foreach (var p in typeof(CacheData).GetProperties())
+        {
+            object? mine = p.GetValue(session);
+            if (mine is System.Collections.IList items)
+            {
+                var all = (System.Collections.IList)p.GetValue(disk)!;
+                foreach (object? item in items)
+                    if (!all.Contains(item)) all.Add(item);
+            }
+            else if (mine is not (null or false or 0L)) p.SetValue(disk, mine);
+        }
+        return disk;
+    }
+
+    /// <summary>Deserialize cache.json; a list written as null comes back empty and a null entry is
+    /// dropped, instead of crashing whoever reads it later.</summary>
+    internal static CacheData Parse(string json)
+    {
+        var data = JsonSerializer.Deserialize<CacheData>(json) ?? new CacheData();
+        foreach (var p in typeof(CacheData).GetProperties())
+            if (p.PropertyType.IsGenericType && p.GetValue(data) is null
+                && p.PropertyType.GetConstructor(Type.EmptyTypes) is not null)
+                p.SetValue(data, Activator.CreateInstance(p.PropertyType));
+        data.DownloadHistory.RemoveAll(r => r is null);
+        data.DonatedAppIds.RemoveAll(id => id is null);
+        return data;
     }
 
     private void Save()
@@ -255,6 +338,7 @@ public class CacheService
 
     private void SaveLocked()
     {
+        if (!_adopted && !TryAdoptFile()) return;
         bool empty = _cache.OpenSteamToolsInstalledVersion is null
             && _cache.OpenSteamToolsInstalledZipDigest is null
             && _cache.SteamApiRequestTimes.Count == 0
@@ -270,21 +354,28 @@ public class CacheService
             && _cache.SteamlessVersion is null
             && _cache.SteamlessCheckedAtMs == 0
             && _cache.SteamAutoCrackVersion is null
-            && _cache.SteamAutoCrackCheckedAtMs == 0;
+            && _cache.SteamAutoCrackCheckedAtMs == 0
+            && _cache.Extra is not { Count: > 0 };
         if (empty)
         {
-            try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { /* best effort */ }
-            return;
+            // If it cannot be deleted, write it out empty: what was cleared must not come back next time.
+            try { File.Delete(_filePath); return; }
+            catch (DirectoryNotFoundException) { return; }
+            catch { /* fall through */ }
         }
-
-        Directory.CreateDirectory(Dir);
 
         // Write-then-move, the same shape SettingsService uses. A bare WriteAllText that is interrupted
         // (crash, power loss, or a second writer) leaves truncated JSON, and Load() answers that by
         // resetting to an empty cache — silently discarding everything, including the permanent
         // DonatedAppIds list. File.Move over an existing file is atomic on NTFS.
         string json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(TmpPath, json);
-        File.Move(TmpPath, FilePath, overwrite: true);
+        for (int attempt = 0; ; attempt++)
+        {
+            try { AtomicFile.WriteAllText(_filePath, json); return; }
+            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(40); // locked for a moment (antivirus, backup)
+            }
+        }
     }
 }

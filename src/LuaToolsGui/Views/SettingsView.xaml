@@ -240,6 +240,48 @@
                 </StackPanel>
             </Border>
 
+            <!-- Ryuu's Manifest auth_key (optional fallback when the lua.tools daily limit is hit) -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="{x:Static res:Strings.Settings_Section_Ryuu}" />
+            <Border Style="{StaticResource SettingsCard}">
+                <StackPanel Margin="14,12">
+                    <TextBlock
+                        FontSize="13"
+                        FontWeight="Medium"
+                        Text="{x:Static res:Strings.Settings_RyuuKey}" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        FontSize="12"
+                        Foreground="#6b7280"
+                        Text="{x:Static res:Strings.Settings_RyuuKey_Hint}"
+                        TextWrapping="Wrap" />
+                    <ui:TextBox
+                        Margin="0,8,0,0"
+                        FontFamily="Consolas"
+                        PlaceholderText="{x:Static res:Strings.Settings_RyuuKeyPlaceholder}"
+                        Text="{Binding RyuuKeyInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Margin="0,10,0,0"
+                        FontSize="13"
+                        FontWeight="Medium"
+                        Text="{x:Static res:Strings.Settings_RyuuMode_Label}" />
+                    <ComboBox
+                        Margin="0,6,0,0"
+                        MinWidth="220"
+                        HorizontalAlignment="Left"
+                        MaxWidth="460"
+                        DisplayMemberPath="Display"
+                        ItemsSource="{Binding RyuuModeOptions}"
+                        SelectedItem="{Binding SelectedRyuuMode}" />
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        FontSize="12"
+                        Foreground="#6b7280">
+                        <Hyperlink Command="{Binding OpenRyuuCommand}" Foreground="#a78bfa"><Run Text="{x:Static res:Strings.Settings_RyuuConnect}" /></Hyperlink>
+                        <Run Text="  (" /><Hyperlink Command="{Binding OpenRyuuCommand}" Foreground="#a78bfa">generator.ryuu.lol</Hyperlink><Run Text=")" />
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+
             <!-- Hubcap API key -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="{x:Static res:Strings.Settings_Section_Hubcap}" />
             <Border Style="{StaticResource SettingsCard}">

@@ -28,10 +28,13 @@ namespace LuaToolsGui.Services;
 /// </remarks>
 public class AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log)
 {
-    private static readonly string Dir =
+    internal readonly string Dir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
 
-    private static readonly string FilePath = Path.Combine(Dir, "applied-fixes.json");
+    internal AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log, string directory)
+        : this(library, log) => Dir = directory;
+
+    private string FilePath => Path.Combine(Dir, "applied-fixes.json");
 
     private static readonly JsonSerializerOptions JsonOpts =
         new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
@@ -132,7 +135,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         finally { _gate.Release(); }
     }
 
-    private static AppliedFixIndex Load()
+    private AppliedFixIndex Load()
     {
         try
         {
@@ -143,7 +146,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         catch { return new AppliedFixIndex(); } // corrupt or half-written: start clean, a rebuild restores it
     }
 
-    private static void Save(AppliedFixIndex index)
+    private void Save(AppliedFixIndex index)
     {
         try
         {
@@ -165,7 +168,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
     }
 
     /// <summary>Walk installed games looking for fix records. The expensive path, hence the index.</summary>
-    private List<AppliedFixIndexEntry> Scan(CancellationToken ct)
+    internal List<AppliedFixIndexEntry> Scan(CancellationToken ct)
     {
         var found = new List<AppliedFixIndexEntry>();
 

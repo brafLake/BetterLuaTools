@@ -16,6 +16,10 @@ public record LanguageOption(string Display, string? Tag);
 /// "Always", "Never") because it is matched in code; only <see cref="Display"/> is localized.</summary>
 public record DnsModeOption(string Display, string Tag);
 
+/// <summary>How Ryuu's Manifest is used relative to lua.tools. <see cref="Tag"/> is the stored value
+/// ("fallback" | "primary" | "off"); only <see cref="Display"/> is localized.</summary>
+public record RyuuModeOption(string Display, string Tag);
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsService _settings;
@@ -181,6 +185,33 @@ public partial class SettingsViewModel : ObservableObject
         RequestRestartPrompt?.Invoke();
     }
 
+    // -- Ryuu's Manifest auth_key (optional fallback for the lua.tools daily limit) --
+    /// <summary>The auth_key from generator.ryuu.lol. Starts with the saved value; saved on every edit
+    /// (trimmed; blank clears it). Used only when a lua.tools download fails and the luavault is empty.</summary>
+    [ObservableProperty] private string _ryuuKeyInput = "";
+
+    partial void OnRyuuKeyInputChanged(string value)
+    {
+        _settings.RyuuAuthKey = value;
+    }
+
+    [RelayCommand]
+    private void OpenRyuu()
+    {
+        try { Process.Start(new ProcessStartInfo("https://generator.ryuu.lol/login?next=/api") { UseShellExecute = true }); }
+        catch { /* opening a browser is best-effort */ }
+    }
+
+    /// <summary>Options for how Ryuu's Manifest is used relative to lua.tools ("fallback" default).</summary>
+    public IReadOnlyList<RyuuModeOption> RyuuModeOptions { get; }
+
+    [ObservableProperty] private RyuuModeOption _selectedRyuuMode = null!;
+
+    partial void OnSelectedRyuuModeChanged(RyuuModeOption value)
+    {
+        if (value is not null) _settings.RyuuMode = value.Tag;
+    }
+
     // ── Hubcap API key ──────────────────────────────────────────────
     /// <summary>The key the user is typing/pasting. Starts blank. The saved key is never shown back.</summary>
     [ObservableProperty] private string _hubcapKeyInput = "";
@@ -304,6 +335,16 @@ public partial class SettingsViewModel : ObservableObject
         _startWithWindows = settings.StartWithWindows; // default OFF. Init without triggering the registry write
         _minimizeToTray = settings.MinimizeToTray;
         _hubcapIsKeyConfigured = !string.IsNullOrEmpty(settings.HubcapApiKey);
+        _ryuuKeyInput = settings.RyuuAuthKey ?? ""; // assign field: no save on open
+        // Provider order for lua downloads / fixes list (Ryuu's Manifest vs lua.tools). Set the field
+        // directly so the ctor does not write the default back to disk.
+        RyuuModeOptions = new[]
+        {
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Fallback, "fallback"),
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Primary, "primary"),
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Off, "off"),
+        };
+        _selectedRyuuMode = RyuuModeOptions.FirstOrDefault(o => o.Tag == settings.RyuuMode) ?? RyuuModeOptions[0];
 
         // Select the saved language (or "System default") without firing the restart prompt.
         _suppressLanguagePrompt = true;

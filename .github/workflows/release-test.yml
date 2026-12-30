@@ -1,0 +1,105 @@
+name: Release test
+
+# Builds everything from zero on one machine and tries it on another one, with Steam. Sends nothing out:
+# the package stays as an artifact of the run. Push to a test/... branch or run it by hand.
+on:
+  push:
+    branches: ['test/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: C# tests
+        run: dotnet test tests/LuaToolsGui.Tests/LuaToolsGui.Tests.csproj -c Release
+      - name: JavaScript and translations
+        shell: bash
+        run: |
+          node --check frontend/luatools.js
+          node --check frontend/luatools-bpm.js
+          python scripts/check-i18n.py
+      - name: Steam DLL
+        shell: powershell
+        run: .\bst\build-bst-release.ps1
+      - name: Package
+        shell: powershell
+        run: |
+          dotnet tool install -g vpk --version 1.2.0
+          $version = [regex]::Match([IO.File]::ReadAllText('CHANGELOG.md'), '(?m)^## v?(\d+\.\d+\.\d+)').Groups[1].Value
+          .\scripts\New-VelopackRelease.ps1 -Version $version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  try-it:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [nothing, luatools]
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - shell: powershell
+        run: .\scripts\Test-Release.ps1 -Dist "$env:GITHUB_WORKSPACE\dist" -Evidence "$env:GITHUB_WORKSPACE\evidence" -Migrate:('${{ matrix.from }}' -eq 'luatools')
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.from }}
+          path: evidence
+
+  # The AI reads the steps and logs and looks at the screenshots. On its own machine: the key never meets
+  # the programs under test.
+  confirm:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [nothing, luatools]
+    needs: try-it
+    runs-on: windows-2022
+    timeout-minutes: 130
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-${{ matrix.from }}
+          path: evidence
+      - shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+        run: . .\scripts\AiTask.ps1; Install-AiTool
+      - shell: powershell
+        env:
+          AI_SETUP: ${{ secrets.AI_SETUP }}
+          AI_KEY_1: ${{ secrets.KEY }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
+        run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-${{ matrix.from }}
+          path: evidence/ai-verdict.txt
+          if-no-files-found: ignore

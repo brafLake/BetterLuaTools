@@ -14,8 +14,15 @@ public static class Program
     public static void Main(string[] args)
     {
         // MUST run before any WPF/UI work: handles Velopack install/update hooks,
-        // then no-ops on a normal launch.
-        VelopackApp.Build().Run();
+        // then no-ops on a normal launch. The uninstall fast hook restores the Steam files.
+        VelopackApp.Build()
+            // Links are ours from the moment we are installed, also when nobody opened the program yet.
+            .OnAfterInstallFastCallback(_ => Services.ProtocolService.Register())
+            .OnBeforeUninstallFastCallback(_ => Services.BetterLuaToolsBootstrap.BeforeUninstall())
+            .Run();
+        // Velopack hook invocations must exit immediately; Run() normally terminates the process for
+        // them, this guard covers any hook that returns instead of exiting.
+        if (args.Any(a => a.StartsWith("--veloapp-", StringComparison.OrdinalIgnoreCase))) return;
 
         // Headless stats helper (Game tools page): bound to one game through Steam's API, so it must be its
         // own process. Leave before the UI culture, protocol registration and single-instance mutex below —
@@ -25,6 +32,16 @@ public static class Program
             Environment.ExitCode = Services.GameData.StatsHelper.Run(helperAppId);
             return;
         }
+
+        WaitForPreviousInstance(args);
+
+        // BetterLuaTools payload (only present in the Velopack Setup / Portable builds): deploy the
+        // bpm-mod frontends and apply the BetterSteamTools hot-add patch to Steam (UAC once). Runs
+        // before the single-instance mutex so this fork can take over from an official LuaTools.
+        Services.BetterLuaToolsBootstrap.RunOnStartup(
+            background: args.Contains(Services.AppUpdateWatcher.BackgroundArg, StringComparer.OrdinalIgnoreCase)
+                || (args.Contains(Services.UpdateService.TriedArg) && Services.BetterLuaToolsBootstrap.SteamInUse()),
+            welcomeAhead: args.Length == 0 && !new Services.CacheService().OnboardingComplete);
 
         // Set the UI culture before any WPF element is created, so x:Static resource lookups (which
         // resolve once at parse time) pick up the right language from the first frame.
@@ -58,13 +75,17 @@ public static class Program
 
         // Only one instance may run: two copies share %AppData%\LuaToolsGui (auth.dat,
         // caches) and would lock each other's files (e.g. a token write failing on login).
-        using var single = new Mutex(initiallyOwned: true, "LuaToolsGui.SingleInstance", out bool isFirst);
+        using var single = TakeSingleInstance(out bool isFirst);
         if (!isFirst)
         {
-            // Launched from a browser protocol link → write the URL to a temp file so the live
-            // instance can pick it up, then signal it to surface and handle the URL.
+            // Launched from a link: leave it for the live instance and tell it to look. This has its own
+            // signal because the live instance decides whether to surface its window (a silent install
+            // must not), and because a --minimized launch can carry a link too.
             if (protocolUrl is not null)
+            {
                 Services.ProtocolService.WritePending(protocolUrl);
+                Signal(OpenLinkEventName);
+            }
 
             // Already running (possibly hidden in the tray). Poke the live instance to surface its
             // window, then bow out. This is what users expect when they relaunch the app.
@@ -72,17 +93,9 @@ public static class Program
             // Steam DLL hijack passes on every launch: steam.exe loads it into more than one
             // process/thread per boot, so DllMain and this whole Main() can legitimately run more
             // than once in the same Steam startup). Don't surface the window for that duplicate.
-            if (!startMinimized)
+            else if (!startMinimized)
             {
-                try
-                {
-                    if (EventWaitHandle.TryOpenExisting(ShowWindowEventName, out var signal))
-                    {
-                        signal.Set();
-                        signal.Dispose();
-                    }
-                }
-                catch { /* best effort. If signalling fails, just exit quietly */ }
+                Signal(ShowWindowEventName);
             }
 
             // A --tray-locked relaunch (the loader passes this) asks the live instance to switch close-to-tray
@@ -91,28 +104,12 @@ public static class Program
             // ever learning about the flag).
             if (trayLocked)
             {
-                try
-                {
-                    if (EventWaitHandle.TryOpenExisting(EnableTrayLockEventName, out var tl))
-                    {
-                        tl.Set();
-                        tl.Dispose();
-                    }
-                }
-                catch { /* best effort */ }
+                Signal(EnableTrayLockEventName);
 
                 // A --tray-locked relaunch is the loader firing on Steam-open. Poke the live instance to
                 // re-run its update flow (app + plugin), so an already-running app still updates when the
                 // user opens Steam. Gated to --tray-locked so manual/protocol relaunches never trigger it.
-                try
-                {
-                    if (EventWaitHandle.TryOpenExisting(RecheckUpdatesEventName, out var ru))
-                    {
-                        ru.Set();
-                        ru.Dispose();
-                    }
-                }
-                catch { /* best effort */ }
+                Signal(RecheckUpdatesEventName);
             }
             return;
         }
@@ -125,6 +122,7 @@ public static class Program
         // The live instance listens on this named event; a second launch sets it (above) to ask us to
         // restore/focus the main window. Created before App.Run so it exists before any relaunch races us.
         ShowWindowSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName);
+        OpenLinkSignal = new EventWaitHandle(false, EventResetMode.AutoReset, OpenLinkEventName);
         EnableTrayLockSignal = new EventWaitHandle(false, EventResetMode.AutoReset, EnableTrayLockEventName);
         RecheckUpdatesSignal = new EventWaitHandle(false, EventResetMode.AutoReset, RecheckUpdatesEventName);
 
@@ -133,9 +131,55 @@ public static class Program
         app.Run();
 
         ShowWindowSignal.Dispose();
+        OpenLinkSignal.Dispose();
         EnableTrayLockSignal.Dispose();
         RecheckUpdatesSignal.Dispose();
     }
+
+    /// <summary>The original LuaTools uses the same name. Steam's loader may start it after we stopped the
+    /// ones that were running, so when the name is taken look again before giving way.</summary>
+    private static Mutex TakeSingleInstance(out bool isFirst)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            var single = new Mutex(initiallyOwned: true, "LuaToolsGui.SingleInstance", out isFirst);
+            if (isFirst || attempt == 3 || !Services.BetterLuaToolsBootstrap.StopOtherLuaToolsInstances()) return single;
+            single.Dispose();
+        }
+    }
+
+    /// <summary>Followed by the id of the process that started this one and is closing.</summary>
+    internal const string AfterExitArg = "--after-exit";
+
+    private static void WaitForPreviousInstance(string[] args)
+    {
+        int at = Array.IndexOf(args, AfterExitArg);
+        if (at < 0 || at + 1 >= args.Length || !int.TryParse(args[at + 1], out int pid)) return;
+        try
+        {
+            using var previous = System.Diagnostics.Process.GetProcessById(pid);
+            previous.WaitForExit(TimeSpan.FromSeconds(20));
+        }
+        catch { /* already gone */ }
+    }
+
+    /// <summary>Set a named event of the live instance. Best effort: if it fails, just exit quietly.</summary>
+    private static void Signal(string eventName)
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(eventName, out var signal)) return;
+            signal.Set();
+            signal.Dispose();
+        }
+        catch { /* the live instance is closing */ }
+    }
+
+    /// <summary>Named event a second instance sets after leaving a luatools:// link for the running one.</summary>
+    private const string OpenLinkEventName = "LuaToolsGui.OpenLink";
+
+    /// <summary>Owned by the live instance; App wires a listener that opens the waiting links.</summary>
+    internal static EventWaitHandle? OpenLinkSignal;
 
     /// <summary>Named event a second instance sets to ask the running one to surface its window.</summary>
     private const string ShowWindowEventName = "LuaToolsGui.ShowWindow";
@@ -212,7 +256,7 @@ public static class Program
         string? saved = ReadSavedLanguage();
         if (saved is not null && IsSupported(saved)) return saved;
 
-        return MatchOsLanguage(CultureInfo.InstalledUICulture);
+        return MatchOsLanguage(CultureInfo.CurrentUICulture);
     }
 
     /// <summary>Map an OS culture to one of our supported tags. Tries the exact tag (e.g. "pt-BR"), then
