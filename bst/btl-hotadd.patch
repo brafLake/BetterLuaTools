@@ -977,7 +977,7 @@ index cf53941..4ed83d6 100644
      // UpdateRunning/UpdateStarted bit). Fed from FillInAppOverview on the UI
      // thread and safe to read from any thread. Used to tell "a real download is
 diff --git a/src/Utils/Config/LuaConfig.cpp b/src/Utils/Config/LuaConfig.cpp
-index 1094579..506af79 100644
+index 1094579..d085349 100644
 --- a/src/Utils/Config/LuaConfig.cpp
 +++ b/src/Utils/Config/LuaConfig.cpp
 @@ -8,10 +8,12 @@
@@ -1309,7 +1309,21 @@ index 1094579..506af79 100644
      static std::vector<std::string> CollectLuaFiles(const std::string& directory) {
          std::vector<std::string> files;
  
-@@ -796,20 +877,29 @@ namespace LuaConfig{
+@@ -789,27 +870,42 @@ namespace LuaConfig{
+             if (ec) break;
+             if (!entry.is_regular_file()) continue;
+             if (entry.path().extension() != ".lua") continue;
+-            files.push_back(entry.path().string());
++            // string() throws on a name the system code page cannot write (a Chinese name on a Western
++            // Windows), and nothing catches it here: Steam closed at every start. Skip that file.
++            try {
++                files.push_back(entry.path().string());
++            } catch (const std::system_error&) {
++                LOG_WARN("Skipping a Lua file whose name the system code page cannot write");
++            }
+         }
+         return files;
+     }
  
      // ── single-file parser ──────────────────────────────────────
      void ParseFile(const std::string& filePath) {
@@ -1341,7 +1355,7 @@ index 1094579..506af79 100644
          
          // Capture the file's last-modified time (unix epoch, seconds) so
          // lua_addappid can stamp it onto every appId this file contributes.
-@@ -823,6 +913,7 @@ namespace LuaConfig{
+@@ -823,6 +919,7 @@ namespace LuaConfig{
                      ftime - decltype(ftime)::clock::now() + std::chrono::system_clock::now());
                  mtime = static_cast<uint32_t>(std::chrono::system_clock::to_time_t(sctp));
              }
@@ -1349,7 +1363,7 @@ index 1094579..506af79 100644
              g_fileMtime[filePath] = mtime;
          }
  
-@@ -872,7 +963,10 @@ namespace LuaConfig{
+@@ -872,7 +969,10 @@ namespace LuaConfig{
          }
          lua_pop(g_lua_state, 1);
  
@@ -1361,7 +1375,7 @@ index 1094579..506af79 100644
      }
  
      // ── directory scanner ────────────────────────────────────────
-@@ -911,6 +1005,7 @@ namespace LuaConfig{
+@@ -911,6 +1011,7 @@ namespace LuaConfig{
      }
  
      void ParseDirectory(const std::string& directory) {
@@ -1369,7 +1383,7 @@ index 1094579..506af79 100644
          if (!Initialize()) return;
  
          for (const auto& filePath : CollectLuaFiles(directory)) {
-@@ -919,10 +1014,12 @@ namespace LuaConfig{
+@@ -919,10 +1020,12 @@ namespace LuaConfig{
  
          // Initial parse — discard pending additions so NotifyLicenseChanged
          // only sees changes that happen after startup.
@@ -1382,7 +1396,7 @@ index 1094579..506af79 100644
          if (!Initialize()) return;
  
          std::unordered_set<std::string> activeFiles;
-@@ -944,11 +1041,14 @@ namespace LuaConfig{
+@@ -944,11 +1047,14 @@ namespace LuaConfig{
              }
          };
  
@@ -1402,7 +1416,7 @@ index 1094579..506af79 100644
          }
  
          for (const auto& filePath : trackedFiles) {
-@@ -962,6 +1062,7 @@ namespace LuaConfig{
+@@ -962,6 +1068,7 @@ namespace LuaConfig{
          }
  
          if (clearPendingAdditions) {
@@ -1454,6 +1468,41 @@ index 40d5e1c..2a03d1e 100644
  }
  
  #endif // LUACONFIG_H
+diff --git a/src/Utils/Config/LuaFileWatcher.cpp b/src/Utils/Config/LuaFileWatcher.cpp
+index c28c76f..46d01bb 100644
+--- a/src/Utils/Config/LuaFileWatcher.cpp
++++ b/src/Utils/Config/LuaFileWatcher.cpp
+@@ -4,10 +4,13 @@
+ #include "Utils/CloudRedirect/CloudRedirectHost.h"
+ #include "Utils/Logging/Log.h"
+ #include "OSTPlatform/include/DirectoryWatch.h"
++#include "OSTPlatform/include/Encoding.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+ #include <cctype>
++#include <filesystem>
++#include <system_error>
+ #include <thread>
+ #include <unordered_map>
+ 
+@@ -91,7 +94,15 @@ std::vector<FileChange> ToFileChanges(
+     result.reserve(changes.size());
+     for (const auto& change : changes) {
+         if (change.relativePath.empty()) continue;
+-        result.push_back({dir + "\\" + change.relativePath, FromPlatformAction(change.action)});
++        // The name arrives in UTF-8, while the files listed at start are in the system code page. Without
++        // the same spelling an accented name was never opened, and deleting it left its games unlocked.
++        std::string name;
++        try {
++            name = std::filesystem::path(OSTPlatform::Encoding::Utf8ToWide(change.relativePath)).string();
++        } catch (const std::system_error&) {
++            continue;   // a name the code page cannot write is not loaded at start either
++        }
++        result.push_back({dir + "\\" + name, FromPlatformAction(change.action)});
+     }
+     return result;
+ }
 diff --git a/src/Utils/Tokeer/TokeerBridge.cpp b/src/Utils/Tokeer/TokeerBridge.cpp
 index 311f99a..3422433 100644
 --- a/src/Utils/Tokeer/TokeerBridge.cpp
