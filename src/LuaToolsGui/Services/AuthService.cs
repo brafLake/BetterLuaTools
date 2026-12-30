@@ -90,7 +90,7 @@ public class AuthService
             // No network yet, a timeout or a server error says nothing about the session: keep it,
             // the next call that needs a token refreshes again.
             AuthStateChanged?.Invoke();
-            return true;
+            return IsSignedIn;
         }
     }
 
@@ -257,14 +257,27 @@ public class AuthService
         if (_expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2))
         {
             await _refreshLock.WaitAsync();
+            bool rejected = false;
             try
             {
+                // The one ahead in the queue may have found the session revoked.
+                if (_refreshToken is null) throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
                 if (_expiresAt <= DateTimeOffset.UtcNow.AddMinutes(2))
                     await RefreshAsync();
+            }
+            catch (AuthException ex) when (IsRejection(ex))
+            {
+                // Revoked while running: say so now instead of showing "signed in" until a restart. A
+                // session somebody else saved in the file meanwhile is left there.
+                string? saved = LoadStored()?.RefreshToken;
+                ClearSession(deleteFile: saved is null || saved == _refreshToken);
+                rejected = true;
+                throw;
             }
             finally
             {
                 _refreshLock.Release();
+                if (rejected) AuthStateChanged?.Invoke();
             }
         }
         return _accessToken!;
@@ -355,13 +368,14 @@ public class AuthService
         });
     }
 
-    private void ClearSession()
+    private void ClearSession(bool deleteFile = true)
     {
         _accessToken = null;
         _refreshToken = null;
         _expiresAt = default;
         DisplayName = Email = AvatarUrl = null;
-        try { File.Delete(AuthFile); } catch { /* best effort */ }
+        if (deleteFile)
+            try { File.Delete(AuthFile); } catch { /* best effort */ }
     }
 
     private StoredAuth? LoadStored()
