@@ -64,7 +64,9 @@ public class SteamAppListCache
         // Fresh disk cache → use it.
         try
         {
-            if (File.Exists(_cacheFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(_cacheFile) < MaxAge)
+            // A date in the future comes from a clock that was wrong, and would never get old.
+            if (File.Exists(_cacheFile) && DateTime.UtcNow - File.GetLastWriteTimeUtc(_cacheFile) is var age
+                && age > TimeSpan.FromDays(-1) && age < MaxAge)
             {
                 var map = JsonSerializer.Deserialize<Dictionary<long, string>>(await File.ReadAllTextAsync(_cacheFile));
                 if (map is { Count: > 0 })

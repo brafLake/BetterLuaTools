@@ -207,6 +207,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, $"{appId}.lua");
             string? buildId = BuildIdFromFileName(luaPath);
+            if (IsWebAnswer(luaPath))
+                return InstallResult.Fail(string.Format(Resources.Strings.Err_OpenDownloadFailed, Path.GetFileName(dest)));
 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked));
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
@@ -321,13 +323,31 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         }
     }
 
-    /// <summary>The luas of an archive that belong to a game: the ones named after it, or all of them when
-    /// none is (an archive with a single, freely named lua).</summary>
+    /// <summary>The luas of an archive that belong to a game: the ones named after it, or a freely named one
+    /// when there is no doubt about it.</summary>
     internal static IReadOnlyList<ZipArchiveEntry> LuasFor(ZipArchive archive, long appId)
     {
         var all = archive.Entries.Where(e => e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)).ToList();
         var own = all.Where(e => AppIdFromFileName(e.Name) == appId).ToList();
-        return own.Count > 0 ? own : all;
+        if (own.Count > 0 || all.Count == 1) return own.Count > 0 ? own : all;
+        // Several, none named after the game: only one that adds it can be the right one.
+        var adds = all.Where(e =>
+        {
+            using var reader = new StreamReader(e.Open());
+            return Regex.IsMatch(reader.ReadToEnd(), $@"^\s*addappid\s*\(\s*{appId}\s*[,)]",
+                RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        }).ToList();
+        return adds.Count == 1 ? adds : [];
+    }
+
+    /// <summary>An error page or a JSON answer sent in place of the file. No lua starts like that.</summary>
+    internal static bool IsWebAnswer(string path)
+    {
+        using var reader = new StreamReader(path);
+        int c;
+        while ((c = reader.Read()) >= 0)
+            if (!char.IsWhiteSpace((char)c)) return c is '<' or '{';
+        return true; // nothing at all
     }
 
     /// <summary>

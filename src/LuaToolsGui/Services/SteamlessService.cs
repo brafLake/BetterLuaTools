@@ -189,7 +189,8 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
         if (info is { LaunchExes.Count: > 0 })
         {
             var resolved = info.LaunchExes
-                .Select(rel => Path.Combine(installDir, rel))
+                .Select(rel => Downloads.ManifestJobFactory.ResolveInside(installDir, rel)) // the list comes from a site
+                .OfType<string>()
                 .Where(File.Exists)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();

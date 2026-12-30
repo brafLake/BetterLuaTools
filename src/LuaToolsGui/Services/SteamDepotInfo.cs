@@ -124,17 +124,17 @@ public class SteamDepotInfo
                     // Shared redistributable (VC++, DirectX, …). Belongs to another app. Keep it, flagged,
                     // AND keep the owning app id — the manifest can only be resolved from there.
                     bool isShared = v.TryGetProperty("depotfromapp", out var fromEl);
-                    long? fromAppId = isShared && long.TryParse(fromEl.GetString(), out long fa) ? fa : null;
+                    long? fromAppId = isShared && long.TryParse(Text(fromEl), out long fa) ? fa : null;
 
-                    long? dlcAppId = v.TryGetProperty("dlcappid", out var dlcEl) && long.TryParse(dlcEl.GetString(), out long dlc)
+                    long? dlcAppId = v.TryGetProperty("dlcappid", out var dlcEl) && long.TryParse(Text(dlcEl), out long dlc)
                         ? dlc : null;
 
                     string? os = null, lang = null;
                     if (v.TryGetProperty("config", out var cfg) && cfg.ValueKind == JsonValueKind.Object)
                     {
-                        if (cfg.TryGetProperty("oslist", out var osEl)) os = osEl.GetString();
-                        if (cfg.TryGetProperty("dlclanguage", out var lEl)) lang = lEl.GetString();
-                        else if (cfg.TryGetProperty("language", out var l2)) lang = l2.GetString();
+                        if (cfg.TryGetProperty("oslist", out var osEl)) os = Text(osEl);
+                        if (cfg.TryGetProperty("dlclanguage", out var lEl)) lang = Text(lEl);
+                        else if (cfg.TryGetProperty("language", out var l2)) lang = Text(l2);
                     }
 
                     depots.Add(new ContentDepot(depotId, ReadPublicSize(v), dlcAppId, isShared, os, lang,
@@ -157,7 +157,7 @@ public class SteamDepotInfo
             var dlcIds = new List<long>();
             if (app.TryGetProperty("extended", out var ext) &&
                 ext.TryGetProperty("listofdlc", out var listEl) &&
-                listEl.GetString() is { } csv)
+                Text(listEl) is { } csv)
             {
                 foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     if (long.TryParse(part, out long id)) dlcIds.Add(id);
@@ -190,7 +190,7 @@ public class SteamDepotInfo
         if (depot.TryGetProperty("manifests", out var m) &&
             m.TryGetProperty("public", out var pub) &&
             pub.TryGetProperty("size", out var sizeEl) &&
-            long.TryParse(sizeEl.GetString(), out long size))
+            long.TryParse(Text(sizeEl), out long size))
             return size;
         return 0;
     }
@@ -213,27 +213,35 @@ public class SteamDepotInfo
         {
             var e = entry.Value;
             if (e.ValueKind != JsonValueKind.Object) continue;
-            if (!e.TryGetProperty("executable", out var exeEl) || exeEl.GetString() is not { Length: > 0 } exe)
+            if (!e.TryGetProperty("executable", out var exeEl) || Text(exeEl) is not { Length: > 0 } exe)
                 continue;
 
             bool isWindows = true, hasBeta = false, hasOwnsDlc = false;
             if (e.TryGetProperty("config", out var lc) && lc.ValueKind == JsonValueKind.Object)
             {
-                if (lc.TryGetProperty("oslist", out var osEl) && osEl.GetString() is { } os)
+                if (lc.TryGetProperty("oslist", out var osEl) && Text(osEl) is { } os)
                     isWindows = os.Contains("windows", StringComparison.OrdinalIgnoreCase);
-                hasBeta = lc.TryGetProperty("betakey", out var bk) && !string.IsNullOrWhiteSpace(bk.GetString());
+                hasBeta = lc.TryGetProperty("betakey", out var bk) && !string.IsNullOrWhiteSpace(Text(bk));
                 hasOwnsDlc = lc.TryGetProperty("ownsdlc", out _);
             }
             if (!isWindows || hasBeta || hasOwnsDlc) continue;
 
             string norm = exe.Replace('/', '\\');
             bool isDefault = e.TryGetProperty("type", out var tEl) &&
-                             string.Equals(tEl.GetString(), "default", StringComparison.OrdinalIgnoreCase);
+                             string.Equals(Text(tEl), "default", StringComparison.OrdinalIgnoreCase);
             (isDefault ? def : other).Add(norm);
         }
         // default entries first, de-duplicated, preserving order.
         return def.Concat(other).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>The value as text. The site sends all as strings; one that is not must not lose the whole game.</summary>
+    private static string? Text(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => e.GetString(),
+        JsonValueKind.Number => e.GetRawText(),
+        _ => null,
+    };
 
     private AppDepotInfo? Cache(long appId, AppDepotInfo? info)
     {

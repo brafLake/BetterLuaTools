@@ -49,13 +49,17 @@ public partial class SteamLibraryService(SteamService steam)
                 if (!m.Success) continue;
 
                 string installDir = Unescape(m.Groups[1].Value);
-                string full = Path.Combine(library, "steamapps", "common", installDir);
-                if (Directory.Exists(full)) return full;
+                if (Inside(Path.Combine(library, "steamapps"), installDir) is { } full && Directory.Exists(full)) return full;
             }
         }
         catch { /* unreadable VDF/ACF or odd path. Treat as not found */ }
         return null;
     }
+
+    /// <summary>A game's folder is always one below "common": a damaged appmanifest must not make fixes and
+    /// their removal work on another one.</summary>
+    private static string? Inside(string steamapps, string installDir) =>
+        Downloads.ManifestJobFactory.ResolveInside(Path.Combine(steamapps, "common"), installDir);
 
     /// <summary>The name Steam gives an installed game, or null.</summary>
     public string? GetInstalledName(long appId) => EnumerateInstalled().FirstOrDefault(g => g.AppId == appId)?.Name;
@@ -97,8 +101,7 @@ public partial class SteamLibraryService(SteamService steam)
                     if (!idm.Success || !dirm.Success) continue;
                     if (!long.TryParse(idm.Groups[1].Value, out long appId)) continue;
 
-                    string full = Path.Combine(steamapps, "common", Unescape(dirm.Groups[1].Value));
-                    if (!Directory.Exists(full)) continue;
+                    if (Inside(steamapps, Unescape(dirm.Groups[1].Value)) is not { } full || !Directory.Exists(full)) continue;
 
                     var nm = NameRegex().Match(text);
                     game = new InstalledGame(appId, nm.Success ? Unescape(nm.Groups[1].Value) : appId.ToString(), full);

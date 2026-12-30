@@ -101,8 +101,10 @@ public class SteamAppInfoCache
         var now = DateTime.UtcNow;
         foreach (long ms in _cache2.GetSteamApiRequestTimes())
         {
-            var t = DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
-            if (now - t < Window) _requestTimes.Enqueue(t);
+            // From the future: the clock was wrong. Those would never leave the window.
+            double age = (now - DateTime.UnixEpoch).TotalMilliseconds - ms;
+            if (age >= 0 && age < Window.TotalMilliseconds)
+                _requestTimes.Enqueue(DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime);
         }
     }
 
@@ -608,7 +610,7 @@ public class SteamAppInfoCache
                     }
 
                     var now = DateTime.UtcNow;
-                    while (_requestTimes.Count > 0 && now - _requestTimes.Peek() > Window)
+                    while (_requestTimes.Count > 0 && (now - _requestTimes.Peek() > Window || _requestTimes.Peek() > now))
                         _requestTimes.Dequeue();
 
                     if (_requestTimes.Count < MaxPerWindow)

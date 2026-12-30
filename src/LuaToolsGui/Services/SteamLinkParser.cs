@@ -12,14 +12,15 @@ public static partial class SteamLinkParser
     // steamdb.info/depot/<id> and /sub/<id> are a DEPOT and a PACKAGE id, and installing either as an
     // appid would quietly fetch the wrong game. The id must also END there: "/app/220abc" names nothing.
     private const string End = @"(?![\w-])";
+    private const string Start = @"(?<![\w.-])(?:www\.)?"; // "notsteamdb.info" is another site
 
-    [GeneratedRegex(@"steamdb\.info/app/(\d+)" + End, RegexOptions.IgnoreCase)]
+    [GeneratedRegex(Start + @"steamdb\.info/app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex SteamDbRegex();
 
-    [GeneratedRegex(@"store\.steampowered\.com/(?:agecheck/|gamepad/)?app/(\d+)" + End, RegexOptions.IgnoreCase)]
+    [GeneratedRegex(Start + @"store\.steampowered\.com/(?:agecheck/|gamepad/)?app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex StoreRegex();
 
-    [GeneratedRegex(@"steamcommunity\.com/app/(\d+)" + End, RegexOptions.IgnoreCase)]
+    [GeneratedRegex(Start + @"steamcommunity\.com/app/(\d+)" + End, RegexOptions.IgnoreCase)]
     private static partial Regex CommunityRegex();
 
     [GeneratedRegex(@"steam://(?:store|install|run|rungameid)/(\d+)" + End, RegexOptions.IgnoreCase)]

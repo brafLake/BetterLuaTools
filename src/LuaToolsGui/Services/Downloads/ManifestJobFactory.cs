@@ -93,6 +93,7 @@ public class ManifestJobFactory(
         Action<DownloadItem, JobResult?>? onFinished = null)
     {
         bool isManifestSlot = slot == "manifest";
+        fallbackName = FileNameOnly(fallbackName);
         return new DownloadJob(
             isManifestSlot ? DownloadKind.DenuvoManifest : DownloadKind.DenuvoFix,
             // appId is part of the key: a fixId shared between games must not make the second game
@@ -151,6 +152,13 @@ public class ManifestJobFactory(
         string ext = Path.GetExtension(fallbackName);
         if (string.IsNullOrEmpty(ext)) ext = ".bin";
         return Path.Combine(root, slot + ext);
+    }
+
+    /// <summary>The name comes from a server, and becomes part of the path of a staged file.</summary>
+    internal static string FileNameOnly(string? name)
+    {
+        string only = Path.GetFileName(name ?? "").Trim();
+        return only.Trim('.').Length == 0 ? "fix.zip" : only;
     }
 
     /// <summary>Marker for a fix that only has the "manifest" slot (version-pinning lua): records that
@@ -957,6 +965,8 @@ public class ManifestJobFactory(
             if (result.AnyFailed)
                 return new JobResult(false,
                     string.Format(Resources.Strings.Add_Status_InstallFailed, result.Failed.Count));
+            if (!result.LuaInstalled && result.ManifestCount == 0) // an archive with nothing for Steam in it
+                return new JobResult(false, Resources.Strings.Add_Err_Download);
 
             string message = result.ManifestCount > 0
                 ? string.Format(Resources.Strings.Add_Status_AddedManifests, gameName, result.ManifestCount)
@@ -992,7 +1002,7 @@ public class ManifestJobFactory(
                 ? installer.InstallZip(file.FilePath, appId, forceLocked: true)
                 : installer.InstallLuaFile(file.FilePath, appId, forceLocked: true);
 
-            if (result.AnyFailed)
+            if (result.AnyFailed || (!result.LuaInstalled && result.ManifestCount == 0))
             {
                 string err = result.Error ?? Resources.Strings.Fixes_Toast_InstallFailed_Body;
                 toast.Show(Resources.Strings.Fixes_Toast_InstallFailed, err, error: true);
@@ -1099,14 +1109,10 @@ public class ManifestJobFactory(
                 // Never let a fix archive write into the revert-record folder: a planted record could
                 // forge another fix's backup mapping (or its own record with null hashes). Real game
                 // files never live under .luatools-fix/.
-                string normalized = relPath.TrimStart('/');
-                if (normalized.Equals(FixRecordDir, StringComparison.OrdinalIgnoreCase)
-                    || normalized.StartsWith(FixRecordDir + "/", StringComparison.OrdinalIgnoreCase))
-                { failed++; continue; }
-
-                // A zip entry naming its way out of the game folder is never legitimate; skip it and
+                // A zip entry naming its way out of the game folder is never legitimate either; skip it and
                 // count it, rather than writing wherever it points.
-                if (ResolveInside(installDir, gameRoot + entry.FullName) is not { } dest) { failed++; continue; }
+                if (ResolveInside(installDir, gameRoot + entry.FullName) is not { } dest
+                    || IsInRecordDir(installDir, dest)) { failed++; continue; }
                 if (entry.Length > MaxEntryBytes || (plannedBytes += entry.Length) > MaxTotalBytes) { failed++; continue; }
 
                 // Backups are keyed by the FULL relative path, not just the file name: fix archives
@@ -1326,8 +1332,21 @@ public class ManifestJobFactory(
     /// (e.g. "online-fix:5e01e852-..."). Sanitise it for use as a folder/file name while keeping the
     /// raw id in the record itself.
     /// </summary>
-    internal static string SafeFixKey(string fixId) =>
-        string.Concat(fixId.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+    internal static string SafeFixKey(string fixId)
+    {
+        string key = string.Concat(fixId.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        // "..", "." and "" name the game's own folder or all the records, and a revert deletes what this names.
+        return key.Trim('.', ' ').Length == 0 ? "_" + key.Length : key;
+    }
+
+    /// <summary>True for a path in the revert-record folder, however it is spelled ("./", "a/../", a short name).</summary>
+    internal static bool IsInRecordDir(string installDir, string full)
+    {
+        string first = Path.GetRelativePath(installDir, full).Split('\\', '/')[0].TrimEnd('.', ' ');
+        return first.Equals(FixRecordDir, StringComparison.OrdinalIgnoreCase)
+            || first.StartsWith(FixRecordDir + ":", StringComparison.OrdinalIgnoreCase)
+            || Regex.IsMatch(first, @"^LUATOO~\d|^LU[0-9A-F]{4}~\d", RegexOptions.IgnoreCase);
+    }
 
     /// <summary>Resolve the revert-record path for a given fix inside a game's install folder.</summary>
     internal static string GetFixRecordPath(string installDir, string fixId) =>
