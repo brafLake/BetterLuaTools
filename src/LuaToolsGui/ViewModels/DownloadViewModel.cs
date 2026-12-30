@@ -218,6 +218,12 @@ public partial class DownloadViewModel : ObservableObject
 
             await LoadDetailsAsync(appId.ToString());
             if (Details?.AppId == appId) await FetchAsync();
+            // A DLC has no source to pick: fetching only shows it, and a link means "add it", as in the store.
+            if (Details is { IsDlc: true } dlc && dlc.AppId == appId && DlcInfo is not null)
+            {
+                if (CanGenerateDlc) await GenerateDlcAsync();
+                else Error = Resources.Strings.Err_NoSourceAvailable;
+            }
 
             item = _lastEnqueued;
             via = _lastEnqueuedVia;
