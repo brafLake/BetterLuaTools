@@ -1,0 +1,63 @@
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using LuaToolsGui.Services;
+using LuaToolsGui.Services.Downloads;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace LuaToolsGui.Tests;
+
+public sealed class Rev4FixBackupTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("btl-rev4-fix-").FullName;
+    private string Game => Path.Combine(_root, "steamapps", "common", "TestGame");
+
+    private ManifestJobFactory Factory()
+    {
+        Directory.CreateDirectory(Game);
+        File.WriteAllText(Path.Combine(_root, "steamapps", "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root };
+        var library = new SteamLibraryService(new SteamService(settings));
+        var index = new AppliedFixIndexService(library, NullLogger<AppliedFixIndexService>.Instance, _root);
+        return new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+    }
+
+    private JobResult Apply(ManifestJobFactory factory, params (string Name, string Text)[] files)
+    {
+        string zipPath = Path.Combine(_root, Guid.NewGuid().ToString("N") + ".zip");
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            foreach (var (name, text) in files)
+                using (var writer = new StreamWriter(zip.CreateEntry(name).Open()))
+                    writer.Write(text);
+        var apply = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        return (JobResult)apply.Invoke(factory,
+            [new DownloadedFile(zipPath, "fix.zip"), 42L, "test", "TestGame", CancellationToken.None])!;
+    }
+
+    [Fact]
+    public void ARevertThatCannotReadItsBackupLeavesTheGameFileAlone()
+    {
+        var factory = Factory();
+        string dll = Path.Combine(Game, "game.dll");
+        File.WriteAllText(dll, new string('o', 4 << 20));
+        Assert.True(Apply(factory, ("game.dll", "fixed")).Ok);
+        string backup = Path.Combine(Game, ".luatools-fix", "test", "game.dll.bak");
+
+        // The copy dies halfway, as with a bad sector.
+        using (var held = new FileStream(backup, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            held.Lock(2 << 20, 1 << 20);
+            Assert.False(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        }
+
+        Assert.True(File.Exists(dll));
+        Assert.Equal("fixed", File.ReadAllText(dll));
+        Assert.Empty(Directory.EnumerateFiles(Game, "*.tmp", SearchOption.AllDirectories));
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        Assert.Equal(new string('o', 4 << 20), File.ReadAllText(dll));
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

@@ -1490,7 +1490,9 @@ public class ManifestJobFactory(
                         // after a partial failure impossible to tell apart from a lost backup: every
                         // already-restored entry would come back as a missing .bak and fail forever.
                         // Leaving them means a retry just re-copies, which is idempotent.
-                        File.Copy(bakAbs, dest, overwrite: true);
+                        // Whole or not at all: a copy that stops halfway would leave a file that is neither
+                        // the fix's nor the original, or none.
+                        AtomicFile.Copy(bakAbs, dest);
                         restored++;
                     }
                     else if (entry.Action == "added")
