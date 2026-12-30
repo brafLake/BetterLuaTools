@@ -71,6 +71,30 @@ public sealed class Second5FixTests : IDisposable
         Assert.Equal("PROTECTED 2", File.ReadAllText(exe + ".bak"));
     }
 
+    private sealed class Site : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("<a href=\"Test.Game.Fix.Repair.Steam.rar\">x</a>      15-Dec-2026 23:40     21M"),
+            });
+    }
+
+    [Fact]
+    public async Task AGameOnlyOnlineFixHasCanStillBeOpenedFromSteam()
+    {
+        var (settings, steam, library, index) = Steam();
+        // lua.tools does not answer and Ryuu is off: no list has this game.
+        var api = (LuaToolsApiClient)RuntimeHelpers.GetUninitializedObject(typeof(LuaToolsApiClient));
+        var page = new FixesViewModel(api, null!, null!, new ToastService(), settings, null!, null!, library, steam, index,
+            new OnlineFixSite(new HttpClient(new Site())));
+
+        await page.OpenForAppIdAsync(42);
+
+        Assert.Equal("Test Game", page.SelectedGame?.Name);
+        Assert.True(OnlineFixSite.IsOnlineFix(Assert.Single(page.Fixes).Id));
+    }
+
     public void Dispose()
     {
         foreach (string file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))

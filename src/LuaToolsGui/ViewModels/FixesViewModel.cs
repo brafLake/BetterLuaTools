@@ -385,7 +385,17 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             await LoadAsync();
 
         var game = _allGames.FirstOrDefault(g => g.AppId == appId.ToString());
-        if (game is null) return;
+        if (game is null)
+        {
+            // No list has it, but online-fix.me is asked by name: any installed game can be opened.
+            if (await Task.Run(() => library.GetInstalledName(appId)) is not { } name) return;
+            game = new FixGameCardVm(new DenuvoGameListing
+            {
+                AppId = appId.ToString(),
+                Name = name,
+                HeaderImage = $"https://cdn.cloudflare.steamstatic.com/steam/apps/{appId}/header.jpg",
+            });
+        }
 
         SearchText = "";
         SelectedTagId = null;
