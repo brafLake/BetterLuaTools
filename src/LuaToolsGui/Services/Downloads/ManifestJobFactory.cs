@@ -492,13 +492,13 @@ public class ManifestJobFactory(
             SaveFixCache(cache, file.FilePath);
             return file;
         }
-        catch (ApiException) when (File.Exists(cache))
+        catch (Exception ex) when (!ct.IsCancellationRequested && File.Exists(cache))
         {
             string dir = Path.Combine(HttpFileDownloader.StagingFolder, Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             string staged = Path.Combine(dir, fallbackName);
             File.Copy(cache, staged);
-            PluginLog.Log($"OnlineFixDownload appid={appId} fix={fixId}: using local fixcache");
+            PluginLog.Log($"OnlineFixDownload appid={appId} fix={fixId}: using local fixcache ({ex.Message})");
             return new DownloadedFile(staged, fallbackName);
         }
     }
@@ -1170,7 +1170,9 @@ public class ManifestJobFactory(
                     if (bakRel is not null)
                     {
                         string bakAbs = Path.Combine(fixDir, bakRel);
-                        if (!File.Exists(bakAbs)) // never clobber a known-good .bak
+                        // Never clobber a known-good .bak. One without a record is a leftover of a fix already
+                        // reverted, and the game may have been updated since.
+                        if (!File.Exists(bakAbs) || (!hadRecord && !newBackups.Contains(bakRel)))
                         {
                             Directory.CreateDirectory(Path.GetDirectoryName(bakAbs)!);
                             AtomicFile.Copy(dest, bakAbs); // a torn backup would pass for the original
@@ -1564,9 +1566,23 @@ public class ManifestJobFactory(
 
             // Fully reverted, so the backups have served their purpose and the record is what makes the
             // Revert button appear — both go, and the fix reads as un-applied again.
+            // The record first: one left without its backups could never be reverted again.
+            try
+            {
+                if (File.Exists(recordPath))
+                {
+                    File.SetAttributes(recordPath, FileAttributes.Normal);
+                    File.Delete(recordPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                string err = string.Format(Resources.Strings.Fixes_Revert_Partial_Body, 1);
+                toast.Show(Resources.Strings.Fixes_Revert_Partial, err, error: true);
+                return new JobResult(false, err);
+            }
             string backupDir = Path.Combine(installDir, FixRecordDir, SafeFixKey(fixId));
             try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, recursive: true); } catch { }
-            try { if (File.Exists(recordPath)) File.Delete(recordPath); } catch { }
 
             // Drop the manifest-applied marker too (manifest-only fixes have no revert record, so without this
             // the UI would keep reading them as applied after a revert).

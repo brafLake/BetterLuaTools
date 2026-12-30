@@ -60,6 +60,38 @@ public sealed class Rev4FixBackupTests : IDisposable
     }
 
     [Fact]
+    public void ABackupLeftBehindByARevertedFixDoesNotStandForAnUpdatedFile()
+    {
+        var factory = Factory();
+        string dll = Path.Combine(Game, "game.dll"), backup = Path.Combine(Game, ".luatools-fix", "test", "game.dll.bak");
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        File.WriteAllText(backup, "version 1");
+        File.WriteAllText(dll, "version 2");
+
+        Assert.True(Apply(factory, ("game.dll", "fixed")).Ok);
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+
+        Assert.Equal("version 2", File.ReadAllText(dll));
+    }
+
+    [Fact]
+    public void ARevertWhoseRecordIsHeldCanBeFinishedLater()
+    {
+        var factory = Factory();
+        string dll = Path.Combine(Game, "game.dll");
+        File.WriteAllText(dll, "original");
+        Assert.True(Apply(factory, ("game.dll", "fixed")).Ok);
+        string record = Path.Combine(Game, ".luatools-fix", "test.json");
+
+        using (File.Open(record, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.False(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+
+        Assert.True(factory.RevertDenuvoFix(42, "test", "TestGame").Ok);
+        Assert.False(File.Exists(record));
+        Assert.Equal("original", File.ReadAllText(dll));
+    }
+
+    [Fact]
     public void ARevertThatCannotReadItsBackupLeavesTheGameFileAlone()
     {
         var factory = Factory();
