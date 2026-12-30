@@ -476,11 +476,12 @@ public partial class SettingsViewModel : ObservableObject
         IsRefreshingHubcapStats = true;
         try
         {
-            HubcapStats = await _hubcap.GetStatsAsync(key);
+            var stats = await _hubcap.GetStatsAsync(key);
+            if (_settings.HubcapApiKey == key) HubcapStats = stats; // another key may have been saved meanwhile
         }
         catch
         {
-            HubcapStats = null;
+            if (_settings.HubcapApiKey == key) HubcapStats = null;
         }
         finally
         {

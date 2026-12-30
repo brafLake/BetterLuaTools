@@ -307,6 +307,18 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default,
         bool mayCloseSteam = true)
     {
+        await _oneAtATime.WaitAsync(ct);
+        try { return await InstallCoreAsync(progress, ct, mayCloseSteam); }
+        finally { _oneAtATime.Release(); }
+    }
+
+    // Home, the plugin page, the welcome screen and the automatic update can all start one, and each empties
+    // and fills the same folder.
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+
+    private async Task<(bool ok, string? error)> InstallCoreAsync(IProgress<double?>? progress, CancellationToken ct,
+        bool mayCloseSteam)
+    {
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
         var latest = await FetchLatestAsync(force: true, ct);
@@ -463,6 +475,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     {
         return Task.Run(async () =>
         {
+            await _oneAtATime.WaitAsync(ct);
             try
             {
                 // Read the manifest BEFORE the FrontendDir delete below wipes it. It holds the exact
@@ -497,6 +510,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
                 return (true, (string?)null);
             }
             catch (Exception ex) { return (false, (string?)ex.Message); }
+            finally { _oneAtATime.Release(); }
         }, ct);
     }
 

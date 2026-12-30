@@ -481,7 +481,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             }
         }
         catch { /* leave empty. Flyout shows "no fixes" */ }
-        finally { IsLoadingFixes = false; }
+        finally { if (SelectedGame is null || ReferenceEquals(SelectedGame, game)) IsLoadingFixes = false; }
     }
 
     [RelayCommand]

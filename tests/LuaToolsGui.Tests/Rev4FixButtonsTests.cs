@@ -28,6 +28,22 @@ public sealed class Rev4FixButtonsTests
     }
 
     [Fact]
+    public void TheAddPageButtonComesBackWhenItsDownloadEnds()
+    {
+        var row = new SourceRowViewModel(null!, "source", "available");
+        var item = Item();
+        row.QueueItem = item;
+        Assert.False(row.CanDownload);
+        var told = new List<string?>();
+        row.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        item.Status = DownloadStatus.Cancelled;
+
+        Assert.Contains(nameof(SourceRowViewModel.CanDownload), told);
+        Assert.True(row.CanDownload);
+    }
+
+    [Fact]
     public void AHalfAppliedFixOffersItsRevertRightAway()
     {
         string game = Directory.CreateTempSubdirectory("btl-rev4-button-").FullName;

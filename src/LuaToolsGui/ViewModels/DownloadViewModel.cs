@@ -46,6 +46,15 @@ public partial class SourceRowViewModel : ObservableObject
     // would collapse it anyway; this just keeps the button from looking clickable.
     public bool CanDownload => IsAvailable && !IsLocked && QueueItem?.IsActive != true;
 
+    // The button is hidden while its item runs, so it has to hear when it stops.
+    partial void OnQueueItemChanged(DownloadItem? value)
+    {
+        if (value is not null) value.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DownloadItem.IsActive)) OnPropertyChanged(nameof(CanDownload));
+        };
+    }
+
     public SourceRowViewModel(DownloadViewModel parent, string name, string status)
     {
         _parent = parent;
@@ -323,6 +332,14 @@ public partial class DownloadViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGenerating))]
     private DownloadItem? _dlcQueueItem;
+
+    partial void OnDlcQueueItemChanged(DownloadItem? value)
+    {
+        if (value is not null) value.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DownloadItem.IsActive)) OnPropertyChanged(nameof(IsGenerating));
+        };
+    }
 
     private bool _suppressSearch;
     private string? _fastFetchSource;
