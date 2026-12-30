@@ -4,6 +4,26 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.4 - 2026-12-30
+
+### Fixed
+
+- Steam closed at every start when a lua file had a name the system could not write, such as a Chinese one on a Western Windows. Lua files with accents are now also noticed while Steam is running.
+- A lua named after a build (`440_123.lua`) left in Steam's folder kept a removed game there, and won over the version that was chosen. It is now kept in Builds instead.
+- Reverting a fix keeps the files a game update has changed since, and restores each backup whole. Two fixes that share a file can both be reverted after an update.
+- DRM removal after a game update backs up the new executable, not the old one.
+- Launch options with numbers stored by Steam could not be saved. Playtime and statistics are saved without touching anything else in Steam's files.
+- Switching a depot or DLC on could turn a remark in the lua into code and break the whole file.
+- Luas in older encodings keep their accents, and unsaved edits are no longer lost or written over another build.
+- A link for a DLC unlocks it, instead of only showing it.
+- Buttons for downloads and fixes come back when their download ends.
+- When another program holds the local port the Steam buttons use, a message says so, and they work again once the port is free.
+- With a game open, a click to finish an update says why it has to wait. An update no longer restarts the program during an install.
+- The welcome screen says why it could not finish.
+- Uninstalling takes the store plugin's files out of Steam, unless the original LuaTools still uses them, and removes the entry that started the program with Windows.
+- Only Steam's own pages can talk to the program.
+- Texts cut in longer languages are shown whole, dates on the Manage page follow the language, and icon buttons have names for screen readers.
+
 ## v1.1.3 - 2026-12-30
 
 ### Fixed
