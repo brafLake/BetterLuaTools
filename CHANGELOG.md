@@ -15,6 +15,10 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - Launch options with numbers stored by Steam could not be saved. Playtime and statistics are saved without touching anything else in Steam's files.
 - Switching a depot or DLC on could turn a remark in the lua into code and break the whole file.
 - Luas in older encodings keep their accents, and unsaved edits are no longer lost or written over another build.
+- Choosing another build keeps an unsaved edit of the one in use, as a preset.
+- A plugin update that cannot be unpacked leaves the working plugin alone.
+- Every Steam restart from the program drops stale game information, which could make a game just added fail to install.
+- In Big Picture, a store page left open notices when its game was added or removed elsewhere.
 - A link for a DLC unlocks it, instead of only showing it.
 - Buttons for downloads and fixes come back when their download ends.
 - When another program holds the local port the Steam buttons use, a message says so, and they work again once the port is free.
