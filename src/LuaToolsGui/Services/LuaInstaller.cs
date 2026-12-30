@@ -224,6 +224,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         try
         {
+            // A copy of a read-only file is read-only too, and could not be updated or removed.
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
             var now = DateTime.Now;
             File.SetCreationTime(path, now);
             File.SetLastWriteTime(path, now);
