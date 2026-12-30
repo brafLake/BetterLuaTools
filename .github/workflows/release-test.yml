@@ -95,7 +95,7 @@ jobs:
         env:
           AI_SETUP: ${{ secrets.AI_SETUP }}
           AI_KEY_1: ${{ secrets.KEY }}
-          AI_KEY_2: ${{ secrets.KEY_2 }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
         run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
       - if: always()
         uses: actions/upload-artifact@v4

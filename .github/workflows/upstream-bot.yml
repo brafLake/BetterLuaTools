@@ -68,7 +68,7 @@ jobs:
         env:
           AI_SETUP: ${{ secrets.AI_SETUP }}
           AI_KEY_1: ${{ secrets.KEY }}
-          AI_KEY_2: ${{ secrets.KEY_2 }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
         run: |
           .\scripts\Invoke-UpstreamBot.ps1 -DllCommit "$env:DLL_COMMIT" -ReleaseNow:($env:RELEASE_NOW -eq 'true') -Version "$env:NEW_VERSION" -OutDir "$env:GITHUB_WORKSPACE\out"
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'ready=true' -Encoding Ascii
@@ -132,7 +132,7 @@ jobs:
         env:
           AI_SETUP: ${{ secrets.AI_SETUP }}
           AI_KEY_1: ${{ secrets.KEY }}
-          AI_KEY_2: ${{ secrets.KEY_2 }}
+          AI_KEY_2: ${{ secrets.OPENCODEGO }}
         run: .\scripts\Confirm-Release.ps1 -Evidence "$env:GITHUB_WORKSPACE\evidence"
       - if: always()
         uses: actions/upload-artifact@v4
