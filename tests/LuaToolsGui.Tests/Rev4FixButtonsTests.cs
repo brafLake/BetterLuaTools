@@ -1,3 +1,4 @@
+using System.IO;
 using LuaToolsGui.Models;
 using LuaToolsGui.Services.Downloads;
 using LuaToolsGui.ViewModels;
@@ -24,5 +25,26 @@ public sealed class Rev4FixButtonsTests
 
         Assert.Contains(nameof(FixItemVm.CanDownloadFix), told);
         Assert.True(fix.CanDownloadFix);
+    }
+
+    [Fact]
+    public void AHalfAppliedFixOffersItsRevertRightAway()
+    {
+        string game = Directory.CreateTempSubdirectory("btl-rev4-button-").FullName;
+        try
+        {
+            var fix = new FixItemVm(new DenuvoFix { Id = "test", HasFix = true }) { GameInstalled = true, InstallDir = game };
+            var item = Item();
+            fix.FixItem = item;
+            // What a partial apply leaves: a failed item and the revert record.
+            string record = ManifestJobFactory.GetFixRecordPath(game, "test");
+            Directory.CreateDirectory(Path.GetDirectoryName(record)!);
+            File.WriteAllText(record, "{}");
+
+            item.Status = DownloadStatus.Failed;
+
+            Assert.True(fix.IsApplied);
+        }
+        finally { Directory.Delete(game, recursive: true); }
     }
 }

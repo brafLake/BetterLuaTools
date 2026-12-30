@@ -83,12 +83,18 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
     partial void OnManifestItemChanged(DownloadItem? value) => Watch(value);
     partial void OnFixItemChanged(DownloadItem? value) => Watch(value);
 
+    /// <summary>The game's folder, where an applied fix leaves its record.</summary>
+    internal string? InstallDir { get; set; }
+
     private void Watch(DownloadItem? item)
     {
         if (item is null) return;
         item.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(DownloadItem.IsActive)) return;
+            // A fix that failed halfway is in the game too, and needs its Revert button.
+            if (item == FixItem && !item.IsActive && InstallDir is { } dir)
+                IsApplied = File.Exists(ManifestJobFactory.GetFixRecordPath(dir, Id));
             OnPropertyChanged(nameof(CanDownloadManifest));
             OnPropertyChanged(nameof(CanDownloadFix));
         };
@@ -453,6 +459,10 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
                 foreach (var f in _allFixes)
                 {
                     f.GameInstalled = installDir is not null;
+                    f.InstallDir = installDir;
+                    // Opened again while its download runs: show it, and hear how it ends.
+                    f.ManifestItem = queue?.FindActive($"denuvo:{gameAppId}:{f.Id}:manifest");
+                    f.FixItem = queue?.FindActive($"denuvo:{gameAppId}:{f.Id}:fix");
                     // Whether this specific fix has been applied (its revert record on disk).
                     f.IsApplied = installDir is not null
                         && File.Exists(ManifestJobFactory.GetFixRecordPath(installDir, f.Id));
@@ -574,12 +584,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
                 {
                     toast.Show(Resources.Strings.Fixes_Toast_DownloadFailed,
                         item.Message ?? Resources.Strings.Fixes_Toast_DownloadFailed_Body, error: true);
-                    return;
                 }
-
-                // A successfully applied fix unlocks the Revert button right away, without closing and
-                // reopening the flyout.
-                if (slot == "fix" && result?.Ok == true) fix.IsApplied = true;
             });
 
         var item = queue.Enqueue(job);
