@@ -389,7 +389,7 @@ if ($mark.Code -eq 0 -and (Invoke-Git $repo @('diff', '--quiet', $lastTag, '--',
 $changelog = Join-Path $repo 'CHANGELOG.md'
 $heading = [regex]'(?m)^## Unreleased[ \t]*\r?$'
 $text = Read-Text $changelog
-if (-not $heading.IsMatch($text)) { throw 'CHANGELOG.md sem a secao Unreleased.' }
+if (-not $heading.IsMatch($text)) { $text = ([regex]'(?m)^## ').Replace($text, "## Unreleased`n`n## ", 1) }
 $pending = [regex]::Match($text, '(?ms)^## Unreleased[ \t]*\r?\n(.*?)(?=^## |\z)').Groups[1].Value.Trim()
 if (-not $what -and -not $pending) { throw 'Nao ha nada novo para lancar.' }
 $intro = if ($what) { "Updated to $title.`n`n$notesText" } else { '' }
