@@ -91,4 +91,27 @@ public sealed class Rev6SteamFilesTests : IDisposable
 
         Assert.Equal("The \"Best\" Game", library.GetInstalledName(10));
     }
+
+    private sealed class Gated(TaskCompletionSource both) : HttpMessageHandler
+    {
+        private int _calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _calls) == 6) both.SetResult();
+            await both.Task;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[4_000_000]) };
+        }
+    }
+
+    [Fact]
+    public async Task Rows_sharing_an_icon_all_get_it()
+    {
+        var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cache = new AchievementIconCache(_dir, new HttpClient(new Gated(all)));
+
+        var paths = await Task.WhenAll(Enumerable.Range(0, 6)
+            .Select(_ => Task.Run(() => cache.GetAsync("https://host/apps/10/abc.jpg"))));
+
+        Assert.All(paths, Assert.NotNull);
+    }
 }
