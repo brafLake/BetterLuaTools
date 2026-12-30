@@ -45,7 +45,7 @@ public static class LuaEditor
 
     // A line's leading "--" (with optional space), captured so it can be stripped or re-added while
     // preserving the original indentation.
-    private const string CommentPrefix = @"^(?<indent>\s*)(?<comment>--\s*)?";
+    private const string CommentPrefix = @"^(?<indent>\s*)(?<comment>--[-\s]*)?";
 
     /// <summary>Matches setManifestid(&lt;depot&gt;, …. Commented or not.</summary>
     private static Regex PinLine(long depotId) =>
