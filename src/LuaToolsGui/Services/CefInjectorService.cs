@@ -290,7 +290,7 @@ public class CefInjectorService : IHostedService
                             // to the home page, which has no "/app/" in its URL, so the old "/app/"-only filter
                             // meant the icon/popup never appeared there. luatools.js itself gates the per-game
                             // "Add via LuaTools" button to /app/ pages internally, so injecting store-wide is safe.
-                            if (tab.Url?.Contains("store.steampowered.com", StringComparison.OrdinalIgnoreCase) == true
+                            if (IsStoreTab(tab.Url)
                                 && !string.IsNullOrEmpty(tab.WebSocketDebuggerUrl)
                                 && !string.IsNullOrEmpty(tab.Id))
                             {
@@ -333,6 +333,14 @@ public class CefInjectorService : IHostedService
         }
     }
 
+    /// <summary>Takes the page's waiting requests. The tab may have left the store since it was listed, and
+    /// another site can fill that queue itself: only the store and Steam's own windows are answered.</summary>
+    internal const string TakePendingScript =
+        "(function(){var l=window.location;if(l.protocol!=='about:'&&l.hostname!=='store.steampowered.com')return '[]';" +
+        "var M=window.Millennium;if(!M||!M._pending)return '[]';var p=M._pending,out=[];" +
+        "for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){var r=p[k];delete p[k];if(r)out.push({k:k,m:r.method,a:JSON.stringify(r.args||{})});}}" +
+        "return JSON.stringify(out);})()";
+
     private async Task ProcessSingleTab(string tabId, string wsUrl, CancellationToken ct)
     {
         try
@@ -341,10 +349,7 @@ public class CefInjectorService : IHostedService
             // snapshots it (deleting keys keeps the object identity used by ltCall). If the delivery of
             // a response then fails, the request is NOT re-executed on the next tick (non-idempotent
             // POSTs like StartLuaToolsAdd used to be replayed); the page's polyfill timeout surfaces it.
-            var pendingJson = await EvaluateReturnAsync(tabId, wsUrl,
-                "(function(){var M=window.Millennium;if(!M||!M._pending)return '[]';var p=M._pending,out=[];" +
-                "for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){var r=p[k];delete p[k];if(r)out.push({k:k,m:r.method,a:JSON.stringify(r.args||{})});}}" +
-                "return JSON.stringify(out);})()", ct);
+            var pendingJson = await EvaluateReturnAsync(tabId, wsUrl, TakePendingScript, ct);
 
             if (string.IsNullOrWhiteSpace(pendingJson) || pendingJson == "[]" || pendingJson == "null")
                 return;
@@ -698,6 +703,13 @@ public class CefInjectorService : IHostedService
             && url.Contains("useragent=Valve%20Steam%20Gamepad", StringComparison.OrdinalIgnoreCase)
             && !url.Contains("browserviewpopup", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True for a page of the Steam store. By host: any site can put the store's name in its
+    /// address, and Steam's overlay browser lists such a page beside its own.</summary>
+    internal static bool IsStoreTab(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp)
+        && u.Host.Equals("store.steampowered.com", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True for the desktop client's main window (library included). Its menus and popups are also
     /// about:blank but carry no user agent, and Big Picture carries the Gamepad one.</summary>
