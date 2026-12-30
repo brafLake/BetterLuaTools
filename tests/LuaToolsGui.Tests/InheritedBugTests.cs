@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using LuaToolsGui.Services;
 using LuaToolsGui.Services.AppInfo;
@@ -65,6 +66,18 @@ public class InheritedBugTests
         Assert.Equal(2u, SteamAccount.FromLoginUsers(
             "\"users\"{\"76561197960265729\"{\"PersonaName\" \"old\" \"timestamp\" \"5\"}" +
             "\"76561197960265730\"{\"PersonaName\" \"" + nick + "\" \"timestamp\" \"9\"}}"));
+
+    [Theory]
+    [InlineData("42.lua", "42.lua", "readme.lua", "7.lua")]
+    [InlineData("free name.lua", "free name.lua")]
+    public void AnArchiveGivesAGameItsOwnLua(string expected, params string[] inside)
+    {
+        using var data = new MemoryStream();
+        using (var zip = new ZipArchive(data, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (string name in inside) zip.CreateEntry(name);
+        using var archive = new ZipArchive(data);
+        Assert.Equal(expected, Assert.Single(LuaInstaller.LuasFor(archive, 42)).Name);
+    }
 
     private static readonly FieldInfo DropQueue =
         typeof(DropInstallViewModel).GetField("_queue", BindingFlags.NonPublic | BindingFlags.Instance)!;

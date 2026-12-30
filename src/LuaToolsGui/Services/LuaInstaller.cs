@@ -308,6 +308,15 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         }
     }
 
+    /// <summary>The luas of an archive that belong to a game: the ones named after it, or all of them when
+    /// none is (an archive with a single, freely named lua).</summary>
+    internal static IReadOnlyList<ZipArchiveEntry> LuasFor(ZipArchive archive, long appId)
+    {
+        var all = archive.Entries.Where(e => e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)).ToList();
+        var own = all.Where(e => AppIdFromFileName(e.Name) == appId).ToList();
+        return own.Count > 0 ? own : all;
+    }
+
     /// <summary>
     /// Extract a manifest zip into Steam: the .lua → stplug-in (renamed to &lt;appid&gt;.lua),
     /// every *.manifest → depotcache. Zips may carry no manifests. That's fine. Best-effort.
@@ -333,6 +342,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             try { Directory.CreateDirectory(plugDir); } catch { /* reported per-file below */ }
             try { Directory.CreateDirectory(depotDir); } catch { }
 
+            var luas = LuasFor(archive, appId);
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue; // skip directory entries
@@ -341,6 +351,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                 bool isLua = name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase);
                 bool isManifest = name.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase);
                 if (!isLua && !isManifest) continue; // ignore anything else
+                if (isLua && !luas.Contains(entry)) continue; // another game's: it would replace this one's
 
                 // The lua is forced to <appid>.lua; manifests keep their (depot_manifest) name.
                 string dest = isLua

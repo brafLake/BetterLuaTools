@@ -921,8 +921,7 @@ public partial class DownloadViewModel : ObservableObject
             if (!ManifestJobFactory.IsZip(zipPath)) return LuaFileParser.Parse(zipPath, appId);
 
             using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
-            var luaEntry = archive.Entries.FirstOrDefault(e =>
-                e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase));
+            var luaEntry = LuaInstaller.LuasFor(archive, appId).LastOrDefault(); // the one the install leaves
             if (luaEntry is null) return null;
 
             string tmp = Path.Combine(Path.GetTempPath(), $"luatools_diff_{appId}_{Guid.NewGuid():N}.lua");

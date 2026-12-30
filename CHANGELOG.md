@@ -14,6 +14,8 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - With a brace or a quote in a Steam nickname, playtime and achievements could look at the wrong account.
 - Choosing depots to download and then opening another game kept the choices of the first one.
 - Files dropped while a question about earlier ones was open replaced them instead of joining them.
+- Achievements, statistics and playtime: a rounded number nobody touched counted as a change and was saved over the real one, and a save that ended after another game was opened marked that game's changes as saved.
+- A manifest archive with files of more than one game could install the wrong one.
 - A quote in Steam's settings file could hide the depot keys after it.
 - With the automatic DNS setting, a site was not reached if only the system's DNS knew its right address.
 

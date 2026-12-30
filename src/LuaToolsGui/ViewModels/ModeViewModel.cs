@@ -364,7 +364,7 @@ public partial class ModeViewModel : ObservableObject
         SyncCards();
 
         var active = _unlocker.SelectedMode;
-        foreach (var card in Cards)
+        foreach (var card in Cards.ToList()) // another load may change the list while this one waits
         {
             if (card.Mode == active)
             {
