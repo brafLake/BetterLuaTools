@@ -383,6 +383,12 @@ public class SettingsService
         // and is therefore never left half-written. (This class of loss is exactly what a forced kill during
         // a plain WriteAllText caused.) A .bak of the last good file is kept as a second recovery source.
         try { if (File.Exists(_filePath)) File.Copy(_filePath, BakPath, overwrite: true); } catch { /* best effort */ }
-        AtomicFile.WriteAllText(_filePath, json);
+        try { AtomicFile.WriteAllText(_filePath, json); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Read-only or held by another program: the change stays in memory and the next save writes it.
+            // Throwing here closed the program, since most saves come from clicks and startup.
+            PluginLog.Log($"Settings not saved: {ex.Message}");
+        }
     }
 }

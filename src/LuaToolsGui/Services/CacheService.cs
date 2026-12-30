@@ -372,8 +372,14 @@ public class CacheService
         for (int attempt = 0; ; attempt++)
         {
             try { AtomicFile.WriteAllText(_filePath, json); return; }
-            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                if (attempt >= 4)
+                {
+                    // Stays in memory for the next save. Throwing here closed the program.
+                    PluginLog.Log($"Cache not saved: {ex.Message}");
+                    return;
+                }
                 Thread.Sleep(40); // locked for a moment (antivirus, backup)
             }
         }
