@@ -231,7 +231,9 @@ public class SteamAppInfoCache
         {
             var file = new FileInfo(DetailsPath(appid));
             if (!file.Exists) return false;
-            if (file.Length <= EmptyMarker.Length) return DateTime.UtcNow - file.LastWriteTimeUtc < EmptyMarkerLifetime;
+            if (file.Length <= EmptyMarker.Length) 
+                return DateTime.UtcNow - file.LastWriteTimeUtc is var age && age < EmptyMarkerLifetime
+                    && age > -EmptyMarkerLifetime; // written with the clock far ahead
 
             // Older versions wrote in place, so a crash could leave half a blob behind for good.
             using var stream = file.OpenRead();

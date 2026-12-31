@@ -161,18 +161,15 @@ public class CefInjectorService : IHostedService
         var bpmPath = FindBpmJs();
         if (bpmPath is not null && File.Exists(bpmPath))
         {
-            try
+            var before = _bpm;
+            var bpmJs = await ReadPluginFileAsync(bpmPath, before?.Text, ct);
+            if (bpmJs.Length > 0)
             {
-                var bpmJs = await File.ReadAllTextAsync(bpmPath, ct);
                 var build = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(bpmJs)))[..12];
                 _bpm = new(bpmJs, build);
                 _log.LogInformation("Loaded luatools-bpm.js ({Length} bytes)", bpmJs.Length);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _bpm = null;
-                _log.LogWarning(ex, "Could not read luatools-bpm.js");
-            }
+            else _bpm = null; // cannot be read: leave the pages as they are
         }
         else
         {

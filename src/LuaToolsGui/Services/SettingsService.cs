@@ -322,7 +322,15 @@ public class SettingsService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    private readonly object _saveGate = new();
+
+    // One at a time: setup work saves from the background, and the older of two texts could land last.
     private void Save([CallerMemberName] string? member = null)
+    {
+        lock (_saveGate) SaveLocked(member);
+    }
+
+    private void SaveLocked(string? member)
     {
         if (_needsRecovery)
         {
@@ -370,9 +378,11 @@ public class SettingsService
             && (_settings.Extra is null || _settings.Extra.Count == 0);
         if (empty)
         {
+            bool gone = true;
             foreach (var p in new[] { _filePath, BakPath })
-                try { if (File.Exists(p)) File.Delete(p); } catch { /* best effort */ }
-            return;
+                try { if (File.Exists(p)) File.Delete(p); } catch { gone = false; }
+            // One that could not be deleted is written over, or what was cleared would be back next time.
+            if (gone) return;
         }
 
         string json = JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true });

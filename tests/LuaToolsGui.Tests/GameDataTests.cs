@@ -633,4 +633,20 @@ public class GameDataTests : IDisposable
         Assert.Equal(30, PlaytimeService.GetMinutes(updated, 570));
         Assert.Equal(86, PlaytimeService.GetMinutes(updated, 730));
     }
+
+    /// <summary>For a CloudRedirect game its own copy is the one the game gets, so a value has to be there too.</summary>
+    [Fact]
+    public void Save_CloudRedirectGame_WritesTheStatValuesToItsCopy()
+    {
+        WriteUser(Sec("2", Int("data", 1)), Sec("3", Flt("data", 1f)));
+        MakeCloudRedirectGame("{\"stats\":[{\"id\":2,\"value\":1,\"merge\":1}]}");
+
+        Service().SaveToFile(App, Edit(stats: new() { ["kills"] = -9, ["distance"] = 3.25 }));
+
+        var stats = JsonNode.Parse(File.ReadAllText(CrFile))!["stats"]!.AsArray();
+        Assert.Equal(2, stats.Count);
+        Assert.Equal(unchecked((uint)-9), stats[0]!["value"]!.GetValue<uint>());
+        Assert.Equal(1, stats[0]!["merge"]!.GetValue<int>());
+        Assert.Equal(BitConverter.SingleToUInt32Bits(3.25f), stats[1]!["value"]!.GetValue<uint>());
+    }
 }

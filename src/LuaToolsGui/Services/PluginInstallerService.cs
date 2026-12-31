@@ -455,7 +455,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             WriteManifest(new Manifest
             {
                 Tag = latest.TagName,
-                DllShas = slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value),
+                // The loader in Steam's folder, which uninstalling looks for: still the old one while the new waits.
+                DllShas = dllNeedsUpdate || !anySlotNeedsUpdate
+                    ? slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value) : previous?.DllShas,
                 ZipSha = zipSha,
                 DisabledMillenniumEntries = Merge(previous?.DisabledMillenniumEntries, disabledMillenniumEntries),
             });

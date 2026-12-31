@@ -290,14 +290,27 @@ public class LuaToolsApiClient(AuthService auth, SteamAppInfoCache appInfo, Cove
 
     private async Task<Dictionary<long, List<RyuuFixEntry>>> GetRyuuFixesDatabaseAsync(CancellationToken ct)
     {
+        Task<Dictionary<long, List<RyuuFixEntry>>> loading;
         lock (_ryuuFixesGate)
         {
             if (_ryuuFixes is not null && Environment.TickCount64 - _ryuuFixesAtMs < 600_000) return _ryuuFixes;
             // Ryuu just failed: do not make every page visit wait for it again. Keep serving the last list.
             if (_ryuuFixesFailedAtMs is { } failed && Environment.TickCount64 - failed < 60_000)
                 return _ryuuFixes ?? [];
+            // The request belongs to nobody in particular: a page that gives up after a few seconds must not
+            // stop it, nor make it count as a failure of Ryuu's.
+            if (_ryuuFetch is null or { IsCompleted: true }) _ryuuFetch = Task.Run(LoadRyuuFixesAsync);
+            loading = _ryuuFetch;
         }
-        try { return await FetchRyuuFixesDatabaseAsync(ct); }
+        return await loading.WaitAsync(ct);
+    }
+
+    private Task<Dictionary<long, List<RyuuFixEntry>>>? _ryuuFetch;
+
+    private async Task<Dictionary<long, List<RyuuFixEntry>>> LoadRyuuFixesAsync()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try { return await FetchRyuuFixesDatabaseAsync(limit.Token); }
         catch
         {
             lock (_ryuuFixesGate)

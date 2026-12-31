@@ -493,6 +493,7 @@ public class LuaVault
                 && !KeepAsPreset(appId, $"{Resources.Strings.Builds_Meta_Unsaved} {DateTime.Now:g}")) return false;
 
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+            AtomicFile.AllowReplace(live);
             AtomicFile.Copy(source, live);
             StampNow(live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
@@ -510,6 +511,7 @@ public class LuaVault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+            AtomicFile.AllowReplace(live);
             AtomicFile.WriteAllBytes(live, LuaEditor.ToBytes(text, IsAnsiFile(live)));
             StampNow(live);
             VaultChanged?.Invoke(appId);

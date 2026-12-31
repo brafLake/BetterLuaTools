@@ -112,7 +112,11 @@ public class LaunchOptionsService
         _store.Save(appId, changeNumber, current, desired);
 
     /// <summary>Stage a return to the snapshot taken before we first edited this game.</summary>
-    public IReadOnlyList<LaunchOption>? StageRestore(int appId) => _store.Get(appId)?.Original;
+    public IReadOnlyList<LaunchOption>? StageRestore(int appId)
+    {
+        RebaseAll([appId]); // the game may have updated since its window was opened
+        return _store.Get(appId)?.Original;
+    }
 
     /// <summary>
     /// Re-apply the staged edits for these apps: what the drift notice's "Re-apply" button runs, given

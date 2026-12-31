@@ -172,7 +172,13 @@ public class SteamService(SettingsService settings)
 
     /// <summary>Close Steam and wait until it is gone. Safe to call when it isn't running. May take a while
     /// when Steam is only just opening, so never call it from the UI thread.</summary>
-    private void CloseSteam() => SteamCloser.For(EffectivePath).Close();
+    private void CloseSteam()
+    {
+        SteamCloser.For(EffectivePath).Close();
+        // Info that could not be dropped while Steam was open, or that it wrote again as it closed. Here, so
+        // that every way of reopening it does this.
+        try { SteamAppInfoShardCache.InvalidatePending(EffectivePath); } catch { /* best effort */ }
+    }
 
     /// <summary>Launch Steam from the effective path. Returns false if it can't be located/launched.</summary>
     public bool StartSteam() => StartSteam(null);
@@ -208,8 +214,6 @@ public class SteamService(SettingsService settings)
     public bool RestartSteam(string? arguments)
     {
         CloseSteam(); // the person asked for it, and was told games close too
-        // Info that could not be dropped while Steam was open, or that it wrote again as it closed.
-        try { SteamAppInfoShardCache.InvalidatePending(EffectivePath); } catch { /* best effort */ }
         return StartSteam(arguments);
     }
 

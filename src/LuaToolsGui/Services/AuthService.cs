@@ -315,16 +315,20 @@ public class AuthService
 
     private async Task RequestRefreshAsync()
     {
+        string? sent = _refreshToken;
         var req = new HttpRequestMessage(HttpMethod.Post, $"{AppConfig.SupabaseUrl}/auth/v1/token?grant_type=refresh_token")
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new { refresh_token = _refreshToken }),
+                JsonSerializer.Serialize(new { refresh_token = sent }),
                 Encoding.UTF8, "application/json"),
         };
         req.Headers.Add("apikey", AppConfig.SupabaseAnonKey);
 
         var res = await _http.SendAsync(req);
         string body = await res.Content.ReadAsStringAsync();
+        // Signed in or out while this was on its way: the answer is about a session nobody uses anymore.
+        if (_refreshToken is null) throw new AuthException(Resources.Strings.Auth_Err_NotSignedIn);
+        if (_refreshToken != sent) return;
         if (!res.IsSuccessStatusCode)
             throw new AuthException(string.Format(Resources.Strings.Auth_Err_RefreshFailed, (int)res.StatusCode))
             { Status = res.StatusCode };

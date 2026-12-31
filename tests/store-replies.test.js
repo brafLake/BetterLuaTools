@@ -143,6 +143,7 @@ function removeFixture() {
   const { calls, Millennium } = bridge();
   let appid = 10, confirm, refreshes = 0;
   const alerts = [];
+  let resets = 0;
   const removeBtn = { style: {} };
   const context = {
     Millennium, window: {}, removeBtn, overlay: { remove() {} },
@@ -150,6 +151,7 @@ function removeFixture() {
     t: (_key, fallback) => fallback,
     backendLog() {},
     addLuaToolsButton() { refreshes++; },
+    resetBpmStorePresence() { resets++; },
     ShowLuaToolsAlert(...args) { alerts.push(args); },
     showLuaToolsConfirm(_title, _message, yes) { confirm = yes; },
     showSettingsPopup() {},
@@ -157,7 +159,7 @@ function removeFixture() {
   const block = section('        try {\n          // The game of this very page.', '\n      });');
   vm.runInNewContext('function openMenu() {\n' + block + '\n} openMenu();', context);
   return { calls, context, removeBtn, alerts, navigate(id) { appid = id; },
-    confirm: () => confirm(), refreshes: () => refreshes };
+    confirm: () => confirm(), refreshes: () => refreshes, resets: () => resets };
 }
 async function startDelete(f) {
   f.calls[0].resolve({ success: true, exists: true });
@@ -194,6 +196,7 @@ test('a delete for the current game still refreshes the interface', async () => 
   await settle();
   assert.equal(f.context.window.__LuaToolsGameAdded, false);
   assert.equal(f.refreshes(), 1);
+  assert.equal(f.resets(), 1); // Big Picture asks again whether the game is added
   assert.equal(f.alerts.length, 1);
 });
 

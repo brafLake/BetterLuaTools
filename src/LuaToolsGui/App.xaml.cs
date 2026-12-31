@@ -681,15 +681,16 @@ public partial class App : Application
         var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();
         _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));
 
+        // Every button in Steam goes through this port. The text is the one for Steam's own port 8080. Before the
+        // offer below: only the balloon shown last can be clicked.
+        if (_host.Services.GetRequiredService<HttpServerService>().PortTaken)
+            window.ShowInstallNotification(
+                LuaToolsGui.Resources.Strings.Plugin_Status_Port8080Busy.Replace("8080", "6767"), error: true);
+
         // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
         // that waits for a click here or for the next time Steam opens. The welcome screen does it by itself.
         if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
             OfferSteamRestart(window, () => Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
-
-        // Every button in Steam goes through this port. The text is the one for Steam's own port 8080.
-        if (_host.Services.GetRequiredService<HttpServerService>().PortTaken)
-            window.ShowInstallNotification(
-                LuaToolsGui.Resources.Strings.Plugin_Status_Port8080Busy.Replace("8080", "6767"), error: true);
 
         var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();
         _ = Task.Run(() => watcher.RunAsync(

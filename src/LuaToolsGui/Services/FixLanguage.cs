@@ -50,6 +50,15 @@ internal static partial class FixLanguage
         // Not every game has every language, and what a game does with one it lacks is anybody's guess.
         if (await languagesOf(record.AppId) is not { } has || !has.Contains(wanted, StringComparer.OrdinalIgnoreCase)) return false;
 
+        // The answer can take seconds, and the fix may have been reverted meanwhile: writing then would bring
+        // back the file and a record without its backups.
+        string applied = record.AppliedAt;
+        record = Downloads.ManifestJobFactory.ReadFixRecord(recordPath);
+        if (record is null || record.PendingId is not null || record.AppliedAt != applied || !File.Exists(path)
+            || Encoding.Latin1.GetString(File.ReadAllBytes(path)) != ini
+            || record.Files.FirstOrDefault(f => f.RelativePath == entry.RelativePath) is not { } current) return false;
+        entry = current;
+
         if (now != wanted)
         {
             bool untouched = entry.HashAfter is not null && FileHash.Matches(path, entry.HashAfter);

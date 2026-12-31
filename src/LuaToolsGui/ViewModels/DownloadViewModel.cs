@@ -212,6 +212,7 @@ public partial class DownloadViewModel : ObservableObject
             // Cleared so the completion await below can't latch onto a PREVIOUS protocol install's item and
             // report its stale outcome when this one enqueues nothing (no sources, or the fetch failed).
             _lastEnqueued = null;
+            _lastEnqueuedVia = null;
             SetSearchText(appId.ToString());
             ResetResults();
             IsResultsOpen = false;
@@ -806,8 +807,9 @@ public partial class DownloadViewModel : ObservableObject
             {
                 // Names from caches + one steamcmd call (cached per app) → real names, sizes, OS, language.
                 await _appList.EnsureLoadedAsync();
-                _depotsById = await BuildDepotLookupAsync(appId);
+                var depots = await BuildDepotLookupAsync(appId);
                 if (tcs.Task.IsCompleted) return; // cancelled during the lookup: no overlay to open
+                _depotsById = depots;
                 DiffAdded = diff.Added.Select(ToDiffRow).ToList();
                 DiffRemoved = diff.Removed.Select(ToDiffRow).ToList();
                 ConfirmTitle = string.Format(Resources.Strings.Add_Confirm_Replace, gameName);

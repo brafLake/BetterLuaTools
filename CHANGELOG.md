@@ -11,6 +11,18 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - A game whose fixes were still loading kept the other games from opening, and one game's DLC update kept the others waiting.
 - A search without results on Fixes and Depots says so, and a refresh that failed no longer says it worked.
 - An archive with several luas that cannot be told apart was reported as added although no game was. A manifest held for a moment by an antivirus is tried again.
+- Dropping an archive with several luas, one of them damaged, closed the program.
+- Signing out while the session was being renewed could sign in again by itself, and signing in could be undone.
+- A fix that lists the same file twice could not give the original back when reverted. A fix reverted while its language was being set no longer comes back.
+- Trying again from Downloads a fix that failed in its first part now also installs its files, and a fix cancelled right after the click is really cancelled.
+- A game removed from the store during a slow install could come back.
+- A download of one very big file was stopped after 10 minutes without a message, although it was going well.
+- Statistics changed for a game that uses CloudRedirect did not reach the game.
+- Locking a depot again could bring back an older version than the one in use.
+- Luas that are read-only or named with a leading zero can be replaced and removed.
+- Restoring launch options uses the game's current version, and cannot run while another change is being applied.
+- One slow answer from Ryuu hid its fixes for a minute.
+- In the store, closing an old window no longer stops the progress of a new one, and the controller always acts on the window in front.
 
 ## v1.1.4 - 2026-12-30
 

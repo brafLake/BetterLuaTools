@@ -590,6 +590,7 @@ public partial class ManageViewModel : PagedListViewModel<LuaTileViewModel>
 
             var tiles = await Task.Run(() =>
                 LuaInstaller.EnumerateInstalled(dir) // shared scan rule (skips Steamtools.lua etc.)
+                    .OrderBy(f => f.Path.Length).DistinctBy(f => f.AppId) // 220.lua and 0220.lua are one game
                     .Select(f =>
                     {
                         var info = new FileInfo(f.Path);

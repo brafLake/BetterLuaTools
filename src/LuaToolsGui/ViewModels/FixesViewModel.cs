@@ -619,7 +619,9 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         var job = jobs.CreateDenuvoJob(fix.Id, slot, fallback, appId, game.Name, fix.Title,
             onFinished: (item, result) =>
             {
-                if (slot == "fix") fix.RefreshApplied(); // a retry in Downloads is another item, not watched here
+                // A retry in Downloads is another item, not watched here, and the game may have been opened again since.
+                if (slot == "fix")
+                    foreach (var shown in _allFixes.Where(f => f.Id == fix.Id).Append(fix).Distinct().ToList()) shown.RefreshApplied();
                 // The factory already toasts success and install failures. A download that never got
                 // that far (network, auth, daily limit) still needs to say something.
                 if (result is null && item.Status == DownloadStatus.Failed)

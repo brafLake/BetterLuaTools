@@ -86,12 +86,18 @@ public static class LuaEditor
         bool ours = active && lines.Any(l => line.Match(l) is { Success: true } hit && hit.Groups["comment"].Value == "--"
             && IsCode(l[hit.Groups["body"].Index..]));
 
+        // The other way round: what is off already gets a space when a line is switched off beside it, or both
+        // would look like ours and come back together, the older pin winning.
+        bool switching = !active && lines.Any(l => line.Match(l) is { Success: true } hit && !hit.Groups["comment"].Success);
+
         for (int i = 0; i < lines.Length; i++)
         {
             var m = line.Match(lines[i]);
             if (!m.Success) continue;
 
             bool isCommented = m.Groups["comment"].Success;
+            if (switching && m.Groups["comment"].Value == "--")
+                lines[i] = m.Groups["indent"].Value + "-- " + lines[i][m.Groups["body"].Index..];
             if (isCommented == !active) continue; // already in the requested state
             if (active && (!IsCode(lines[i][m.Groups["body"].Index..]) || (ours && m.Groups["comment"].Value != "--")))
                 continue;

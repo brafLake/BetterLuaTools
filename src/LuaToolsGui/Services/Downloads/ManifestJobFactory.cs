@@ -857,6 +857,7 @@ public class ManifestJobFactory(
         if (sel.ManifestId is not null || sel.FromAppId is not { } owner) return sel;
 
         var info = await depotInfo.GetAsync(owner, ct);
+        ct.ThrowIfCancellationRequested(); // it answers null for a cancel too
         if (info?.Depots.FirstOrDefault(d => d.Id == sel.DepotId) is not { PublicManifestId: not null } owned)
             throw new DownloadAbortedException(Resources.Strings.Depot_Err_NoManifest);
 
@@ -1104,8 +1105,6 @@ public class ManifestJobFactory(
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
-                string relPath = gameRoot + entry.FullName.Replace('\\', '/');
-
                 // Never let a fix archive write into the revert-record folder: a planted record could
                 // forge another fix's backup mapping (or its own record with null hashes). Real game
                 // files never live under .luatools-fix/.
@@ -1113,6 +1112,10 @@ public class ManifestJobFactory(
                 // count it, rather than writing wherever it points.
                 if (ResolveInside(installDir, gameRoot + entry.FullName) is not { } dest
                     || IsInRecordDir(installDir, dest)) { failed++; continue; }
+                // One spelling per file: two entries for the same one ("Game.dll" and "game.dll") would each take
+                // a backup, the second of what the first had just written. The last one wins, as in any extractor.
+                string relPath = Path.GetRelativePath(installDir, dest).Replace('\\', '/');
+                plan.RemoveAll(p => string.Equals(p.Dest, dest, StringComparison.OrdinalIgnoreCase));
                 if (entry.Length > MaxEntryBytes || (plannedBytes += entry.Length) > MaxTotalBytes) { failed++; continue; }
 
                 // Backups are keyed by the FULL relative path, not just the file name: fix archives
@@ -1485,7 +1488,7 @@ public class ManifestJobFactory(
                 .SelectMany(r => r.Files)
                 .ToLookup(f => f.RelativePath.Replace('\\', '/'), f => f.HashAfter, StringComparer.OrdinalIgnoreCase);
             bool OnTop(DenuvoFixRecordEntry entry, string dest) =>
-                otherFixes[entry.RelativePath.Replace('\\', '/')].Any(hash => FileHash.Matches(dest, hash));
+                otherFixes[entry.RelativePath.Replace('\\', '/')].Any(hash => !string.IsNullOrEmpty(hash) && FileHash.Matches(dest, hash)); // an old record has no hash
 
             foreach (var entry in record.Files)
             {

@@ -273,7 +273,10 @@ public partial class LaunchOptionsViewModel : ObservableObject
 
     /// <summary>Save is only offered when there's an actual change to write. Applying closes Steam, so
     /// a no-op save is worse than useless.</summary>
-    public bool CanSave => _state is not null && Error is null && IsDirty;
+    public bool CanSave => _state is not null && Error is null && IsDirty && !_applying;
+
+    // Save and Restore write the same file, with Steam closed: one at a time.
+    private bool _applying;
 
     /// <summary>Shown only when Save is clickable and applying will close and reopen Steam.</summary>
     public string? RestartNote => CanSave && SteamService.IsSteamRunning()
@@ -284,7 +287,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
     [RelayCommand]
     private async Task Save()
     {
-        if (_state is null) return;
+        if (_state is null || _applying) return;
 
         var desired = Entries.Select(e => e.ToOption()).ToList();
         LaunchOption.Renumber(desired);   // list order becomes 0,1,2… so Up/Down actually applies
@@ -310,6 +313,7 @@ public partial class LaunchOptionsViewModel : ObservableObject
     [RelayCommand]
     private async Task Restore()
     {
+        if (_applying) return;
         int app = (int)AppId; // another game can be picked while Steam closes
         if (_launch.StageRestore(app) is not { } original)
         {
@@ -346,7 +350,11 @@ public partial class LaunchOptionsViewModel : ObservableObject
     /// </summary>
     private async Task<bool> ApplyToSteamAsync(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
     {
-        var result = await Task.Run(() => _launch.Apply(edits, restartSteam: true));
+        ApplyResult result;
+        _applying = true;
+        OnPropertyChanged(nameof(CanSave));
+        try { result = await Task.Run(() => _launch.Apply(edits, restartSteam: true)); }
+        finally { _applying = false; OnPropertyChanged(nameof(CanSave)); }
         if (result.Ok)
             _toast.Show(Resources.Strings.Launch_Title,
                 result.SteamWasRunning

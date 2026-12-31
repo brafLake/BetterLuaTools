@@ -18,6 +18,17 @@ internal static class AtomicFile
     public static void Copy(string source, string path) =>
         Write(path, tmp => File.Copy(source, tmp));
 
+    /// <summary>Drop the read-only mark of a file that is ours to replace or delete. Windows refuses both.</summary>
+    public static void AllowReplace(string path)
+    {
+        try
+        {
+            if (File.Exists(path) && File.GetAttributes(path) is var a && a.HasFlag(FileAttributes.ReadOnly))
+                File.SetAttributes(path, a & ~FileAttributes.ReadOnly);
+        }
+        catch { /* the write that follows says why */ }
+    }
+
     /// <summary>Move a finished file from the same folder over <paramref name="path"/>.</summary>
     public static void Replace(string tmp, string path)
     {

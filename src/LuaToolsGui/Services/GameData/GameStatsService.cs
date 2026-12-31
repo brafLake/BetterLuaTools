@@ -371,7 +371,7 @@ public class GameStatsService
 
             // Build CloudRedirect's updates before writing anything, so a malformed CR file fails the whole
             // save instead of leaving the copies disagreeing.
-            string? crJson = crPath is null ? null : BuildCloudRedirect(crPath, edit, achByName, now);
+            string? crJson = crPath is null ? null : BuildCloudRedirect(crPath, edit, achByName, statByName, now);
             string? note = crPath is null ? null : BuildPendingEdits(acct, appId, edit, achByName);
 
             root.SaveAsBinary(path);
@@ -396,7 +396,7 @@ public class GameStatsService
     /// that value mirroring the bitfield, and a stale bit there gets merged back into the block.
     /// </summary>
     private static string BuildCloudRedirect(string path, GameStatsEdit edit,
-        Dictionary<string, AchievementInfo> achByName, uint now)
+        Dictionary<string, AchievementInfo> achByName, Dictionary<string, StatInfo> statByName, uint now)
     {
         var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject
                    ?? throw new InvalidDataException("CloudRedirect's stats file couldn't be read.");
@@ -434,6 +434,17 @@ public class GameStatsService
                 foreach (var s in (json["stats"] as JsonArray)?.OfType<JsonObject>() ?? [])
                     if (Long(s["id"]) == a.StatId) s["value"] = (long)((ulong)Long(s["value"]) & ~mask);
             }
+        }
+
+        foreach (var (name, value) in edit.Stats)
+        {
+            if (!statByName.TryGetValue(name, out var info)) continue;
+            if (json["stats"] is not JsonArray stats) json["stats"] = stats = new JsonArray();
+            var stat = stats.OfType<JsonObject>().FirstOrDefault(s => Long(s["id"]) == info.StatId);
+            if (stat is null) stats.Add(stat = new JsonObject { ["id"] = (long)info.StatId });
+            // CloudRedirect keeps the 32 bits as they are, a float's included.
+            stat["value"] = (long)(info.IsFloat
+                ? BitConverter.SingleToUInt32Bits((float)value) : unchecked((uint)(int)Math.Round(value)));
         }
         return json.ToJsonString();
     }

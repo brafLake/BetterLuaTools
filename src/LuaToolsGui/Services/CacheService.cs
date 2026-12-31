@@ -141,7 +141,7 @@ public class CacheService
     {
         _cache.HardwareAppIds = ids.Distinct().ToList();
         _cache.HardwareAppIdsFetchedAtMs = fetchedAtMs;
-        Save();
+        Save(nameof(CacheData.HardwareAppIds)); // a whole new list: it replaces the one in the file
     }
 
     // ── Loaded-apps notification list ────────────────────────────────
@@ -358,7 +358,7 @@ public class CacheService
         foreach (var p in typeof(CacheData).GetProperties())
         {
             object? mine = p.GetValue(session);
-            if (mine is System.Collections.IList items)
+            if (mine is System.Collections.IList items && !assigned.Contains(p.Name))
             {
                 var all = (System.Collections.IList)p.GetValue(disk)!;
                 foreach (object? item in items)

@@ -37,6 +37,8 @@ public class HttpServerService : IHostedService
     // from the GamepadUI game page. One tracker per (appid, fixId); the actual work runs in the shared
     // DownloadQueue (so the desktop Downloads page shows it too) and status is derived from its items.
     private readonly ConcurrentDictionary<string, BpmFixTracker> _bpmFixJobs = new();
+    // When a fix still being looked up was cancelled, by the same key.
+    private readonly ConcurrentDictionary<string, long> _fixCancelledAt = new();
     private readonly object _bpmFixJobsGate = new();
     private readonly ConcurrentDictionary<string, Task<JobResult>> _bpmReverts = new();
     private static readonly TimeSpan RevertAnswerTimeout = TimeSpan.FromSeconds(8);
@@ -632,16 +634,20 @@ public class HttpServerService : IHostedService
             // Stop any in-flight add first: otherwise the download finishes later and re-installs
             // the lua the user just removed.
             try { _services.GetRequiredService<PluginAddService>().Cancel(appId); } catch { }
+            IReadOnlyList<Services.Downloads.DownloadItem> active = [];
             try
             {
                 var q = _services.GetRequiredService<Services.Downloads.DownloadQueue>();
-                var active = q.CancelLuaWriters(appId);
+                active = q.CancelLuaWriters(appId);
                 // An install that already started runs to its end and would write the lua again.
                 if (active.Count > 0)
                     await Task.WhenAny(Task.WhenAll(active.Select(i => i.Completion)), Task.Delay(RemoveWaitsForInstall));
             }
             catch { }
             var deleted = _installer.Remove(appId);
+            // One that takes longer than that would still bring the game back: taken out when it ends.
+            if (active.Any(i => !i.Completion.IsCompleted))
+                _ = Task.Run(() => App.RemoveAgainAsync(_installer, _services.GetRequiredService<Services.Downloads.DownloadQueue>(), appId, active));
             return (200, Json(new { success = true, deleted, count = deleted.Count }));
         }
         catch (Exception ex)
@@ -978,6 +984,8 @@ public class HttpServerService : IHostedService
         }
         catch { }
         if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
+        string askedKey = FixJobKey(appId, fixId);
+        long askedAt = Environment.TickCount64;
 
         var api = _services.GetRequiredService<LuaToolsApiClient>();
         var library = _services.GetRequiredService<SteamLibraryService>();
@@ -1025,6 +1033,9 @@ public class HttpServerService : IHostedService
         {
             if (_bpmFixJobs.TryGetValue(key, out var running) && running.IsActive)
                 return (200, Json(new { success = true, fix = fix.Id, reused = true, status = running.Status() }));
+            // Cancelled while the fix was being looked up, before there was anything to cancel.
+            if (_fixCancelledAt.TryRemove(askedKey, out long cancelledAt) && cancelledAt > askedAt)
+                return (200, JsonErr("cancelled"));
             _bpmFixJobs[key] = tracker;
         }
         string name = string.IsNullOrWhiteSpace(gameName) ? (string.IsNullOrWhiteSpace(data?.Name) ? appId.ToString(CultureInfo.InvariantCulture) : data!.Name) : gameName;
@@ -1038,7 +1049,23 @@ public class HttpServerService : IHostedService
             {
                 // Taken before the pinned lua lands, so a refused "fix" download can put it back.
                 var pin = fix.HasFix ? jobs.GuardPin(appId) : null;
-                var job = jobs.CreateDenuvoJob(fix.Id, "manifest", fix.ManifestFilename ?? $"{appId}.zip", appId, name, tracker.Title);
+                var job = jobs.CreateDenuvoJob(fix.Id, "manifest", fix.ManifestFilename ?? $"{appId}.zip", appId, name, tracker.Title,
+                    // Tried again from Downloads: another item, whose files have to follow it too.
+                    onFinished: (item, result) =>
+                    {
+                        if (!fix.HasFix || result?.Ok != true) return;
+                        lock (tracker.Gate)
+                        {
+                            if (tracker.ManifestItem is null || ReferenceEquals(tracker.ManifestItem, item)) return;
+                        }
+                        lock (_bpmFixJobsGate)
+                        {
+                            if (_bpmFixJobs.TryGetValue(key, out var other) && !ReferenceEquals(other, tracker) && other.IsActive) return;
+                            _bpmFixJobs[key] = tracker;
+                        }
+                        lock (tracker.Gate) { tracker.ManifestItem = item; tracker.FixItem = null; tracker.Cancelled = tracker.ChainFailed = false; }
+                        ChainFiles();
+                    });
                 var manifestItem = queue.Enqueue(job);
                 if (fix.HasFix)
                 {
@@ -1052,34 +1079,7 @@ public class HttpServerService : IHostedService
                         var snap = manifestItem.Snapshot;
                         if (snap.IsActive || Interlocked.Exchange(ref settled, 1) == 1) return;
                         manifestItem.PropertyChanged -= OnManifestChanged;
-                        if (snap.Status != DownloadStatus.Completed) return; // failed/cancelled: do not chain
-                        pin?.NoteInstalled();
-                        bool cancelled;
-                        lock (tracker.Gate) cancelled = tracker.Cancelled;
-                        if (cancelled || !_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker))
-                        {
-                            jobs.UndoPin(pin, appId, fix.Id);
-                            return;
-                        }
-                        try
-                        {
-                            var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title,
-                                // Also runs for a retry from the Downloads page, which reuses this job.
-                                onFinished: (_, result) =>
-                                {
-                                    if (result?.Ok == true) jobs.RedoPin(pin, appId);
-                                    else jobs.UndoPin(pin, appId, fix.Id);
-                                });
-                            var fixItem = queue.Enqueue(fixJob);
-                            bool cancelNow;
-                            lock (tracker.Gate) { tracker.FixItem = fixItem; cancelNow = tracker.Cancelled; }
-                            if (cancelNow) queue.Cancel(fixItem);
-                        }
-                        catch (Exception ex)
-                        {
-                            jobs.UndoPin(pin, appId, fix.Id);
-                            lock (tracker.Gate) { tracker.ChainFailed = true; tracker.ChainMessage = ex.Message; }
-                        }
+                        if (snap.Status == DownloadStatus.Completed) ChainFiles(); // failed/cancelled: do not chain
                     }
                     lock (tracker.Gate) tracker.ManifestItem = manifestItem;
                     manifestItem.PropertyChanged += OnManifestChanged;
@@ -1088,6 +1088,37 @@ public class HttpServerService : IHostedService
                 }
                 else lock (tracker.Gate) tracker.ManifestItem = manifestItem;
                 if (tracker.Cancelled) queue.Cancel(manifestItem); // cancelled while it was being queued
+
+                void ChainFiles()
+                {
+                    pin?.NoteInstalled();
+                    bool cancelled;
+                    lock (tracker.Gate) cancelled = tracker.Cancelled;
+                    if (cancelled || !_bpmFixJobs.TryGetValue(key, out var cur) || !ReferenceEquals(cur, tracker))
+                    {
+                        jobs.UndoPin(pin, appId, fix.Id);
+                        return;
+                    }
+                    try
+                    {
+                        var fixJob = jobs.CreateDenuvoJob(fix.Id, "fix", fix.FixFilename ?? $"{appId}_fix.zip", appId, name, tracker.Title,
+                            // Also runs for a retry from the Downloads page, which reuses this job.
+                            onFinished: (_, result) =>
+                            {
+                                if (result?.Ok == true) jobs.RedoPin(pin, appId);
+                                else jobs.UndoPin(pin, appId, fix.Id);
+                            });
+                        var fixItem = queue.Enqueue(fixJob);
+                        bool cancelNow;
+                        lock (tracker.Gate) { tracker.FixItem = fixItem; cancelNow = tracker.Cancelled; }
+                        if (cancelNow) queue.Cancel(fixItem);
+                    }
+                    catch (Exception ex)
+                    {
+                        jobs.UndoPin(pin, appId, fix.Id);
+                        lock (tracker.Gate) { tracker.ChainFailed = true; tracker.ChainMessage = ex.Message; }
+                    }
+                }
             }
             if (fix.HasFix && !fix.HasManifest)
             {
@@ -1124,8 +1155,13 @@ public class HttpServerService : IHostedService
         }
         catch { }
         if (string.IsNullOrWhiteSpace(fixId)) return (400, JsonErr("fix required"));
-        if (!_bpmFixJobs.TryGetValue(FixJobKey(appId, fixId), out var tr))
-            return (200, Json(new { success = true, cancelled = false }));
+        BpmFixTracker? tr;
+        lock (_bpmFixJobsGate)
+        {
+            if (!_bpmFixJobs.TryGetValue(FixJobKey(appId, fixId), out tr) || !tr.IsActive)
+                _fixCancelledAt[FixJobKey(appId, fixId)] = Environment.TickCount64;
+        }
+        if (tr is null) return (200, Json(new { success = true, cancelled = false }));
 
         var queue = _services.GetRequiredService<DownloadQueue>();
         // Mark the tracker cancelled FIRST (so a manifest finishing now cannot chain the fix slot),

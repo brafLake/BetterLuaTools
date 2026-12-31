@@ -52,10 +52,15 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     internal static IReadOnlyList<string> DeleteLuas(string stPlugInDir, long appId)
     {
         var deleted = new List<string>();
-        foreach (string name in new[] { $"{appId}.lua", $"{appId}.lua.disabled" })
+        if (!Directory.Exists(stPlugInDir)) return deleted;
+        // By number, not by name: a hand-named 0220.lua is game 220 too, for Steam and for every list here.
+        foreach (string path in Directory.GetFiles(stPlugInDir, "*.lua*"))
         {
-            string path = Path.Combine(stPlugInDir, name);
-            if (!File.Exists(path)) continue;
+            string name = Path.GetFileName(path);
+            if (name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)) name = name[..^9];
+            if (!name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                || !long.TryParse(name[..^4], out long id) || id != appId) continue;
+            AtomicFile.AllowReplace(path);
             File.Delete(path);
             deleted.Add(path);
         }
@@ -162,6 +167,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// </summary>
     private void WriteLua(string sourceLuaPath, string dest, bool forceLocked = false)
     {
+        AtomicFile.AllowReplace(dest);
         if (AutoUpdate && !forceLocked)
         {
             bool ansi = LuaEditor.IsAnsi(File.ReadAllBytes(sourceLuaPath));
@@ -333,9 +339,13 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         // Several, none named after the game: only one that adds it can be the right one.
         var adds = all.Where(e =>
         {
-            using var reader = new StreamReader(e.Open());
-            return Regex.IsMatch(reader.ReadToEnd(), $@"^\s*addappid\s*\(\s*{appId}\s*[,)]",
-                RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            try
+            {
+                using var reader = new StreamReader(e.Open());
+                return Regex.IsMatch(reader.ReadToEnd(), $@"^\s*addappid\s*\(\s*{appId}\s*[,)]",
+                    RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException) { return false; } // damaged
         }).ToList();
         return adds.Count == 1 ? adds : [];
     }

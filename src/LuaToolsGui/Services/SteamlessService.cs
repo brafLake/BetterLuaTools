@@ -42,7 +42,8 @@ public class SteamlessService(GithubProxy gh, SteamLibraryService library, Steam
     private static readonly TimeSpan ToolCheckInterval = TimeSpan.FromHours(6);
 
     private static bool CheckedRecently(long lastMs) =>
-        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs < (long)ToolCheckInterval.TotalMilliseconds;
+        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs is var age
+        && age >= 0 && age < (long)ToolCheckInterval.TotalMilliseconds; // negative: noted with the clock ahead
 
     /// <summary>
     /// Ensure Steamless.CLI.exe is on disk and reasonably current. Null only if no usable tool exists.
