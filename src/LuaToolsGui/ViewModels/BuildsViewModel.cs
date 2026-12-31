@@ -274,16 +274,22 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     /// <summary>The header's Save / Save as new / Download act on the Depots tab only.</summary>
     public bool IsDepotsTab => SelectedTab == 0;
 
+    private long? _shownAppId; // the game of the last ActiveGame, whose tile changes on every reload
+
     partial void OnActiveGameChanged(LuaTileViewModel? value)
     {
         Tools.ActiveGame = value;
         // The depots being picked belong to the previous game.
         if (IsSelectMode && value?.AppId != _pickingFor) CancelDepotDownload();
-        CancelEdit();
+        // Opening the page again or refreshing brings a new tile of the same game: what is being typed stays,
+        // unless the lua changed meanwhile, as saving would undo that change.
+        bool sameGame = value is not null && value.AppId == _shownAppId;
+        _shownAppId = value?.AppId;
+        if (!sameGame || (IsEditing && _vault.ReadLiveText(value!.AppId) != _editorStart)) CancelEdit();
         IsRenaming = false;
         // A filter carried over from the previous game would show the new one's table as empty or
         // half-missing, which reads as a data bug rather than a leftover search.
-        DepotSearchText = "";
+        if (!sameGame) DepotSearchText = "";
         RefreshVariants();
         _ = LoadDepotsAsync();
     }
@@ -349,6 +355,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     private void ApplyGameFilter()
     {
         string q = SearchText.Trim();
+        if (_allGames.Count > 0) EmptyMessage = Resources.Strings.Manage_Empty_NoMatch;
         SetFiltered(string.IsNullOrEmpty(q) ? _allGames : _allGames.Where(g => g.Matches(q)).ToList());
     }
 
@@ -615,6 +622,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
 
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private string _editorText = "";
+    private string _editorStart = ""; // the live lua when the editor was opened
 
     /// <summary>Edit the LIVE lua (what Steam actually reads), not the selected variant. Editing a
     /// stored copy the user isn't running would be a confusing no-op.</summary>
@@ -622,7 +630,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     private void Edit()
     {
         if (ActiveGame is not { } game) return;
-        EditorText = _vault.ReadLiveText(game.AppId);
+        EditorText = _editorStart = _vault.ReadLiveText(game.AppId);
         IsEditing = true;
     }
 

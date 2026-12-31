@@ -279,12 +279,13 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
     /// <param name="force">True to re-fetch even if already loaded (the Refresh button); otherwise the
     /// listing loads once per session.</param>
-    public async Task LoadAsync(bool force = false)
+    /// <returns>False when nothing could be loaded; what was on screen stays.</returns>
+    public async Task<bool> LoadAsync(bool force = false)
     {
         if (!force && _allGames.Count > 0) // load once per session
         {
             await ScanMyGamesAsync(); // games come and go meanwhile
-            return;
+            return true;
         }
         IsLoading = true;
         try
@@ -300,7 +301,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             if (listing is null && ryuu.Count == 0 && recorded.Count == 0)
             {
                 EmptyMessage = Resources.Strings.Fixes_Err_Load;
-                return;
+                return false;
             }
             _knownTags = listing?.Tags.ToList() ?? [];
             var data = RyuuFixes.Merge(listing, ryuu);
@@ -325,10 +326,12 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
 
             ApplyFilter();
             if (_allGames.Count == 0) EmptyMessage = Resources.Strings.Fixes_Empty_None;
+            return true;
         }
         catch
         {
             EmptyMessage = Resources.Strings.Fixes_Err_Load;
+            return false;
         }
         finally
         {
@@ -362,7 +365,11 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (SearchText.Length > 0) SearchText = ""; // reset filter → full list visible
         if (SelectedTagId is not null) SelectTag(SelectedTagId); // clear active tag (toggles off)
         if (MyGamesOnly) MyGamesOnly = false; // ditto for the "my games" filter
-        await LoadAsync(force: true);
+        if (!await LoadAsync(force: true))
+        {
+            toast.Show(Resources.Strings.Nav_Fixes, Resources.Strings.Fixes_Err_Load, error: true);
+            return;
+        }
         toast.Show(Resources.Strings.Fixes_Toast_Refreshed_Title,
             string.Format(Resources.Strings.Fixes_Toast_Refreshed_Body, _allGames.Count));
     });
@@ -383,6 +390,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         if (SelectedTagId is { } tag) shown = shown.Where(g => g.TagIds.Contains(tag));
         if (MyGamesOnly) shown = shown.Where(g => long.TryParse(g.AppId, out long id) && _installedAppIds.Contains(id));
         if (q.Length > 0) shown = shown.Where(g => g.Matches(q));
+
+        if (_allGames.Count > 0) EmptyMessage = Resources.Strings.Manage_Empty_NoMatch;
 
         // Hand the filtered list to the base: it slices the visible page and (via OnPageSliced) warms
         // that page's covers.
@@ -447,9 +456,14 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, game.Name), error: true);
     }
 
-    [RelayCommand]
+    private object? _opening; // the latest OpenGame; an earlier one that ends later changes nothing
+
+    // Concurrent: a slow game that was closed must not keep the other cards from opening.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task OpenGame(FixGameCardVm game)
     {
+        object turn = _opening = new();
+        bool Replaced() => !ReferenceEquals(_opening, turn) || !ReferenceEquals(SelectedGame, game);
         SelectedGame = game;
         _ = game.EnsureCoverAsync(covers); // ensure the flyout header image is cached too
         Fixes.Clear();
@@ -466,7 +480,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             catch { /* the other fixes can still be shown */ }
             var ryuu = await ryuuTask;
             var online = await onlineTask;
-            if (!ReferenceEquals(SelectedGame, game)) return; // another game was opened meanwhile
+            if (Replaced()) return; // another game was opened meanwhile
             var found = data?.Fixes.ToList() ?? [];
             if (long.TryParse(game.AppId, out long ryuuAppId) && ryuu.TryGetValue(ryuuAppId, out var entries))
                 found.AddRange(entries.Select(e => RyuuFixes.ToFix(e, _knownTags)));
@@ -477,7 +491,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             string? installDir = long.TryParse(game.AppId, out gameAppId)
                 ? await Task.Run(() => library.GetInstallDir(gameAppId))
                 : null;
-            if (!ReferenceEquals(SelectedGame, game)) return;
+            if (Replaced()) return;
             ManifestJobFactory.AddUnlisted(found, ManifestJobFactory.RecordedFixes(gameAppId, installDir));
             if (found.Count > 0)
             {
@@ -508,7 +522,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             }
         }
         catch { /* leave empty. Flyout shows "no fixes" */ }
-        finally { if (SelectedGame is null || ReferenceEquals(SelectedGame, game)) IsLoadingFixes = false; }
+        finally { if (ReferenceEquals(_opening, turn)) IsLoadingFixes = false; }
     }
 
     [RelayCommand]

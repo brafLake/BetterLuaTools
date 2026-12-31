@@ -106,7 +106,7 @@ public partial class ManageViewModel
         catch (Exception ex) { PluginLog.Log($"NewDlc appid={tile.AppId}: list not loaded ({ex.Message})"); }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)] // one per game: IsUpdatingDlc guards each
     private async Task UpdateDlc(LuaTileViewModel tile)
     {
         if (_dlc is not { } dlc || tile.IsUpdatingDlc) return;

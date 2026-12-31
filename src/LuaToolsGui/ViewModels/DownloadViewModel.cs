@@ -972,6 +972,7 @@ public partial class DownloadViewModel : ObservableObject
         Sources.Clear();
         SourcesLoaded = false;
         DlcInfo = null;
+        DlcQueueItem = null; // its button would show the previous DLC as this one's
         DlcDepots.Clear();
         Error = null;
         LastDownload = null;

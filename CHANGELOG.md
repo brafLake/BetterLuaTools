@@ -7,6 +7,9 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 ### Fixed
 
 - When the program's own records were in use by something else at startup, download history or recent games cleared by the user could come back, and older history could be lost after the next downloads.
+- Text being typed in the lua editor was thrown away when the page was refreshed or opened again.
+- A game whose fixes were still loading kept the other games from opening, and one game's DLC update kept the others waiting.
+- A search without results on Fixes and Depots says so, and a refresh that failed no longer says it worked.
 
 ## v1.1.4 - 2026-12-30
 
