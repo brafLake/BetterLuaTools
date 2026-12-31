@@ -10,6 +10,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 - Text being typed in the lua editor was thrown away when the page was refreshed or opened again.
 - A game whose fixes were still loading kept the other games from opening, and one game's DLC update kept the others waiting.
 - A search without results on Fixes and Depots says so, and a refresh that failed no longer says it worked.
+- An archive with several luas that cannot be told apart was reported as added although no game was. A manifest held for a moment by an antivirus is tried again.
 
 ## v1.1.4 - 2026-12-30
 

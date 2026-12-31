@@ -81,7 +81,7 @@ public class AuthService
         }
         catch (AuthException ex) when (IsRejection(ex))
         {
-            ClearSession(); // revoked/expired. Fall back to guest
+            // Revoked/expired: already cleared there, which also keeps a session saved by somebody else.
             AuthStateChanged?.Invoke();
             return false;
         }

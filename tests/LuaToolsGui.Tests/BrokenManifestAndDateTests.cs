@@ -37,6 +37,24 @@ public sealed class BrokenManifestAndDateTests : IDisposable
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(manifest)!, "*.tmp"));
     }
 
+    [Fact]
+    public void AnArchiveWhoseLuasCannotBeToldApartIsNotReportedAsAdded()
+    {
+        string steam = Path.Combine(_root, "steam2");
+        Directory.CreateDirectory(steam);
+        var settings = new SettingsService(Path.Combine(_root, "settings2")) { SteamPathOverride = steam };
+        var installer = new LuaInstaller(new SteamService(settings), settings, null!, null!);
+        string path = Path.Combine(_root, "two.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+            foreach (string name in new[] { "a.lua", "b.lua", "43_123.manifest" })
+                using (var writer = new StreamWriter(zip.CreateEntry(name).Open()))
+                    writer.Write("addappid(42)");
+
+        var result = installer.InstallZip(path, 42);
+        Assert.NotNull(result.Error);
+        Assert.Equal(0, result.ManifestCount);
+    }
+
     [Theory]
     [InlineData("th-TH")]
     [InlineData("fi-FI")]

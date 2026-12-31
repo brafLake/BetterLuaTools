@@ -376,6 +376,9 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             try { Directory.CreateDirectory(depotDir); } catch { }
 
             var luas = LuasFor(archive, appId);
+            // Its manifests alone would be reported as an added game that never shows up.
+            if (luas.Count == 0 && archive.Entries.Any(e => e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
+                return InstallResult.Fail(Resources.Strings.Add_Err_Download);
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue; // skip directory entries
@@ -431,7 +434,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                             entry.ExtractToFile(staged);
                             if (new FileInfo(staged).Length != entry.Length)
                                 throw new InvalidDataException("ZIP entry is shorter or longer than declared.");
-                            File.Move(staged, dest, overwrite: true);
+                            AtomicFile.Replace(staged, dest);
                         }
                         finally { try { File.Delete(staged); } catch { /* best effort */ } }
                         StampNow(dest);

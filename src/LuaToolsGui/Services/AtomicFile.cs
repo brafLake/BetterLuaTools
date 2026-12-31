@@ -18,6 +18,20 @@ internal static class AtomicFile
     public static void Copy(string source, string path) =>
         Write(path, tmp => File.Copy(source, tmp));
 
+    /// <summary>Move a finished file from the same folder over <paramref name="path"/>.</summary>
+    public static void Replace(string tmp, string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { File.Move(tmp, path, overwrite: true); return; }
+            // An antivirus or a backup may hold the file for a moment.
+            catch (Exception ex) when (attempt < 6 && ex is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(20 * attempt);
+            }
+        }
+    }
+
     private static void Write(string path, Action<string> fill)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -25,15 +39,7 @@ internal static class AtomicFile
         try
         {
             fill(tmp);
-            for (int attempt = 1; ; attempt++)
-            {
-                try { File.Move(tmp, path, overwrite: true); break; }
-                // An antivirus or a backup may hold the file for a moment.
-                catch (Exception ex) when (attempt < 6 && ex is (IOException or UnauthorizedAccessException))
-                {
-                    Thread.Sleep(20 * attempt);
-                }
-            }
+            Replace(tmp, path);
         }
         catch
         {
