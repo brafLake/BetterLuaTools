@@ -33,6 +33,7 @@ public static class Strings
     public static string Nav_Footer_Guest => Get(nameof(Nav_Footer_Guest));
     public static string Nav_Footer_LoggedIn => Get(nameof(Nav_Footer_LoggedIn));
     public static string Main_RestartSteam_Ask => Get(nameof(Main_RestartSteam_Ask));
+    public static string Steam_GameRunning => Get(nameof(Steam_GameRunning));
 
     // ── Settings ──
     public static string Settings_Title => Get(nameof(Settings_Title));
@@ -66,6 +67,24 @@ public static class Strings
     public static string Settings_HubcapKeyOkExpiry => Get(nameof(Settings_HubcapKeyOkExpiry));
     public static string Settings_HubcapKeyBad => Get(nameof(Settings_HubcapKeyBad));
     public static string Settings_HubcapKeyError => Get(nameof(Settings_HubcapKeyError));
+    public static string Settings_Section_Ryuu => Get(nameof(Settings_Section_Ryuu));
+    public static string Settings_RyuuKey => Get(nameof(Settings_RyuuKey));
+    public static string Settings_RyuuKey_Hint => Get(nameof(Settings_RyuuKey_Hint));
+    public static string Settings_RyuuKeyPlaceholder => Get(nameof(Settings_RyuuKeyPlaceholder));
+    public static string Settings_RyuuMode_Label => Get(nameof(Settings_RyuuMode_Label));
+    public static string Settings_RyuuMode_Fallback => Get(nameof(Settings_RyuuMode_Fallback));
+    public static string Settings_RyuuMode_Primary => Get(nameof(Settings_RyuuMode_Primary));
+    public static string Settings_RyuuMode_Off => Get(nameof(Settings_RyuuMode_Off));
+    public static string Settings_RyuuConnect => Get(nameof(Settings_RyuuConnect));
+    public static string RyuuIntro_Title => Get(nameof(RyuuIntro_Title));
+    public static string RyuuIntro_Subtitle => Get(nameof(RyuuIntro_Subtitle));
+    public static string RyuuIntro_Step1 => Get(nameof(RyuuIntro_Step1));
+    public static string RyuuIntro_Step2 => Get(nameof(RyuuIntro_Step2));
+    public static string RyuuIntro_Step3 => Get(nameof(RyuuIntro_Step3));
+    public static string RyuuIntro_Note => Get(nameof(RyuuIntro_Note));
+    public static string RyuuIntro_Connect => Get(nameof(RyuuIntro_Connect));
+    public static string RyuuIntro_OpenSettings => Get(nameof(RyuuIntro_OpenSettings));
+    public static string RyuuIntro_Close => Get(nameof(RyuuIntro_Close));
     public static string Settings_HubcapRefresh => Get(nameof(Settings_HubcapRefresh));
     public static string Settings_Language => Get(nameof(Settings_Language));
     public static string Settings_Language_Hint => Get(nameof(Settings_Language_Hint));
@@ -265,6 +284,22 @@ public static class Strings
     public static string Manage_Action_CopyAppId => Get(nameof(Manage_Action_CopyAppId));
     public static string Manage_Action_RemoveDrm => Get(nameof(Manage_Action_RemoveDrm));
     public static string Manage_Action_ManageBuild => Get(nameof(Manage_Action_ManageBuild));
+    public static string Dlc_State_Included => Get(nameof(Dlc_State_Included));
+    public static string Dlc_State_Off => Get(nameof(Dlc_State_Off));
+    public static string Dlc_State_Missing => Get(nameof(Dlc_State_Missing));
+    public static string Dlc_All_Included => Get(nameof(Dlc_All_Included));
+    public static string Dlc_Status_Missing => Get(nameof(Dlc_Status_Missing));
+    public static string Manage_Dlc_Confirm_Free => Get(nameof(Manage_Dlc_Confirm_Free));
+    public static string Manage_Dlc_One => Get(nameof(Manage_Dlc_One));
+    public static string Manage_Dlc_Many => Get(nameof(Manage_Dlc_Many));
+    public static string Manage_Action_UpdateDlc => Get(nameof(Manage_Action_UpdateDlc));
+    public static string Manage_Dlc_Confirm_Body => Get(nameof(Manage_Dlc_Confirm_Body));
+    public static string Dlc_Status_Added => Get(nameof(Dlc_Status_Added));
+    public static string Dlc_Status_SourceLacks => Get(nameof(Dlc_Status_SourceLacks));
+    public static string Dlc_Err_Download => Get(nameof(Dlc_Err_Download));
+    public static string Dlc_Err_Fix => Get(nameof(Dlc_Err_Fix));
+    public static string Dlc_Err_Busy => Get(nameof(Dlc_Err_Busy));
+    public static string Dlc_Vault_Label => Get(nameof(Dlc_Vault_Label));
     public static string Manage_AboutHeader => Get(nameof(Manage_AboutHeader));
     public static string Manage_Info_Developer => Get(nameof(Manage_Info_Developer));
     public static string Manage_Info_Publisher => Get(nameof(Manage_Info_Publisher));
@@ -356,6 +391,7 @@ public static class Strings
     public static string Fixes_Revert_NoRecord => Get(nameof(Fixes_Revert_NoRecord));
     public static string Fixes_Revert_Conflict => Get(nameof(Fixes_Revert_Conflict));
     public static string Fixes_Revert_Conflict_Body => Get(nameof(Fixes_Revert_Conflict_Body));
+    public static string Fixes_Revert_Kept => Get(nameof(Fixes_Revert_Kept));
     public static string Fixes_Applied_Hint => Get(nameof(Fixes_Applied_Hint));
     public static string Fixes_MyGames => Get(nameof(Fixes_MyGames));
     public static string Fixes_MyGames_Count => Get(nameof(Fixes_MyGames_Count));
@@ -368,6 +404,7 @@ public static class Strings
     public static string Add_Featured_TopSellers => Get(nameof(Add_Featured_TopSellers));
     public static string Add_Featured_NewReleases => Get(nameof(Add_Featured_NewReleases));
     public static string Add_Released => Get(nameof(Add_Released));
+    public static string Manage_Added => Get(nameof(Manage_Added));
     public static string Add_Fetch => Get(nameof(Add_Fetch));
     public static string Add_Checking => Get(nameof(Add_Checking));
     public static string Add_Reveal => Get(nameof(Add_Reveal));
@@ -402,6 +439,10 @@ public static class Strings
     public static string Add_FastFetch_Hint => Get(nameof(Add_FastFetch_Hint));
     public static string Add_FastFetch_NoSource => Get(nameof(Add_FastFetch_NoSource));
     public static string Add_FastFetch_Via => Get(nameof(Add_FastFetch_Via));
+    public static string Provider_LocalCache => Get(nameof(Provider_LocalCache));
+    public static string SteamCompat_Waiting => Get(nameof(SteamCompat_Waiting));
+    public static string SteamCompat_Ready => Get(nameof(SteamCompat_Ready));
+    public static string Update_SteamPending => Get(nameof(Update_SteamPending));
 
     // ── Confirm overlay ──
     public static string Confirm_OpenSteamDb => Get(nameof(Confirm_OpenSteamDb));

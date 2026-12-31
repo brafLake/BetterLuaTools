@@ -179,7 +179,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     private static string FrontendDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "plugin");
     private static string LuatoolsJsPath => Path.Combine(FrontendDir, "public", "luatools.js");
-    private static string ManifestPath => Path.Combine(FrontendDir, "installed.json");
+    internal static string ManifestPath => Path.Combine(FrontendDir, "installed.json");
 
     private string? SteamDir => steam.EffectivePath;
     private string? SlotPath(LoaderSlot slot) => SteamDir is { } s ? Path.Combine(s, slot.DllAsset) : null;
@@ -227,6 +227,18 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     {
         Directory.CreateDirectory(FrontendDir);
         File.WriteAllText(ManifestPath, JsonSerializer.Serialize(m));
+    }
+
+    /// <summary>The loader in this Steam folder is the very file the manifest says was installed.</summary>
+    internal static bool HasRecordedLoader(string steamDir, string manifestPath)
+    {
+        try
+        {
+            var shas = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifestPath), JsonOpts)?.DllShas;
+            return shas is not null && Slots.All(slot =>
+                shas.TryGetValue(slot.DllAsset, out var sha) && AssetHash.OfFile(Path.Combine(steamDir, slot.DllAsset)) == sha);
+        }
+        catch { return false; } // no manifest, or no loader
     }
 
     // ── GitHub ──
@@ -296,7 +308,31 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     }
 
     // ── Install / update ──
-    public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default)
+    /// <summary>A newer loader DLL waits for Steam to be closed: the user did not ask for this update, so it
+    /// may not close Steam by itself.</summary>
+    public bool DllUpdatePending { get; private set; }
+
+    private static bool SteamIsOpen => Process.GetProcessesByName("steam").Length > 0;
+
+    /// <param name="mayCloseSteam">False for an update nobody asked for: with Steam open the DLLs stay as they
+    /// are and <see cref="DllUpdatePending"/> tells.</param>
+    public async Task<(bool ok, string? error)> InstallAsync(IProgress<double?>? progress, CancellationToken ct = default,
+        bool mayCloseSteam = true)
+    {
+        await _oneAtATime.WaitAsync(ct);
+        try { return await InstallCoreAsync(progress, ct, mayCloseSteam); }
+        finally { _oneAtATime.Release(); }
+    }
+
+    // Home, the plugin page, the welcome screen and the automatic update can all start one, and each empties
+    // and fills the same folder.
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+
+    /// <summary>An install or removal is running. Restarting now could leave Steam closed and files half placed.</summary>
+    public bool IsWorking => _oneAtATime.CurrentCount == 0;
+
+    private async Task<(bool ok, string? error)> InstallCoreAsync(IProgress<double?>? progress, CancellationToken ct,
+        bool mayCloseSteam)
     {
         if (SteamDir is not { } steamDir) return (false, Resources.Strings.Plugin_Err_SteamNotFound);
 
@@ -342,13 +378,18 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
                     return (false, string.Format(Resources.Strings.Plugin_Err_VerifyFailed, slot.DllAsset));
             }
 
+            // The manifest lives in the folder replaced next, and holds what uninstalling has to give back.
+            var previous = ReadManifest();
+
             // 1) Frontend → %AppData%\LuaToolsGui\plugin (fresh).
-            if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
-            Directory.CreateDirectory(FrontendDir);
-            ZipFile.ExtractToDirectory(zipPath, FrontendDir);
-            NormalizeFrontendLayout();
-            if (!File.Exists(LuatoolsJsPath))
+            // Unpacked apart first: a full disk or a damaged zip must leave the working plugin alone.
+            string fresh = Path.Combine(tmp, "plugin");
+            ZipFile.ExtractToDirectory(zipPath, fresh);
+            NormalizeFrontendLayout(fresh);
+            if (!File.Exists(Path.Combine(fresh, "public", "luatools.js")))
                 return (false, Resources.Strings.Plugin_Err_NoLuatoolsJs);
+            ReplaceFolder(fresh, FrontendDir);
+            if (previous is not null) WriteManifest(previous); // anything below can fail
 
             // Get the frontend live in THIS running process immediately. Don't wait on the Steam restart
             // below. A relaunched LuaTools.exe would hit the single-instance mutex against this very
@@ -367,36 +408,40 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             bool anySlotNeedsUpdate = Slots.Any(slot =>
                 SlotPath(slot) is not { } cur || !File.Exists(cur) || AssetHash.OfFile(cur) != slotShas[slot]);
             bool dllNeedsUpdate = !DllUpdateDisabled && (anySlotNeedsUpdate || legacyPresent);
+            DllUpdatePending = dllNeedsUpdate && !mayCloseSteam && SteamIsOpen;
+            if (DllUpdatePending) dllNeedsUpdate = false;
             if (dllNeedsUpdate)
             {
-                bool wasRunning = Process.GetProcessesByName("steam").Length > 0;
+                bool wasRunning = SteamIsOpen;
                 steam.StopSteam();
-                await Task.Delay(1200, ct); // let file handles on the loader DLLs release after the kill
-
-                foreach (var slot in Slots)
+                try
                 {
-                    File.Copy(slotDlPaths[slot], Path.Combine(steamDir, slot.DllAsset), overwrite: true);
-                    // Each proxy forwards to <name>_real.dll. A copy of the machine's own matching
-                    // System32 file. Refresh it on every DLL update so it always matches the current OS build.
-                    if (SlotRealPath(slot) is { } real && File.Exists(slot.SystemSourcePath))
-                        File.Copy(slot.SystemSourcePath, real, overwrite: true);
-                }
-                // Remove any legacy slot (psapi/dbghelp + their _real). Leaving one would run the loader
-                // payload an extra time (double LuaTools launch / CDP hook).
-                foreach (var legacy in LegacyDllPaths)
-                    if (File.Exists(legacy)) { try { File.Delete(legacy); } catch { /* locked/again next time */ } }
+                    await Task.Delay(1200, ct); // let file handles on the loader DLLs release after the kill
 
-                // 3) A live Millennium luatools plugin would inject the frontend redundantly. Disable it in
-                //    Millennium's config (reversibly) so LuaLoader is the sole injector (leaves the Millennium
-                //    mod itself alone). Steam is stopped here, so the edit can't be clobbered and takes effect
-                //    on the restart below. Also migrate away any leftover folder-rename from older builds.
-                if (MillenniumPresent)
-                {
-                    RestoreMillenniumPluginFolder(steamDir);
-                    disabledMillenniumEntries = SetMillenniumLuatoolsEnabled(enable: false);
-                }
+                    foreach (var slot in Slots)
+                    {
+                        File.Copy(slotDlPaths[slot], Path.Combine(steamDir, slot.DllAsset), overwrite: true);
+                        // Each proxy forwards to <name>_real.dll. A copy of the machine's own matching
+                        // System32 file. Refresh it on every DLL update so it always matches the current OS build.
+                        if (SlotRealPath(slot) is { } real && File.Exists(slot.SystemSourcePath))
+                            File.Copy(slot.SystemSourcePath, real, overwrite: true);
+                    }
+                    // Remove any legacy slot (psapi/dbghelp + their _real). Leaving one would run the loader
+                    // payload an extra time (double LuaTools launch / CDP hook).
+                    foreach (var legacy in LegacyDllPaths)
+                        if (File.Exists(legacy)) { try { File.Delete(legacy); } catch { /* locked/again next time */ } }
 
-                if (wasRunning) steam.StartSteam();
+                    // 3) A live Millennium luatools plugin would inject the frontend redundantly. Disable it in
+                    //    Millennium's config (reversibly) so LuaLoader is the sole injector (leaves the Millennium
+                    //    mod itself alone). Steam is stopped here, so the edit can't be clobbered and takes effect
+                    //    on the restart below. Also migrate away any leftover folder-rename from older builds.
+                    if (MillenniumPresent)
+                    {
+                        RestoreMillenniumPluginFolder(steamDir);
+                        disabledMillenniumEntries = SetMillenniumLuatoolsEnabled(enable: false);
+                    }
+                }
+                finally { if (wasRunning) steam.StartSteam(); } // also when a file could not be replaced
             }
 
             // Ensure the CDP marker junction exists: independent of whether the DLL itself changed (a
@@ -410,9 +455,11 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
             WriteManifest(new Manifest
             {
                 Tag = latest.TagName,
-                DllShas = slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value),
+                // The loader in Steam's folder, which uninstalling looks for: still the old one while the new waits.
+                DllShas = dllNeedsUpdate || !anySlotNeedsUpdate
+                    ? slotShas.ToDictionary(kv => kv.Key.DllAsset, kv => kv.Value) : previous?.DllShas,
                 ZipSha = zipSha,
-                DisabledMillenniumEntries = disabledMillenniumEntries,
+                DisabledMillenniumEntries = Merge(previous?.DisabledMillenniumEntries, disabledMillenniumEntries),
             });
             return (true, null);
         }
@@ -420,8 +467,9 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         finally { try { Directory.Delete(tmp, recursive: true); } catch { /* temp cleanup */ } }
     }
 
-    /// <summary>Silent auto-update: if an update is available for an already-installed plugin, apply it
-    /// (frontend silently; DLL change stops/swaps/restarts Steam). Returns true if an update was applied.
+    /// <summary>Silent auto-update: if an update is available for an already-installed plugin, apply it.
+    /// The frontend goes live at once; a DLL change waits (<see cref="DllUpdatePending"/>) while Steam is
+    /// open. Returns true if an update was applied.
     /// Fire-and-forget safe: swallows offline/errors. Called from the app's Steam-open update flow.</summary>
     public async Task<bool> AutoUpdateAsync(CancellationToken ct = default)
     {
@@ -429,7 +477,12 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         {
             var st = await GetStatusAsync(force: true, ct);
             if (!st.UpdateAvailable) return false; // not installed, offline, or already current
-            var (ok, _) = await InstallAsync(progress: null, ct);
+            if (st.InstalledTag == st.LatestTag && !DllUpdateDisabled && SteamIsOpen)
+            {
+                DllUpdatePending = true; // only the DLL is behind, and it would be put off again
+                return false;
+            }
+            var (ok, _) = await InstallAsync(progress: null, ct, mayCloseSteam: false);
             return ok;
         }
         catch { return false; }
@@ -440,6 +493,7 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
     {
         return Task.Run(async () =>
         {
+            await _oneAtATime.WaitAsync(ct);
             try
             {
                 // Read the manifest BEFORE the FrontendDir delete below wipes it. It holds the exact
@@ -448,31 +502,45 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
 
                 bool wasRunning = Process.GetProcessesByName("steam").Length > 0;
                 steam.StopSteam();
-                await Task.Delay(1200, ct);
-
-                foreach (var slot in Slots)
+                try
                 {
-                    if (SlotPath(slot) is { } bp && File.Exists(bp)) File.Delete(bp);
-                    if (SlotRealPath(slot) is { } br && File.Exists(br)) File.Delete(br);
+                    await Task.Delay(1200, ct);
+
+                    foreach (var slot in Slots)
+                    {
+                        if (SlotPath(slot) is { } bp && File.Exists(bp)) File.Delete(bp);
+                        if (SlotRealPath(slot) is { } br && File.Exists(br)) File.Delete(br);
+                    }
+                    foreach (var legacy in LegacyDllPaths)
+                        if (File.Exists(legacy)) File.Delete(legacy);
+                    if (CdpMarkerPath is { } markerPath) RemoveCdpMarkerJunction(markerPath);
+                    if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
+
+                    // Give Millennium its luatools plugin back: we're the ones who disabled it. Steam is
+                    // stopped here, so the edit sticks and applies on the restart below.
+                    if (MillenniumPresent)
+                        SetMillenniumLuatoolsEnabled(enable: true, restore: manifest?.DisabledMillenniumEntries);
+
+                    // Stop injecting the now-deleted content immediately, same reasoning as InstallAsync.
+                    await injector.ReloadPluginFilesAsync();
                 }
-                foreach (var legacy in LegacyDllPaths)
-                    if (File.Exists(legacy)) File.Delete(legacy);
-                if (CdpMarkerPath is { } markerPath) RemoveCdpMarkerJunction(markerPath);
-                if (Directory.Exists(FrontendDir)) Directory.Delete(FrontendDir, recursive: true);
-
-                // Give Millennium its luatools plugin back: we're the ones who disabled it. Steam is
-                // stopped here, so the edit sticks and applies on the restart below.
-                if (MillenniumPresent)
-                    SetMillenniumLuatoolsEnabled(enable: true, restore: manifest?.DisabledMillenniumEntries);
-
-                // Stop injecting the now-deleted content immediately, same reasoning as InstallAsync.
-                await injector.ReloadPluginFilesAsync();
-
-                if (wasRunning) steam.StartSteam();
+                finally { if (wasRunning) steam.StartSteam(); }
                 return (true, (string?)null);
             }
             catch (Exception ex) { return (false, (string?)ex.Message); }
+            finally { _oneAtATime.Release(); }
         }, ct);
+    }
+
+    /// <summary>What was taken out of Millennium's settings, over all the updates: only the first one finds
+    /// the entries, and a later one must not forget them.</summary>
+    internal static Dictionary<string, List<string>>? Merge(
+        Dictionary<string, List<string>>? before, Dictionary<string, List<string>>? now)
+    {
+        if (before is null || now is null) return now ?? before;
+        var all = new Dictionary<string, List<string>>(before);
+        foreach (var (path, entries) in now) all[path] = entries;
+        return all;
     }
 
     // ── Millennium coexistence: disable its luatools plugin via config (reversible), not folder-rename ──
@@ -601,17 +669,48 @@ public class PluginInstallerService(SteamService steam, GithubProxy gh, CefInjec
         catch { /* best effort */ }
     }
 
-    /// <summary>If plugin.zip wrapped everything in a single top-level folder, hoist that folder's contents
-    /// up so <c>public/luatools.js</c> sits directly under FrontendDir.</summary>
-    private static void NormalizeFrontendLayout()
+    /// <summary>Put a complete new folder in the place of the old one, which comes back when that fails.</summary>
+    internal static void ReplaceFolder(string fresh, string target)
     {
-        if (Directory.Exists(Path.Combine(FrontendDir, "public"))) return;
-        foreach (var sub in Directory.GetDirectories(FrontendDir))
+        string next = target + ".new", old = target + ".old";
+        foreach (string left in new[] { next, old })
+            if (Directory.Exists(left)) Directory.Delete(left, recursive: true);
+        // Copied beside it first, since the temp folder can be on another drive.
+        Directory.CreateDirectory(next);
+        foreach (string dir in Directory.EnumerateDirectories(fresh, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(next, Path.GetRelativePath(fresh, dir)));
+        foreach (string file in Directory.EnumerateFiles(fresh, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(next, Path.GetRelativePath(fresh, file)));
+
+        if (Directory.Exists(target)) MoveFolder(target, old);
+        try { MoveFolder(next, target); }
+        catch
+        {
+            if (Directory.Exists(old)) MoveFolder(old, target);
+            throw;
+        }
+        try { if (Directory.Exists(old)) Directory.Delete(old, recursive: true); } catch { /* the next update clears it */ }
+    }
+
+    /// <summary>An antivirus reading a new file for a moment is enough for Windows to refuse the move.</summary>
+    private static void MoveFolder(string from, string to)
+    {
+        for (int attempt = 0; ; attempt++)
+            try { Directory.Move(from, to); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 15) { Thread.Sleep(200); }
+    }
+
+    /// <summary>If plugin.zip wrapped everything in a single top-level folder, hoist that folder's contents
+    /// up so <c>public/luatools.js</c> sits directly under it.</summary>
+    private static void NormalizeFrontendLayout(string root)
+    {
+        if (Directory.Exists(Path.Combine(root, "public"))) return;
+        foreach (var sub in Directory.GetDirectories(root))
         {
             if (!Directory.Exists(Path.Combine(sub, "public"))) continue;
             foreach (var entry in Directory.GetFileSystemEntries(sub))
             {
-                string dest = Path.Combine(FrontendDir, Path.GetFileName(entry));
+                string dest = Path.Combine(root, Path.GetFileName(entry));
                 if (Directory.Exists(entry)) Directory.Move(entry, dest);
                 else File.Move(entry, dest, overwrite: true);
             }

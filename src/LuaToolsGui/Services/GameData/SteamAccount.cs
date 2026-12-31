@@ -17,10 +17,11 @@ public static partial class SteamAccount
     /// <summary>SteamID64 of account id 0; the account id is the low 32 bits above this.</summary>
     private const ulong SteamId64Base = 76561197960265728UL;
 
-    [GeneratedRegex(@"""(\d{17})""\s*\{([^}]*)\}")]
+    // A nickname may hold braces and escaped quotes.
+    [GeneratedRegex(@"""(\d{17})""\s*\{((?:""(?:\\.|[^""\\])*""|[^}""])*)\}")]
     private static partial Regex UserBlock();
 
-    [GeneratedRegex(@"""(\w+)""\s*""([^""]*)""")]
+    [GeneratedRegex(@"""(\w+)""\s*""((?:\\.|[^""\\])*)""")]
     private static partial Regex Pair();
 
     /// <summary>The current account id, or null if Steam has no login on record.</summary>
