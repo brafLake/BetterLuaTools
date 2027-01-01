@@ -19,7 +19,7 @@ public class HardwareAppIdService
 
     private readonly GithubProxy _gh;
     private readonly CacheService _cache;
-    private readonly HashSet<long> _ids;
+    private volatile HashSet<long> _ids; // replaced whole: other threads read it
     private Task? _loadTask;
 
     public HardwareAppIdService(GithubProxy gh, CacheService cache)
@@ -54,8 +54,7 @@ public class HardwareAppIdService
             if (entries is null || entries.Count == 0) return; // empty/garbage → don't wipe a good cache
 
             var ids = entries.Where(e => e.AppId > 0).Select(e => e.AppId).Distinct().ToList();
-            _ids.Clear();
-            foreach (long id in ids) _ids.Add(id);
+            _ids = [.. ids];
             _cache.SaveHardwareAppIds(ids, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         }
         catch

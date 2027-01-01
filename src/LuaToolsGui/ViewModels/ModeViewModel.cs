@@ -364,7 +364,7 @@ public partial class ModeViewModel : ObservableObject
         SyncCards();
 
         var active = _unlocker.SelectedMode;
-        foreach (var card in Cards)
+        foreach (var card in Cards.ToList()) // another load may change the list while this one waits
         {
             if (card.Mode == active)
             {
@@ -485,9 +485,10 @@ public partial class ModeViewModel : ObservableObject
             if (result.Success)
             {
                 bool started = await Task.Run(_steam.StartSteam);
+                string name = _unlocker.Modes.First(m => m.Mode == mode).DisplayName; // the enum says "Bst"
                 _toast.Show(Resources.Strings.Mode_Toast_Updated, started
-                    ? string.Format(Resources.Strings.Mode_Toast_Updated_Restarting, mode)
-                    : string.Format(Resources.Strings.Mode_Toast_Updated_Start, mode));
+                    ? string.Format(Resources.Strings.Mode_Toast_Updated_Restarting, name)
+                    : string.Format(Resources.Strings.Mode_Toast_Updated_Start, name));
             }
             else
             {
@@ -497,6 +498,10 @@ public partial class ModeViewModel : ObservableObject
             }
 
             await LoadAsync();
+        }
+        catch (InvalidOperationException ex) // a game is running
+        {
+            _toast.Show(Resources.Strings.Mode_Toast_InstallFailed, ex.Message, error: true);
         }
         finally
         {

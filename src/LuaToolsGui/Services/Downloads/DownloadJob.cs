@@ -28,7 +28,12 @@ public sealed class DownloadAbortedException(string message, bool isCancellation
 
 /// <summary>Outcome of a job's install phase.</summary>
 /// <param name="Message">User-facing result text, already localized by the factory.</param>
-public sealed record JobResult(bool Ok, string? Message, string? InstalledPath = null);
+public sealed record JobResult(bool Ok, string? Message, string? InstalledPath = null)
+{
+    /// <summary>Actual provider that produced this result (e.g. "Ryuu's Manifest" after a lua.tools
+    /// fallback). Null = caller's source name (the JobResult positional fields stay unchanged).</summary>
+    public string? Provider { get; init; }
+}
 
 /// <summary>
 /// One unit of work handed to <see cref="DownloadQueue"/>.

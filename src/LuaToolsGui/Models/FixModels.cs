@@ -6,8 +6,10 @@ namespace LuaToolsGui.Models;
 
 public class DenuvoListingsResponse
 {
-    [JsonPropertyName("games")] public List<DenuvoGameListing> Games { get; set; } = [];
-    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get; set; } = [];
+    private List<DenuvoGameListing> _games = []; // an explicit null in the answer counts as empty
+    [JsonPropertyName("games")] public List<DenuvoGameListing> Games { get => _games; set => _games = value ?? []; }
+    private List<DenuvoTag> _tags = []; // an explicit null in the answer counts as empty
+    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get => _tags; set => _tags = value ?? []; }
 }
 
 public class DenuvoGameListing
@@ -16,7 +18,8 @@ public class DenuvoGameListing
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("header_image")] public string? HeaderImage { get; set; }
     [JsonPropertyName("fixCount")] public int FixCount { get; set; }
-    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get; set; } = [];
+    private List<DenuvoTag> _tags = []; // an explicit null in the answer counts as empty
+    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get => _tags; set => _tags = value ?? []; }
 }
 
 public class DenuvoTag
@@ -34,7 +37,8 @@ public class DenuvoFixesResponse
     [JsonPropertyName("appid")] public string AppId { get; set; } = "";
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("header_image")] public string? HeaderImage { get; set; }
-    [JsonPropertyName("fixes")] public List<DenuvoFix> Fixes { get; set; } = [];
+    private List<DenuvoFix> _fixes = []; // an explicit null in the answer counts as empty
+    [JsonPropertyName("fixes")] public List<DenuvoFix> Fixes { get => _fixes; set => _fixes = value ?? []; }
 }
 
 public class DenuvoFix
@@ -42,7 +46,8 @@ public class DenuvoFix
     [JsonPropertyName("id")] public string Id { get; set; } = "";
     [JsonPropertyName("title")] public string Title { get; set; } = "";
     [JsonPropertyName("description")] public string? Description { get; set; }
-    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get; set; } = [];
+    private List<DenuvoTag> _tags = []; // an explicit null in the answer counts as empty
+    [JsonPropertyName("tags")] public List<DenuvoTag> Tags { get => _tags; set => _tags = value ?? []; }
     [JsonPropertyName("hasManifest")] public bool HasManifest { get; set; }
     [JsonPropertyName("hasFix")] public bool HasFix { get; set; }
     [JsonPropertyName("manifestFilename")] public string? ManifestFilename { get; set; }
@@ -80,9 +85,20 @@ public class DenuvoDownloadResponse
 /// </remarks>
 public class DenuvoFixRecord
 {
+    // A plan must never authorize deletions. Older, completed records omit this field.
+    [JsonPropertyName("pendingId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? PendingId { get; set; }
     [JsonPropertyName("appId")] public long AppId { get; set; }
     [JsonPropertyName("fixId")] public string FixId { get; set; } = "";
+    // Only in the marker of a manifest-only fix: the lua that carries it.
+    [JsonPropertyName("luaPath"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LuaPath { get; set; }
+    [JsonPropertyName("luaHash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LuaHash { get; set; }
     [JsonPropertyName("appliedAt")] public string AppliedAt { get; set; } = "";
+    /// <summary>The language we last wrote into the fix's own settings, see <c>FixLanguage</c>.</summary>
+    [JsonPropertyName("language"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Language { get; set; }
     [JsonPropertyName("files")] public List<DenuvoFixRecordEntry> Files { get; set; } = [];
 }
 

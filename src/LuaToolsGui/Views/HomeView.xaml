@@ -108,6 +108,31 @@
                 </Button>
             </UniformGrid>
 
+            <!-- Ryuu's Manifest, the optional second source. Shown until it is answered once. -->
+            <Border
+                Margin="0,12,0,0"
+                Padding="16,14"
+                Background="#0DFFFFFF"
+                BorderBrush="#33A78BFA"
+                BorderThickness="1"
+                CornerRadius="10"
+                Visibility="{Binding ShowRyuuIntro, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Title}" />
+                    <TextBlock Margin="0,4,0,0" FontSize="13" Foreground="#a78bfa" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Subtitle}" />
+                    <TextBlock Margin="0,10,0,0" FontSize="13" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Step1}" />
+                    <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Step2}" />
+                    <TextBlock Margin="0,4,0,0" FontSize="13" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Step3}" />
+                    <TextBlock Margin="0,10,0,0" FontSize="12" Foreground="#9ca3af" TextWrapping="Wrap" Text="{x:Static res:Strings.RyuuIntro_Note}" />
+                    <!-- Wraps: in the longer languages the three do not fit in one line. -->
+                    <WrapPanel Margin="0,6,0,0" HorizontalAlignment="Right">
+                        <ui:Button Margin="8,8,0,0" Appearance="Primary" Command="{Binding ConnectRyuuCommand}" Content="{x:Static res:Strings.RyuuIntro_Connect}" Icon="{ui:SymbolIcon Globe24}" />
+                        <ui:Button Margin="8,8,0,0" Command="{Binding OpenRyuuSettingsCommand}" Content="{x:Static res:Strings.RyuuIntro_OpenSettings}" Icon="{ui:SymbolIcon Settings24}" />
+                        <ui:Button Margin="8,8,0,0" Command="{Binding CloseRyuuIntroCommand}" Content="{x:Static res:Strings.RyuuIntro_Close}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Status: Steam + account -->
             <Border
                 Margin="0,12,0,0"

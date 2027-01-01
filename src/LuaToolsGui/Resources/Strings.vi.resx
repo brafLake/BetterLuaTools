@@ -72,6 +72,7 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Đang duyệt với tư cách khách</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Đã đăng nhập</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Khởi động lại Steam ngay bây giờ? Thao tác này sẽ đóng Steam và mọi trò chơi đang chạy, sau đó khởi chạy lại.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Đang có trò chơi chạy. Hãy đóng trò chơi rồi thử lại.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Cài đặt</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>TÀI KHOẢN</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>CHUNG</value></data>
@@ -113,11 +114,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Luôn dùng Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Chỉ dùng DNS hệ thống</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>GIỚI THIỆU</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Đang kiểm tra cập nhật…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Bản cập nhật đã sẵn sàng</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Đã tải xuống phiên bản {0}. Khởi động lại để hoàn tất cập nhật, hoặc bản này sẽ được cài khi bạn đóng LuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bản dựng này không tự cập nhật được. Hãy cài LuaTools từ lua.tools để nhận bản cập nhật.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Đã tải xuống phiên bản {0}. Khởi động lại để hoàn tất cập nhật, hoặc bản này sẽ được cài khi bạn đóng BetterLuaTools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bản dựng này không tự cập nhật được. Hãy cài BetterLuaTools từ GitHub để nhận bản cập nhật.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Công cụ</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Chọn một trò chơi bên trái để quản lý depot, thành tựu, thống kê, tùy chọn khởi chạy và thời gian chơi.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Thành tựu</value></data>
@@ -126,7 +127,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Trò chơi gốc</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Tìm thành tựu</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Không có thành tựu nào khớp với tìm kiếm.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam chưa tải danh sách thành tựu của trò chơi này. Hãy mở Steam rồi quay lại, LuaTools sẽ lấy nó.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam chưa tải danh sách thành tựu của trò chơi này. Hãy mở Steam rồi quay lại, BetterLuaTools sẽ lấy nó.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Đang lấy danh sách thành tựu từ Steam…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Không lấy được danh sách thành tựu từ Steam ({0}). Nhấn Làm mới để thử lại.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Không tìm thấy đăng nhập Steam trên máy này.</value></data>
@@ -164,7 +165,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Đã thay đổi ngôn ngữ</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Khởi động lại ứng dụng để áp dụng ngôn ngữ mới.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Khởi động lại ngay</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Chào mừng đến với LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Chào mừng đến với BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua đã có</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Trạng thái plugin</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Mới thêm gần đây</value></data>
@@ -178,7 +179,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Chưa chọn chế độ</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Chế độ · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Chế độ</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Chuyển đổi backend dùng để mở khóa các trò chơi được thêm bằng LuaTools — chỉ một cái hoạt động tại một thời điểm.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Chuyển đổi backend dùng để mở khóa các trò chơi được thêm bằng BetterLuaTools — chỉ một cái hoạt động tại một thời điểm.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Kiểm tra cập nhật</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>ĐANG HOẠT ĐỘNG</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>ĐỀ XUẤT</value></data>
@@ -203,13 +204,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Đã bật — khởi động lại Steam để áp dụng.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Đã tắt — khởi động lại Steam để áp dụng.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Đã cập nhật — khởi động lại Steam để áp dụng.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Chào mừng đến với ứng dụng LuaTools!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Chào mừng đến với ứng dụng BetterLuaTools!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Đăng nhập để mở khóa thêm trò chơi và bản sửa lỗi.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Đã đăng nhập ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Áp dụng cài đặt được đề xuất</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Chế độ: BetterSteamTools · Bật FastFetch</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Cài đặt plugin nổi tiếng của chúng tôi</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Thêm nút "Add via LuaTools" vào các trang cửa hàng Steam.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Thêm nút "Add via BetterLuaTools" vào các trang cửa hàng Steam.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Vâng</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Không, cảm ơn</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Bắt đầu thôi!</value></data>
@@ -394,24 +395,28 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Confirm_Replace" xml:space="preserve"><value>Thay thế</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>KHỞI ĐỘNG</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Khởi động cùng Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Tự động khởi chạy LuaTools khi Windows khởi động.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Tự động khởi chạy BetterLuaTools khi Windows khởi động.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Thu nhỏ vào khay hệ thống</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Khi bạn đóng cửa sổ, giữ LuaTools chạy trong khay hệ thống thay vì thoát. Nhấp đúp vào biểu tượng khay để khôi phục.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>Mở LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Khi bạn đóng cửa sổ, giữ BetterLuaTools chạy trong khay hệ thống thay vì thoát. Nhấp đúp vào biểu tượng khay để khôi phục.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Mở BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Thoát</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Tự động tải xuống từ nguồn có sẵn đầu tiên</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Không tìm thấy nguồn khả dụng cho trò chơi này</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· qua {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>Plugin LuaTools</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin LuaTools cho Steam! — Giờ đây dùng LuaLoader thay cho Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>bản sao cục bộ</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam đã được cập nhật và phiên bản này chưa được hỗ trợ, nên các trò chơi đã thêm có thể tạm thời biến mất. BetterLuaTools vẫn tiếp tục kiểm tra và sẽ báo khi sẵn sàng.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Phiên bản Steam mới đã được hỗ trợ. Hãy khởi động lại Steam để các trò chơi đã thêm quay lại.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools đã được cập nhật. Nhấp vào đây để khởi động lại Steam và hoàn tất. Nếu không, việc này sẽ hoàn tất vào lần tới bạn mở Steam.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin BetterLuaTools cho Steam! — Giờ đây dùng LuaLoader thay cho Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Trạng thái</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Có bản cập nhật</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Phiên bản đã cài</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Trình tải (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Đã phát hiện Millennium — LuaTools chạy song song với nó. Việc cài đặt sẽ tắt bản sao plugin này của Millennium để chỉ LuaLoader chèn.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Đã phát hiện Millennium — BetterLuaTools chạy song song với nó. Việc cài đặt sẽ tắt bản sao plugin này của Millennium để chỉ LuaLoader chèn.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader được cài vào thư mục Steam của bạn. Ứng dụng này hoạt động như backend — nếu bạn đóng nó từ khay hệ thống, plugin sẽ ngừng hoạt động!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Cài đặt</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Cập nhật</value></data>
@@ -442,7 +447,7 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Xác minh hash của {0} thất bại.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip không chứa public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Tính năng nổi bật</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Thêm nút “Add via LuaTools” vào các trang cửa hàng Steam</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Thêm nút “Add via BetterLuaTools” vào các trang cửa hàng Steam</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Tự động cập nhật</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Hoạt động dù có hay không có Millennium</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…hoặc kéo vào một liên kết SteamDB / cửa hàng Steam để thêm trò chơi đó.</value></data>
@@ -495,7 +500,7 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Launch_Title" xml:space="preserve"><value>Tùy chọn khởi chạy</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Đang đọc bộ nhớ đệm ứng dụng của Steam…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam chưa có thông tin trong bộ nhớ đệm cho trò chơi này. Hãy mở Steam một lần rồi thử lại.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Bộ nhớ đệm ứng dụng của Steam ở định dạng mà phiên bản này không hiểu ({0}). Hãy cập nhật LuaTools.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Bộ nhớ đệm ứng dụng của Steam ở định dạng mà phiên bản này không hiểu ({0}). Hãy cập nhật BetterLuaTools.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Không thể đọc bộ nhớ đệm ứng dụng của Steam. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Mọi tùy chọn khởi chạy đều cần một tệp thực thi.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Thêm</value></data>
@@ -511,7 +516,7 @@ Thao tác này xóa các tệp .lua khỏi Steam\config\stplug-in.</value></data
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Chỉ khi sở hữu DLC (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Đường dẫn cài đặt: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Khôi phục bản gốc</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Đưa lại các tùy chọn khởi chạy mà Steam có sẵn, trước khi LuaTools thay đổi chúng.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Đưa lại các tùy chọn khởi chạy mà Steam có sẵn, trước khi BetterLuaTools thay đổi chúng.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Khôi phục các tùy chọn khởi chạy gốc?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Thao tác này đưa các tùy chọn khởi chạy về đúng như Steam có và bỏ các thay đổi của bạn. Steam sẽ được đóng và mở lại. Tiếp tục?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Trò chơi này chưa bị thay đổi, nên không có gì để khôi phục.</value></data>
@@ -651,6 +656,7 @@ Hủy - tiếp tục tải</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Không có ghi nhận nào về việc áp dụng bản sửa lỗi này. Có thể nó đã được hoàn tác.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Không thể hoàn tác bản vá một cách an toàn</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} đã thay đổi kể từ khi bản vá này được áp dụng, nên khôi phục sẽ ghi đè các thay đổi đó. Nếu bạn đã áp dụng bản vá khác lên trên, hãy hoàn tác bản đó trước. {1} tệp bị ảnh hưởng.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Các tệp đã thay đổi sau bản sửa lỗi được giữ nguyên: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Bản sửa lỗi được hoàn tác một phần</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>Không thể khôi phục {0} tệp. Hãy đóng trò chơi và thử lại.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +671,47 @@ Hủy - tiếp tục tải</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Đây không phải khóa LuaCloud. Hãy sao chép từ lua.tools/cloud; khóa bắt đầu bằng lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Hãy đăng nhập LuaTools trước, hoặc dán khóa từ lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>Đã thiết lập LuaCloud. Khởi động lại Steam để bắt đầu đồng bộ.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 lượt tải miễn phí/ngày · dự phòng tùy chọn)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key của Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Nguồn thứ hai tùy chọn cho manifest và tệp .lua. Nhấp vào liên kết Discord bên dưới, đăng nhập (cần tham gia máy chủ Discord của Ryuu), sao chép auth_key hiển thị tại generator.ryuu.lol/api và dán vào đây. Gói miễn phí: 50 lượt tải/ngày; áp dụng giới hạn và điều khoản của Ryuu.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Dán auth_key của bạn</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Nhà cung cấp (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools trước, Ryuu's Manifest làm dự phòng</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu's Manifest trước, lua.tools làm dự phòng</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Không bao giờ dùng Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Kết nối với Discord và sao chép auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — lựa chọn tải xuống thứ hai của bạn</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Bản sao lưu miễn phí cho manifest và tệp .lua (+50 lượt tải miễn phí/ngày)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Nhấp Kết nối với Discord (tham gia máy chủ Discord của Ryuu nếu cần) và đăng nhập.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Sao chép auth_key tại generator.ryuu.lol/api và dán vào Cài đặt &gt; Ryuu's Manifest (ngay dưới Tài khoản).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Chọn chế độ: lua.tools trước với dự phòng Ryuu (khuyến nghị), Ryuu trước hoặc không bao giờ dùng.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Khi lua.tools đạt giới hạn 25/ngày, BetterLuaTools tự động dùng Ryuu's Manifest nếu bạn có khóa. Gói miễn phí của Ryuu cho phép 50 lượt tải/ngày theo điều khoản của Ryuu. Đây là tùy chọn — có thể tắt bất cứ lúc nào.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Kết nối với Discord và sao chép auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Mở Cài đặt</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Đã hiểu</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC mới</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLC mới</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Cài DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Tải danh sách mới của {0}?
+
+{1}
+
+Thao tác này dùng một lượt tải trong ngày.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC đã thêm vào {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Nguồn chưa có DLC mới của {0}. Không có gì thay đổi.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Không tải được danh sách mới. Không có gì thay đổi.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Một bản sửa đang áp dụng khóa phiên bản trò chơi này. Hoàn tác bản sửa để cập nhật DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Trò chơi này đang có lượt tải chạy.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Trước khi cập nhật DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· đã mở khóa</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· đã tắt</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· còn thiếu</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Tất cả DLC đã được mở khóa.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Chưa thêm được: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Bật lại các DLC này của {0}?
+
+{1}
+
+Không tốn lượt tải.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Đã thêm {0}</value></data>
 </root>
