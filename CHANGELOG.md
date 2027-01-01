@@ -4,6 +4,12 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.7 - 2027-01-01
+
+### Fixed
+
+- Added games could fail to download with "Invalid content configuration" after Steam was reopened.
+
 ## v1.1.6 - 2027-01-01
 
 ### Fixed

@@ -138,6 +138,32 @@ index 3839bbb..9b0bbe0 100644
 +    uint64_t LicenseCallbackCount();
  }
 \ No newline at end of file
+diff --git a/src/Hook/Hooks_IPC.cpp b/src/Hook/Hooks_IPC.cpp
+index 4389518..300fce1 100644
+--- a/src/Hook/Hooks_IPC.cpp
++++ b/src/Hook/Hooks_IPC.cpp
+@@ -4,6 +4,7 @@
+ #include "Hooks_IPC_ISteamUtils.h"
+ #include "HookMacros.h"
+ #include "Hooks_Misc.h"
++#include "Hooks_Package.h"
+ #include "Pipe/PipeManager.h"
+ #include "Utils/Support/FnvHash.h"
+ #include "Utils/SteamMetadata/IPCLoader.h"
+@@ -120,6 +121,13 @@ namespace {
+     HOOK_FUNC(IPCProcessMessage, bool,void* pServer, HSteamPipe hSteamPipe,
+               CUtlBuffer* pRead, CUtlBuffer* pWrite)
+     {
++        // Runs when the outermost message is done, when Steam is in no other call on this thread.
++        static thread_local int depth = 0;
++        struct AfterMessage {
++            AfterMessage() { ++depth; }
++            ~AfterMessage() { if (--depth == 0) Hooks_Package::FinishPendingLicenseUpdate(); }
++        } afterMessage;
++
+         // handle handshake messages
+         HandleHandshake(pServer, hSteamPipe, pRead);
+         DetectNetworkingSockets(pRead);
 diff --git a/src/Hook/Hooks_Manifest.cpp b/src/Hook/Hooks_Manifest.cpp
 index 6c8e0be..98880c5 100644
 --- a/src/Hook/Hooks_Manifest.cpp
@@ -368,10 +394,10 @@ index 3730ac0..eee194b 100644
              return;
          }
 diff --git a/src/Hook/Hooks_Package.cpp b/src/Hook/Hooks_Package.cpp
-index a48d491..24d1c4e 100644
+index a48d491..2fde93d 100644
 --- a/src/Hook/Hooks_Package.cpp
 +++ b/src/Hook/Hooks_Package.cpp
-@@ -1,9 +1,12 @@
+@@ -1,11 +1,16 @@
  #include "Hooks_Package.h"
 +#include "Hooks_CallBack.h"
  #include "HookMacros.h"
@@ -381,10 +407,14 @@ index a48d491..24d1c4e 100644
  #include <algorithm>
 +#include <atomic>
 +#include <chrono>
++#include <cstring>
  #include <mutex>
  #include <string>
++#include <thread>
  #include <unordered_set>
-@@ -17,29 +20,69 @@ namespace {
+ #include <vector>
+ 
+@@ -17,29 +22,87 @@ namespace {
      CAPTURE_THIS_FUNC(GetPackageInfo, PackageInfo*,g_pCPackageInfo,void* pThis, uint32 packageId, uint64 accessToken);
      
      void* g_pCUser = nullptr;
@@ -400,17 +430,48 @@ index a48d491..24d1c4e 100644
      bool  g_licenseInitialized = false;
 -    bool  g_licenseRefreshPending = false;
 +
-+    // A3: one-shot fallback when ProcessPendingLicenseUpdates returns false (it does for lua ids) and
-+    // no AppLicensesChanged_t arrives: re-mark once after ~2 s, unless the callback showed up
-+    // meanwhile or a newer change superseded it. Serviced from CheckAppOwnership (no timer thread and
-+    // deliberately NOT a 1/s retry loop, which kept PICS requests spinning).
-+    std::atomic<bool> g_retryPending{false};
-+    std::atomic<int64_t> g_retryDueMs{0};
-+    std::atomic<uint64_t> g_retryCbBaseline{0};
++    // Marking package 0 as changed makes Steam ask for the appinfo of every id in it again, and until
++    // the answer is in the update stays pending. Ask again a little later, WITHOUT marking (a new mark
++    // starts over). Serviced from Hooks_IPC, outside any other Steam call.
++    constexpr int     kMaxProcessTries = 20;
++    constexpr int64_t kProcessRetryMs  = 1500;
++    std::atomic<bool>     g_processPending{false};
++    std::atomic<int64_t>  g_processDueMs{0};
++    std::atomic<int>      g_processTries{0};
++    std::atomic<std::thread::id> g_steamThreadId{}; // the thread Steam checks ownership on
  
      constexpr PackageId_t kInjectedPackageId = 0;
      constexpr uint64_t kInjectedPkgAccessToken = 10660652434190618804ull;
  
++    // Steam keeps a table of which license gives each app and depot (CUser::RebuildLicensesCache). It is
++    // built at logon, before our ids are in package 0, and ProcessPendingLicenseUpdates builds it again
++    // only when a flag in CUser says so, which new appinfo for some app sets but MarkLicenseAsChanged
++    // does not. With everything cached the added games had no depots, and installing one gave "Invalid
++    // content configuration". The flag is found in that function itself, by the code that tests it,
++    // clears it and calls the rebuild:
++    //   cmp byte [cuser+X],0 / je / mov rcx,cuser / mov byte [cuser+X],0 / call
++    // 0 when this Steam has no such code, or more than one.
++    uint32_t FindRebuildFlagOffset() {
++        const auto* code = reinterpret_cast<const uint8_t*>(oProcessPendingLicenseUpdates);
++        uint32_t found = 0;
++        for (size_t i = 0; i < 0x1000; ++i) {
++            const uint8_t* p = code + i;
++            if (p[0] != 0x80 || (p[1] & 0xF8) != 0xB8 || p[6] != 0 || p[7] != 0x74
++                || p[9] != 0x48 || p[10] != 0x8B || (p[11] & 0xF8) != 0xC8
++                || p[12] != 0xC6 || (p[13] & 0xF8) != 0x80 || p[18] != 0 || p[19] != 0xE8
++                || std::memcmp(p + 2, p + 14, 4) != 0) continue;
++            if (found) return 0;
++            std::memcpy(&found, p + 2, 4);
++        }
++        return found < 0x10000 ? found : 0;
++    }
++
++    void RequestLicenseTableRebuild() {
++        static const uint32_t offset = FindRebuildFlagOffset();
++        if (offset) static_cast<uint8_t*>(static_cast<void*>(g_pCUser))[offset] = 1;
++        LOG_PACKAGE_DEBUG("RequestLicenseTableRebuild: flag at CUser+0x{:X}", offset);
++    }
++
 +    // Marks package 0 changed and asks Steam to process pending license updates. Steam does the
 +    // work asynchronously and reports completion via AppLicensesChanged_t; the bool returned by
 +    // ProcessPendingLicenseUpdates is only logged for diagnostics. (It is false for the injected
@@ -425,6 +486,7 @@ index a48d491..24d1c4e 100644
 -        oProcessPendingLicenseUpdates(g_pCUser);
 -        LOG_PACKAGE_DEBUG("MarkLicenseAsChangedAndProcessUpdates: marked package {} as changed and processed updates", kInjectedPackageId);
 -        return true;
++        RequestLicenseTableRebuild();
 +        const bool processed = oProcessPendingLicenseUpdates(g_pCUser);
 +        LOG_PACKAGE_DEBUG("MarkLicenseAsChangedAndProcessUpdates: marked package {} as changed; ProcessPendingLicenseUpdates -> {}",
 +                          kInjectedPackageId, processed);
@@ -441,30 +503,16 @@ index a48d491..24d1c4e 100644
 +                   std::chrono::steady_clock::now().time_since_epoch()).count();
 +    }
 +
-+    // Arm the one-shot fallback (only when ProcessPendingLicenseUpdates returned false). A newer
-+    // change simply overwrites the deadline/baseline, superseding the older retry.
-+    void ScheduleLicenseRetryIfNeeded(bool processed) {
++    // A newer change starts the count again.
++    void FinishLicenseUpdateLater(bool processed) {
 +        if (processed) return;
-+        g_retryCbBaseline.store(Hooks_CallBack::LicenseCallbackCount(), std::memory_order_relaxed);
-+        g_retryDueMs.store(SteadyMs() + 2000, std::memory_order_relaxed);
-+        g_retryPending.store(true, std::memory_order_release);
-+    }
-+
-+    // Runs on steamclient threads that reach CheckAppOwnership; cheap atomic check when nothing is
-+    // pending. Fires at most one extra MarkLicenseAsChangedAndProcessUpdates per change.
-+    void MaybeRetryLicenseChange() {
-+        if (!g_retryPending.load(std::memory_order_acquire)) return;
-+        if (SteadyMs() < g_retryDueMs.load(std::memory_order_relaxed)) return;
-+        if (!g_retryPending.exchange(false, std::memory_order_acq_rel)) return; // another thread won
-+        if (Hooks_CallBack::LicenseCallbackCount() != g_retryCbBaseline.load(std::memory_order_relaxed))
-+            return; // AppLicensesChanged_t did arrive; nothing to do
-+        LOG_PACKAGE_INFO("License change: no AppLicensesChanged_t within 2s and ProcessPendingLicenseUpdates returned false; issuing one-shot re-mark");
-+        const bool processed = MarkLicenseAsChangedAndProcessUpdates();
-+        LOG_PACKAGE_INFO("License change: one-shot re-mark done (processed={})", processed);
++        g_processTries.store(0, std::memory_order_relaxed);
++        g_processDueMs.store(SteadyMs() + kProcessRetryMs, std::memory_order_relaxed);
++        g_processPending.store(true, std::memory_order_release);
      }
  
      bool CUtlMemoryGrowWrap(CUtlVector<AppId_t>* pVec, int grow_size) {
-@@ -51,14 +94,26 @@ namespace {
+@@ -51,14 +114,26 @@ namespace {
      }
  
      bool InitFakeLicenseOnce(PackageInfo* pPkg) {
@@ -492,7 +540,7 @@ index a48d491..24d1c4e 100644
          if (!appIds.empty()) {
              uint32 oldSize = pPkg->AppIdVec.m_Size;
              uint32 numToAdd = static_cast<uint32>(appIds.size());
-@@ -72,12 +127,11 @@ namespace {
+@@ -72,12 +147,11 @@ namespace {
          }
  
          g_licenseInitialized = true;
@@ -506,7 +554,7 @@ index a48d491..24d1c4e 100644
          if (g_licenseInitialized) return true;
          if(CAPTURE_READY(GetPackageInfo)){
              PackageInfo* pPkg = oGetPackageInfo(g_pCPackageInfo, kInjectedPackageId, kInjectedPkgAccessToken);
-@@ -85,8 +139,13 @@ namespace {
+@@ -85,8 +159,13 @@ namespace {
                  LOG_PACKAGE_WARN("TryInitFakeLicenseOnce: GetPackageInfo returned null for injected package");
                  return false;
              }
@@ -517,16 +565,20 @@ index a48d491..24d1c4e 100644
 +            if (!InitFakeLicenseOnce(pPkg)) return false;
 +            // Not while holding the lock: Steam may wait here on another CheckAppOwnership thread.
 +            lock.unlock();
-+            ScheduleLicenseRetryIfNeeded(MarkLicenseAsChangedAndProcessUpdates());
++            FinishLicenseUpdateLater(MarkLicenseAsChangedAndProcessUpdates());
 +            return true;
          }
          return false;
      }
-@@ -198,19 +257,22 @@ namespace {
+@@ -193,6 +272,7 @@ namespace {
+     HOOK_FUNC(CheckAppOwnership, bool, void* pObj, AppId_t appId, AppOwnership* pOwn) {
+         if (!g_pCUser) {
+             g_pCUser = pObj;
++            g_steamThreadId.store(std::this_thread::get_id(), std::memory_order_relaxed);
+             LOG_PACKAGE_DEBUG("CheckAppOwnership: captured CUser {}", g_pCUser);
+         }
  
-         bool result = oCheckAppOwnership(pObj, appId, pOwn);
-         TryInitFakeLicenseOnce();
-+        MaybeRetryLicenseChange();
+@@ -201,16 +281,18 @@ namespace {
          Hooks_Package::TryDumpOwnedDepots();
  
          if (LuaConfig::HasDepot(appId,false)) {
@@ -551,7 +603,28 @@ index a48d491..24d1c4e 100644
                  return true;
              }
          }
-@@ -260,65 +322,86 @@ namespace Hooks_Package {
+@@ -225,6 +307,20 @@ namespace Hooks_Package {
+         g_ownedDepotsDumped = false;
+     }
+ 
++    void FinishPendingLicenseUpdate() {
++        if (!g_processPending.load(std::memory_order_acquire)) return;
++        if (std::this_thread::get_id() != g_steamThreadId.load(std::memory_order_relaxed)) return;
++        if (SteadyMs() < g_processDueMs.load(std::memory_order_relaxed)) return;
++        if (!g_pCUser || !oProcessPendingLicenseUpdates) return;
++
++        g_processDueMs.store(SteadyMs() + kProcessRetryMs, std::memory_order_relaxed);
++        const int tries = g_processTries.fetch_add(1, std::memory_order_relaxed) + 1;
++        const bool processed = oProcessPendingLicenseUpdates(g_pCUser);
++        if (processed || tries >= kMaxProcessTries)
++            g_processPending.store(false, std::memory_order_release);
++        LOG_PACKAGE_INFO("FinishPendingLicenseUpdate: try {} -> {}", tries, processed);
++    }
++
+     void TryDumpOwnedDepots() {
+         if (g_ownedDepotsDumped || g_pendingLicenses.empty()) return;
+         if (!CAPTURE_READY(GetPackageInfo)) return;
+@@ -260,65 +356,86 @@ namespace Hooks_Package {
      }
  
      void NotifyLicenseChanged() {
@@ -680,7 +753,7 @@ index a48d491..24d1c4e 100644
              if (!addedIds.contains(id)) {
                  Hooks_SteamUI::QueueRemoval(id);
                  ++queuedRemovalCount;
-@@ -326,5 +409,35 @@ namespace Hooks_Package {
+@@ -326,5 +443,34 @@ namespace Hooks_Package {
          }
          LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued {} UI removals, skipped {} transient removals",
                            queuedRemovalCount, removals.size() - queuedRemovalCount);
@@ -693,10 +766,9 @@ index a48d491..24d1c4e 100644
 +
 +        // Mark package 0 as changed; Steam processes the update asynchronously and calls back with
 +        // AppLicensesChanged_t (whose full library reload we force in Hooks_CallBack.cpp). When
-+        // ProcessPendingLicenseUpdates returns false (observed for the lua ids), a single re-mark is
-+        // scheduled ~2 s later in case no callback shows up; see ScheduleLicenseRetryIfNeeded.
++        // ProcessPendingLicenseUpdates returns false it is finished later; see FinishLicenseUpdateLater.
 +        const bool processed = MarkLicenseAsChangedAndProcessUpdates();
-+        ScheduleLicenseRetryIfNeeded(processed);
++        FinishLicenseUpdateLater(processed);
 +        LOG_PACKAGE_INFO("NotifyLicenseChanged: {} added, {} removed (processed={})",
 +                         addedIds.size(), removedCount, processed);
 +
@@ -716,6 +788,21 @@ index a48d491..24d1c4e 100644
 +        LOG_PACKAGE_DEBUG("NotifyLicenseChanged: queued {} UI touch(es) for added library roots", addedRoots.size());
      }
  }
+diff --git a/src/Hook/Hooks_Package.h b/src/Hook/Hooks_Package.h
+index 0b2d7b5..3db1c4a 100644
+--- a/src/Hook/Hooks_Package.h
++++ b/src/Hook/Hooks_Package.h
+@@ -14,6 +14,10 @@ namespace Hooks_Package {
+     // Mark package 0 as changed and trigger CClientAppManager_ProcessPendingLicenseUpdates.
+     void NotifyLicenseChanged();
+ 
++    // Complete a license update Steam left waiting. Cheap when there is none; acts only on the thread
++    // Steam checks ownership on. Call it from outside any other Steam call.
++    void FinishPendingLicenseUpdate();
++
+     // One entry of the license list Steam sends after logon. The access token is
+     // required: GetPackageInfo will not return a PackageInfo without it.
+     struct License {
 diff --git a/src/Hook/Hooks_SteamUI.cpp b/src/Hook/Hooks_SteamUI.cpp
 index b6fcd0e..3342495 100644
 --- a/src/Hook/Hooks_SteamUI.cpp
