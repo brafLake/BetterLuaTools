@@ -274,14 +274,22 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     /// <summary>The header's Save / Save as new / Download act on the Depots tab only.</summary>
     public bool IsDepotsTab => SelectedTab == 0;
 
+    private long? _shownAppId; // the game of the last ActiveGame, whose tile changes on every reload
+
     partial void OnActiveGameChanged(LuaTileViewModel? value)
     {
         Tools.ActiveGame = value;
-        CancelEdit();
+        // The depots being picked belong to the previous game.
+        if (IsSelectMode && value?.AppId != _pickingFor) CancelDepotDownload();
+        // Opening the page again or refreshing brings a new tile of the same game: what is being typed stays,
+        // unless the lua changed meanwhile, as saving would undo that change.
+        bool sameGame = value is not null && value.AppId == _shownAppId;
+        _shownAppId = value?.AppId;
+        if (!sameGame || (IsEditing && _vault.ReadLiveText(value!.AppId) != _editorStart)) CancelEdit();
         IsRenaming = false;
         // A filter carried over from the previous game would show the new one's table as empty or
         // half-missing, which reads as a data bug rather than a leftover search.
-        DepotSearchText = "";
+        if (!sameGame) DepotSearchText = "";
         RefreshVariants();
         _ = LoadDepotsAsync();
     }
@@ -316,6 +324,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
                 EmptyMessage = dir is null
                     ? Resources.Strings.Manage_Empty_NoSteam
                     : Resources.Strings.Manage_Empty_NoLuas;
+                ActiveGame = null; // its panel would stay open beside an empty list
+                SelectedGame = null;
                 ApplyGameFilter();
                 return;
             }
@@ -345,6 +355,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     private void ApplyGameFilter()
     {
         string q = SearchText.Trim();
+        if (_allGames.Count > 0) EmptyMessage = Resources.Strings.Manage_Empty_NoMatch;
         SetFiltered(string.IsNullOrEmpty(q) ? _allGames : _allGames.Where(g => g.Matches(q)).ToList());
     }
 
@@ -479,13 +490,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
         // saved build (a fresh install, a hand edit, another tool) is listed as the Default rather than
         // going unrepresented.
         _vault.SyncDefaultFromLive(game.AppId);
-        // Pick up any <appid>_<buildid>.lua the user already dropped in stplug-in. Steam ignores those
-        // files, so without this they'd sit there looking installed while doing nothing.
+        // Pick up any <appid>_<buildid>.lua the user already dropped in stplug-in.
         _vault.AdoptLooseBuildLuas(game.AppId);
 
-        // A dropped-in build lua is inert until it's the <appid>.lua Steam reads. See the method's docs
-        // for why this only fires when the game has nothing live at all.
+        // See the method's docs for why this only fires when the game has nothing live at all.
         _vault.ApplyBuildIfNothingLive(game.AppId);
+        // From here on the chosen build is the only one Steam reads.
+        if (_vault.GetActiveHash(game.AppId) is not null) _vault.StoreLooseBuildLuas(game.AppId);
 
         string? liveHash = _vault.GetActiveHash(game.AppId);
         var stored = _vault.GetVariants(game.AppId);
@@ -595,10 +606,13 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     [RelayCommand]
     private void CommitRename()
     {
-        if (ActiveGame is { } game && SelectedVariant?.Variant is { } v)
-            _vault.Rename(game.AppId, v.Hash, RenameText);
+        string? renamed = SelectedVariant?.Hash;
+        if (ActiveGame is { } game && renamed is not null)
+            _vault.Rename(game.AppId, renamed, RenameText);
         IsRenaming = false;
         RefreshVariants();
+        // The refresh selects the running variant; the one just renamed stays the selected one.
+        SelectedVariant = Variants.FirstOrDefault(v => v.Hash == renamed) ?? SelectedVariant;
     }
 
     [RelayCommand]
@@ -608,6 +622,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
 
     [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private string _editorText = "";
+    private string _editorStart = ""; // the live lua when the editor was opened
 
     /// <summary>Edit the LIVE lua (what Steam actually reads), not the selected variant. Editing a
     /// stored copy the user isn't running would be a confusing no-op.</summary>
@@ -615,7 +630,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     private void Edit()
     {
         if (ActiveGame is not { } game) return;
-        EditorText = _vault.ReadLiveText(game.AppId);
+        EditorText = _editorStart = _vault.ReadLiveText(game.AppId);
         IsEditing = true;
     }
 
@@ -784,6 +799,8 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
     [NotifyPropertyChangedFor(nameof(IsBrowseMode))]
     private bool _isSelectMode;
 
+    private long _pickingFor;
+
     /// <summary>Inverse of <see cref="IsSelectMode"/>, for collapsing the normal table.</summary>
     public bool IsBrowseMode => !IsSelectMode;
 
@@ -868,6 +885,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
         // gives us the appid the default destination is built from.
         if (ActiveGame is not { } game) return;
 
+        _pickingFor = game.AppId;
         foreach (var old in DepotPicks) old.PropertyChanged -= OnPickChanged;
 
         // Read once per picker open rather than cached: Steam's language can change without this app
@@ -1091,7 +1109,7 @@ public partial class BuildsViewModel : PagedListViewModel<LuaTileViewModel>, IGa
 
     // ── Depot / DLC breakdown (moved here from the Manage flyout) ───
 
-    [ObservableProperty] private bool _isLoadingDepots;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(HasNoDepotMatches))] private bool _isLoadingDepots;
     [ObservableProperty] private string? _depotError;
 
     /// <summary>True while inspecting a build that ISN'T the one Steam is running. The switches still

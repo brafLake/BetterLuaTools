@@ -57,7 +57,8 @@ public class SteamAutoCrackService(
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private static bool CheckedRecently(long lastMs) =>
-        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs < (long)ToolCheckInterval.TotalMilliseconds;
+        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs is var age
+        && age >= 0 && age < (long)ToolCheckInterval.TotalMilliseconds; // negative: noted with the clock ahead
 
     // ── Runtime ──────────────────────────────────────────────────────
 

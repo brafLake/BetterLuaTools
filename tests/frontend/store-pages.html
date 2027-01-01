@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- luatools.js against a stand-in for the Steam store. Same use as bpm-pages.html, plus
+     -allow-file-access-from-files so the page can read the script. -->
+<html lang="en"><head><meta charset="utf-8"></head><body>
+<pre id="out"></pre>
+<div class="apphub_OtherSiteInfo" id="row"><a class="btnv6_blue_hoverfade btn_medium" href="#">Community Hub</a></div>
+<script>
+var out = document.getElementById("out");
+function check(name, ok) { out.textContent += (ok ? "ok   " : "FAIL ") + name + "\n"; }
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function q(s) { return document.querySelector(s); }
+
+// The address the script believes it is at.
+var here = { href: "", pathname: "/", hostname: "store.steampowered.com", search: "" };
+function go(path) { here.pathname = path; here.href = "https://store.steampowered.com" + path; window.dispatchEvent(new Event("popstate")); }
+var calls = [], has = {}, pads = [];
+Object.defineProperty(navigator, "getGamepads", { value: function () { return pads; } });
+window.Millennium = { callServerMethod: function (p, method, args) {
+  calls.push(method + ":" + (args && args.appid));
+  if (method === "HasLuaToolsForApp") return Promise.resolve(has[args.appid]);
+  return Promise.resolve(JSON.stringify({ success: true }));
+} };
+function removed() { return calls.filter(function (c) { return c.indexOf("DeleteLuaToolsForApp") === 0; }); }
+function yes(exists) { return { success: true, exists: exists }; }
+function click(sel) { var e = q(sel); if (e) e.click(); return !!e; }
+var REMOVE = "#lt-settings-remove-lua", CONFIRM = ".luatools-confirm-overlay .luatools-btn.primary", CANCEL = ".luatools-confirm-overlay [data-lt-close]";
+function shown(sel) { var e = q(sel); return !!e && e.style.display !== "none"; }
+async function menu() {
+  [].forEach.call(document.querySelectorAll(".luatools-overlay,.luatools-settings-overlay,.luatools-confirm-overlay,.luatools-alert-overlay"), function (e) { e.remove(); });
+  window.__LuaToolsOpenMenu(); await wait(1500);
+}
+async function load(big) {
+  window.__LUATOOLS_IS_BIG_PICTURE__ = big;
+  var text = await new Promise(function (r) { var x = new XMLHttpRequest(); x.open("GET", "../../frontend/luatools.js"); x.onload = function () { r(x.responseText); }; x.send(); });
+  new Function("__here", text.replace(/window\.location\b/g, "__here"))(here);
+}
+
+(async function () {
+  var big = location.hash === "#big";
+  has = { 1: yes(true), 2: yes(false), 3: yes(true) };
+  go("/app/1/");
+  await load(big); await wait(3000);
+
+  if (!big) {
+    await menu(); check("the menu offers Remove on an added game", shown(REMOVE));
+    go("/"); click(REMOVE); await wait(500); click(CONFIRM); await wait(500);
+    check("left for the store home before Remove: nothing is removed", removed().length === 0);
+    go("/app/1/"); await menu(); click(REMOVE); await wait(300); go("/search/"); click(CONFIRM); await wait(500);
+    check("left for the search during the question: nothing is removed", removed().length === 0);
+    go("/app/1/"); await menu(); click(REMOVE); await wait(300); go("/app/3/"); click(CONFIRM); await wait(500);
+    check("moved to another game during the question: nothing is removed", removed().length === 0);
+    go("/"); await wait(500); await menu(); check("no Remove on a page without a game", !shown(REMOVE));
+    go("/app/1/"); await menu(); click(REMOVE); await wait(300); click(CONFIRM); await wait(500);
+    check("stayed: that game is removed", removed().join() === "DeleteLuaToolsForApp:1");
+    await menu(); [].forEach.call(document.querySelectorAll(".luatools-settings-overlay,.luatools-alert-overlay"), function (e) { e.remove(); });
+
+    // A slow answer about game 2 lands after the store went to game 3.
+    var late; has[2] = new Promise(function (r) { late = r; });
+    go("/app/2/"); await wait(2500);
+    [].forEach.call(document.querySelectorAll(".luatools-button"), function (e) { e.remove(); });
+    go("/app/3/"); await wait(2500);
+    check("no Add button on an added game", !q(".luatools-button"));
+    late(yes(false)); await wait(1500);
+    check("a late answer about the previous game does not add one", !q(".luatools-button"));
+    has[4] = yes(false); go("/app/4/"); await wait(2500);
+    check("Add button on a game that is not added", !!q(".luatools-button"));
+  } else {
+    pads = [{ id: "pad", index: 0, buttons: [], axes: [0, 0, 0, 0] }];
+    var ev = new Event("gamepadconnected"); ev.gamepad = pads[0]; window.dispatchEvent(ev);
+    var box = document.createElement("div"); box.className = "luatools-overlay"; box.style.cssText = "position:fixed;inset:0";
+    box.innerHTML = '<button id="a">a</button><input id="b"><button id="c">c</button>'; document.body.appendChild(box);
+    var tab = function (back) {
+      var e = new KeyboardEvent("keydown", { key: "Tab", shiftKey: back, bubbles: true, cancelable: true });
+      document.activeElement.dispatchEvent(e); return document.activeElement.id;
+    };
+    q("#a").focus();
+    var way = [tab(), tab(), tab(), tab(true), tab(true), tab(true)].join("");
+    check("Tab and Shift+Tab go round the popup with a controller: " + way, way === "bcacba");
+  }
+  out.textContent += "END\n";
+})().catch(function (e) { check("stopped: " + (e && e.stack || e), false); });
+</script></body></html>

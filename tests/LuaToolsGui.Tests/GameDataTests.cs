@@ -1,6 +1,9 @@
 ﻿using System.IO;
+using System.Reflection;
 using System.Text.Json.Nodes;
+using LuaToolsGui.Services;
 using LuaToolsGui.Services.GameData;
+using LuaToolsGui.ViewModels;
 using SAM.Game;
 using Xunit;
 
@@ -509,6 +512,86 @@ public class GameDataTests : IDisposable
         Assert.Empty(_steamCalls);
     }
 
+    // ── The page ─────────────────────────────────────────────────────
+
+    [Fact]
+    public void ARoundedNumberNobodyTouchedIsNotAChange()
+    {
+        var row = new StatRowViewModel(new StatInfo(3, "distance", "Distance", true, 1.23456, false, false));
+        Assert.False(row.IsDirty);
+        row.Text = "2";
+        Assert.True(row.IsDirty);
+        row.Commit();
+        Assert.False(row.IsDirty);
+    }
+
+    private static object? Call(object target, string method, params object?[] args) =>
+        target.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(target, args);
+
+    private static void Set(object target, string field, object? value) =>
+        target.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
+
+    [Fact]
+    public void ASaveThatEndsAfterAnotherGameWasOpenedLeavesItsChangesUnsaved()
+    {
+        WriteUser();
+        var page = new GameToolsViewModel(null!, null!, Service(), null!, null!, new ToastService(), null!);
+        var other = new LuaTileViewModel(App, "", default, "other", false);
+        Set(page, "_activeGame", other);
+        Call(page, "ShowStats", Service().Load(App));
+        page.Achievements[0].Unlocked = true;
+        page.Stats[0].Text = "5";
+
+        var saved = Edit(new() { ["WIN"] = true }, new() { ["kills"] = 4 });
+        var done = new StatsSaveResult(StatsSaveOutcome.SavedLive);
+        Call(page, "HandleSave", new LuaTileViewModel(1, "", default, "first", false), saved, done);
+        Assert.True(page.Achievements[0].IsDirty);
+
+        Call(page, "HandleSave", other, saved, done); // the number was changed again after saving 4
+        Assert.False(page.Achievements[0].IsDirty);
+        Assert.True(page.Stats[0].IsDirty);
+    }
+
+    [Fact]
+    public void NothingOfTheGameBeforeCanBeSavedIntoTheNewOne()
+    {
+        WriteUser();
+        var page = new GameToolsViewModel(null!, null!, Service(), null!, null!, new ToastService(), null!);
+        Set(page, "_activeGame", new LuaTileViewModel(App, "", default, "first", false));
+        Call(page, "ShowStats", Service().Load(App));
+        Set(page, "_originalMinutes", 60);
+        page.Achievements[0].Unlocked = true;
+        page.PlaytimeHours = "9";
+        Assert.True(page.SaveStatsCommand.CanExecute(null) && page.SavePlaytimeCommand.CanExecute(null));
+
+        page.ActiveGame = new LuaTileViewModel(1, "", default, "second", false);
+
+        Assert.False(page.SaveStatsCommand.CanExecute(null));
+        Assert.False(page.SavePlaytimeCommand.CanExecute(null));
+        Assert.Empty(page.Achievements);
+    }
+
+    [Fact]
+    public void AnAchievementListedTwiceDoesNotStopTheSave()
+    {
+        Sec("<root>", Sec(App.ToString(), Sec("stats",
+            Sec("1", Str("type", "achievements"), Sec("bits", Ach(0, "WIN", "Winner"), Ach(1, "WIN", "Winner")))
+        ))).SaveAsBinary(Path.Combine(StatsDir, $"UserGameStatsSchema_{App}.bin"));
+        Assert.Equal(StatsSaveOutcome.SavedToFile, Service().SaveToFile(App, Edit(new() { ["WIN"] = true })).Outcome);
+    }
+
+    [Fact]
+    public void RoundedHoursNobodyTouchedAreNotAChange()
+    {
+        var page = new GameToolsViewModel(null!, null!, Service(), null!, null!, null!, null!);
+        Set(page, "_originalMinutes", 100);
+        Set(page, "_shownHours", "1.7");
+        page.PlaytimeHours = "1.7";
+        Assert.False(page.PlaytimeDirty);
+        page.PlaytimeHours = "2.5";
+        Assert.True(page.PlaytimeDirty);
+    }
+
     // ── Playtime ─────────────────────────────────────────────────────
 
     private const string LocalConfig =
@@ -549,5 +632,21 @@ public class GameDataTests : IDisposable
         string updated = PlaytimeService.SetMinutes(LocalConfig, 570, 30)!;
         Assert.Equal(30, PlaytimeService.GetMinutes(updated, 570));
         Assert.Equal(86, PlaytimeService.GetMinutes(updated, 730));
+    }
+
+    /// <summary>For a CloudRedirect game its own copy is the one the game gets, so a value has to be there too.</summary>
+    [Fact]
+    public void Save_CloudRedirectGame_WritesTheStatValuesToItsCopy()
+    {
+        WriteUser(Sec("2", Int("data", 1)), Sec("3", Flt("data", 1f)));
+        MakeCloudRedirectGame("{\"stats\":[{\"id\":2,\"value\":1,\"merge\":1}]}");
+
+        Service().SaveToFile(App, Edit(stats: new() { ["kills"] = -9, ["distance"] = 3.25 }));
+
+        var stats = JsonNode.Parse(File.ReadAllText(CrFile))!["stats"]!.AsArray();
+        Assert.Equal(2, stats.Count);
+        Assert.Equal(unchecked((uint)-9), stats[0]!["value"]!.GetValue<uint>());
+        Assert.Equal(1, stats[0]!["merge"]!.GetValue<int>());
+        Assert.Equal(BitConverter.SingleToUInt32Bits(3.25f), stats[1]!["value"]!.GetValue<uint>());
     }
 }
