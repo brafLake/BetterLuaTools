@@ -172,9 +172,10 @@ public class LuaVault
     }
 
     /// <summary>
-    /// Loose &lt;appid&gt;_&lt;buildid&gt;.lua files sitting directly in stplug-in. Steam only ever reads
-    /// &lt;appid&gt;.lua, so these are INERT where they are. Dropping one in the folder does nothing until
-    /// it's applied. Surfacing them lets the Builds page offer builds the user already has on disk.
+    /// Loose &lt;appid&gt;_&lt;buildid&gt;.lua files sitting directly in stplug-in. The unlocker reads every .lua
+    /// there, these after &lt;appid&gt;.lua, so beside it their pins win over the build that was chosen.
+    /// Surfacing them lets the Builds page offer builds the user already has on disk; see
+    /// <see cref="StoreLooseBuildLuas"/>.
     /// </summary>
     public IEnumerable<(long AppId, string BuildId, string Path)> EnumerateLooseBuildLuas()
     {
@@ -198,12 +199,31 @@ public class LuaVault
                 Capture(appId, path, LuaVariantKind.Build, buildId);
     }
 
+    /// <summary>Move the loose build-named luas of a game out of Steam's reach, into the vault, where they can
+    /// still be chosen. One that could not be stored stays. Returns the files taken out.</summary>
+    public IReadOnlyList<string> StoreLooseBuildLuas(long appId)
+    {
+        var moved = new List<string>();
+        foreach (var (id, buildId, path) in EnumerateLooseBuildLuas().ToList())
+        {
+            if (id != appId || Capture(appId, path, LuaVariantKind.Build, buildId) is not { } stored
+                || !File.Exists(VariantPath(appId, stored.Hash))) continue;
+            try
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+                moved.Add(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* next time */ }
+        }
+        return moved;
+    }
+
     /// <summary>
     /// Make a stored build live when the game has NO &lt;appid&gt;.lua at all, and return it.
     /// <para>
-    /// Dropping &lt;appid&gt;_&lt;buildid&gt;.lua into stplug-in does nothing on its own. Steam only reads
-    /// &lt;appid&gt;.lua, so a game in that state is loading nothing, and applying the build is plainly what
-    /// putting the file there meant. Deliberately does NOTHING when a live lua already exists: silently
+    /// With only a &lt;appid&gt;_&lt;buildid&gt;.lua in stplug-in, that build is plainly what the person meant to
+    /// run, and the rest of the program looks for &lt;appid&gt;.lua. Deliberately does NOTHING when a live lua already exists: silently
     /// swapping which version of a game the user runs is not a decision to make on their behalf.
     /// </para>
     /// </summary>
@@ -240,7 +260,7 @@ public class LuaVault
         try
         {
             string path = VariantPath(appId, hash);
-            return File.Exists(path) ? File.ReadAllText(path) : "";
+            return File.Exists(path) ? LuaEditor.ReadText(path) : "";
         }
         catch { return ""; }
     }
@@ -251,7 +271,7 @@ public class LuaVault
         try
         {
             string? path = LivePath(appId);
-            return path is not null && File.Exists(path) ? File.ReadAllText(path) : "";
+            return path is not null && File.Exists(path) ? LuaEditor.ReadText(path) : "";
         }
         catch { return ""; }
     }
@@ -316,6 +336,34 @@ public class LuaVault
         {
             return null; // the vault is a convenience. A failure here must never break an install
         }
+    }
+
+    /// <summary>
+    /// Keep the live lua before something adds to it. The Default slot follows the live file, so only a
+    /// preset survives the rewrite. False when it could not be stored.
+    /// </summary>
+    public bool KeepAsPreset(long appId, string label)
+    {
+        if (LivePath(appId) is not { } live || Capture(appId, live, LuaVariantKind.Preset) is not { } kept)
+            return false;
+        try
+        {
+            lock (_gate)
+            {
+                File.Copy(live, VariantPath(appId, kept.Hash), overwrite: true);
+                var index = LoadIndex(appId);
+                int i = index.Variants.FindIndex(v => v.Hash == kept.Hash);
+                if (i < 0) return false;
+                var v = index.Variants[i];
+                if (v.Kind != LuaVariantKind.Build)
+                    index.Variants[i] = v with { Kind = LuaVariantKind.Preset, Label = v.Label ?? label };
+                index.EditBaseHash = null; // an unsaved edit is kept now, and the rewrite is no part of it
+                SaveIndex(appId, index);
+            }
+        }
+        catch { return false; }
+        VaultChanged?.Invoke(appId);
+        return true;
     }
 
     /// <summary>
@@ -439,10 +487,14 @@ public class LuaVault
             // sitting there was an unsaved working copy this is its only chance to be kept. "the Builds
             // page probably refreshed and synced already" is not a guarantee to hang a destructive
             // overwrite on. Core variant so the whole swap raises one VaultChanged, not two.
+            // That skips an edit not yet saved to its build, which gets an entry of its own.
             SyncDefaultFromLiveCore(appId);
+            if (GetEditBase(appId) is not null && File.Exists(live) && GetVariants(appId).All(v => v.Hash != HashFile(live))
+                && !KeepAsPreset(appId, $"{Resources.Strings.Builds_Meta_Unsaved} {DateTime.Now:g}")) return false;
 
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.Copy(source, live, overwrite: true);
+            AtomicFile.AllowReplace(live);
+            AtomicFile.Copy(source, live);
             StampNow(live);
             SetEditBase(appId, null); // live matches a stored variant again, no pending edit
             VaultChanged?.Invoke(appId);
@@ -459,7 +511,8 @@ public class LuaVault
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(live)!);
-            File.WriteAllText(live, text);
+            AtomicFile.AllowReplace(live);
+            AtomicFile.WriteAllBytes(live, LuaEditor.ToBytes(text, IsAnsiFile(live)));
             StampNow(live);
             VaultChanged?.Invoke(appId);
             return true;
@@ -476,9 +529,24 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            File.WriteAllBytes(tmp, LuaEditor.ToBytes(text, IsAnsiFile(LivePath(appId))));
             var variant = Capture(appId, tmp, LuaVariantKind.Preset);
             if (variant is null) return null;
+
+            // Same bytes as the Default: that slot follows the live file, so it has to become a preset to be kept.
+            if (variant.Kind == LuaVariantKind.Default)
+            {
+                lock (_gate)
+                {
+                    var index = LoadIndex(appId);
+                    int i = index.Variants.FindIndex(v => v.Hash == variant.Hash);
+                    if (i < 0) return null;
+                    variant = index.Variants[i] with { Kind = LuaVariantKind.Preset, CapturedAt = DateTime.UtcNow };
+                    index.Variants[i] = variant;
+                    SaveIndex(appId, index);
+                }
+                VaultChanged?.Invoke(appId);
+            }
 
             SetEditBase(appId, null); // the edit now has a home of its own
             if (!string.IsNullOrWhiteSpace(label))
@@ -491,6 +559,9 @@ public class LuaVault
         catch { return null; }
         finally { try { File.Delete(tmp); } catch { /* best effort */ } }
     }
+
+    private static bool IsAnsiFile(string? path) =>
+        path is not null && File.Exists(path) && LuaEditor.IsAnsi(File.ReadAllBytes(path));
 
     // ── In-place editing ────────────────────────────────────────────
 
@@ -527,7 +598,7 @@ public class LuaVault
         string tmp = Path.Combine(Path.GetTempPath(), $"luavault_{Guid.NewGuid():N}.lua");
         try
         {
-            File.WriteAllText(tmp, text);
+            File.WriteAllBytes(tmp, LuaEditor.ToBytes(text, IsAnsiFile(VariantPath(appId, oldHash))));
             string newHash = HashFile(tmp);
 
             LuaVariant result;
@@ -559,7 +630,8 @@ public class LuaVault
                     index.Variants[i] = result;
                 }
 
-                index.EditBaseHash = null; // live now matches a stored variant again
+                // Only the edited variant's own pending edit ends here: the live lua may be an edit of another.
+                if (index.EditBaseHash == oldHash) index.EditBaseHash = null;
                 SaveIndex(appId, index);
 
                 if (newHash != oldHash) DeleteVariantFile(appId, oldHash);
@@ -643,6 +715,8 @@ public class LuaVault
     {
         try
         {
+            // A stored copy of a read-only file is read-only too, and Steam's could not be written again.
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
             var now = DateTime.Now;
             File.SetCreationTime(path, now);
             File.SetLastWriteTime(path, now);
@@ -652,22 +726,25 @@ public class LuaVault
 
     private VaultIndex LoadIndex(long appId)
     {
+        string path = IndexPath(appId);
+        // Present but unreadable → fall back to the .bak rather than starting empty, which a later
+        // save would then make permanent.
+        return ReadIndex(path) ?? ReadIndex(path + ".bak") ?? new VaultIndex { AppId = appId };
+    }
+
+    private static VaultIndex? ReadIndex(string path)
+    {
         try
         {
-            string path = IndexPath(appId);
-            if (File.Exists(path) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) is { } loaded)
-                return loaded;
-
-            // Present but unreadable → fall back to the .bak rather than starting empty, which a later
-            // save would then make permanent.
-            string bak = path + ".bak";
-            if (File.Exists(bak) &&
-                JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(bak), JsonOpts) is { } fromBak)
-                return fromBak;
+            return File.Exists(path) ? JsonSerializer.Deserialize<VaultIndex>(File.ReadAllText(path), JsonOpts) : null;
         }
-        catch { /* fall through to a fresh index */ }
-        return new VaultIndex { AppId = appId };
+        catch (JsonException)
+        {
+            // Set aside, so the next save cannot copy the damaged file over the good .bak.
+            try { File.Move(path, path + ".corrupt", overwrite: true); } catch { /* best effort */ }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>

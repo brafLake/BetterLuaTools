@@ -72,6 +72,8 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Bladeren als gast</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Aangemeld</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam nu herstarten? Dit sluit Steam en alle actieve games en start het daarna opnieuw.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Er draait een game. Sluit die en probeer het opnieuw.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows heeft geen toestemming gegeven, dus de knoppen van BetterLuaTools verschijnen niet in Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Instellingen</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>ACCOUNT</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALGEMEEN</value></data>
@@ -113,11 +115,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Altijd Cloudflare gebruiken</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Alleen systeem-DNS gebruiken</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>OVER</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Zoeken naar updates…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Update klaar</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Versie {0} is gedownload. Start opnieuw om de update af te ronden, of hij wordt geïnstalleerd wanneer je LuaTools sluit.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Deze build kan zichzelf niet bijwerken. Installeer LuaTools via lua.tools om updates te krijgen.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Versie {0} is gedownload. Start opnieuw om de update af te ronden, of hij wordt geïnstalleerd wanneer je BetterLuaTools sluit.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Deze build kan zichzelf niet bijwerken. Installeer BetterLuaTools via GitHub om updates te krijgen.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Hulpmiddelen</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Kies links een game om de depots, prestaties, statistieken, startopties en speeltijd te beheren.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Prestaties</value></data>
@@ -126,7 +128,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Basisgame</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Prestaties zoeken</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Geen prestaties komen overeen met je zoekopdracht.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam heeft de prestatielijst van deze game nog niet gedownload. Open Steam en kom terug, dan haalt LuaTools hem op.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam heeft de prestatielijst van deze game nog niet gedownload. Open Steam en kom terug, dan haalt BetterLuaTools hem op.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Prestatielijst ophalen bij Steam…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Kon de prestatielijst niet van Steam ophalen ({0}). Klik op Vernieuwen om het opnieuw te proberen.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Er is geen Steam-aanmelding gevonden op deze pc.</value></data>
@@ -164,7 +166,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Taal gewijzigd</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Herstart de app om de nieuwe taal toe te passen.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Nu herstarten</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Welkom bij LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Welkom bij BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua's aan boord</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Pluginstatus</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Onlangs toegevoegd</value></data>
@@ -178,7 +180,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Geen modus geselecteerd</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Modus · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Modus</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Wissel de backend die wordt gebruikt om met LuaTools toegevoegde games te ontgrendelen — slechts één tegelijk actief.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Wissel de backend die wordt gebruikt om met BetterLuaTools toegevoegde games te ontgrendelen — slechts één tegelijk actief.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Controleren op updates</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>ACTIEF</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>AANBEVOLEN</value></data>
@@ -203,13 +205,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Ingeschakeld — herstart Steam om toe te passen.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Uitgeschakeld — herstart Steam om toe te passen.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Bijgewerkt — herstart Steam om toe te passen.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Welkom bij de LuaTools-app!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Welkom bij de BetterLuaTools-app!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Meld je aan om het toevoegen van games en fixes te ontgrendelen.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Aangemeld ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Aanbevolen instellingen toepassen</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Modus: BetterSteamTools · FastFetch aan</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Installeer onze beroemde plug-in</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Voegt de knop "Add via LuaTools" toe aan Steam-winkelpagina's.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Voegt de knop "Add via BetterLuaTools" toe aan Steam-winkelpagina's.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Ja, graag</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Nee, bedankt</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Aan de slag!</value></data>
@@ -394,24 +396,28 @@ Dit verwijdert de .lua-bestanden uit Steam\config\stplug-in.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Vervangen</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>OPSTARTEN</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Starten met Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Start LuaTools automatisch wanneer Windows opstart.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Start BetterLuaTools automatisch wanneer Windows opstart.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimaliseren naar systeemvak</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Houd LuaTools actief in het systeemvak wanneer u het venster sluit, in plaats van af te sluiten. Dubbelklik op het pictogram om te herstellen.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>LuaTools openen</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Houd BetterLuaTools actief in het systeemvak wanneer u het venster sluit, in plaats van af te sluiten. Dubbelklik op het pictogram om te herstellen.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>BetterLuaTools openen</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Afsluiten</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatisch downloaden van de eerste beschikbare bron</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Geen beschikbare bronnen gevonden voor dit spel</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· via {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>LuaTools-plug-in</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>De LuaTools Steam-plugin! — Gebruikt nu LuaLoader in plaats van Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>lokale kopie</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam is bijgewerkt en deze versie wordt nog niet ondersteund, dus toegevoegde games kunnen voorlopig verdwijnen. BetterLuaTools blijft controleren en laat het weten zodra het klaar is.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>De nieuwe Steam-versie wordt nu ondersteund. Herstart Steam om je toegevoegde games terug te krijgen.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools is bijgewerkt. Klik hier om Steam opnieuw te starten en af te ronden. Anders gebeurt dit de volgende keer dat je Steam opent.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools-plug-in</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>De BetterLuaTools Steam-plugin! — Gebruikt nu LuaLoader in plaats van Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Status</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Update beschikbaar</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Geïnstalleerde versie</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Loader (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium gedetecteerd — LuaTools draait ernaast. Bij installatie wordt de eigen kopie van deze plug-in van Millennium uitgeschakeld, zodat alleen LuaLoader injecteert.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium gedetecteerd — BetterLuaTools draait ernaast. Bij installatie wordt de eigen kopie van deze plug-in van Millennium uitgeschakeld, zodat alleen LuaLoader injecteert.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader wordt in je Steam-map geïnstalleerd. Deze app werkt als backend — als je hem via het systeemvak sluit, werkt de plugin niet meer!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Installeren</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Bijwerken</value></data>
@@ -442,7 +448,7 @@ Dit verwijdert de .lua-bestanden uit Steam\config\stplug-in.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Hashverificatie van {0} mislukt.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip bevatte geen public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Belangrijke functies</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Voegt een knop 'Add via LuaTools' toe aan Steam-winkelpagina's</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Voegt een knop 'Add via BetterLuaTools' toe aan Steam-winkelpagina's</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Werkt zichzelf automatisch bij</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Werkt met of zonder Millennium</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…of sleep een SteamDB-/Steam-winkellink hierheen om die game toe te voegen.</value></data>
@@ -495,7 +501,7 @@ Dit verwijdert de .lua-bestanden uit Steam\config\stplug-in.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Opstartopties</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Steams app-cache wordt gelezen…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam heeft nog geen gegevens in de cache voor deze game. Start Steam één keer op en probeer het opnieuw.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steams app-cache heeft een indeling die deze versie niet begrijpt ({0}). Werk LuaTools bij.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steams app-cache heeft een indeling die deze versie niet begrijpt ({0}). Werk BetterLuaTools bij.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Kon Steams app-cache niet lezen. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Elke opstartoptie heeft een uitvoerbaar bestand nodig.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Toevoegen</value></data>
@@ -511,7 +517,7 @@ Dit verwijdert de .lua-bestanden uit Steam\config\stplug-in.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Alleen bij bezit van de DLC (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Installatiepad: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Origineel herstellen</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Zet de opstartopties terug die Steam meeleverde, voordat LuaTools ze wijzigde.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Zet de opstartopties terug die Steam meeleverde, voordat BetterLuaTools ze wijzigde.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Oorspronkelijke opstartopties herstellen?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Hiermee worden de opstartopties teruggezet zoals Steam ze had en worden je wijzigingen verworpen. Steam wordt afgesloten en opnieuw geopend. Doorgaan?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Deze game is niet gewijzigd, dus er valt niets te herstellen.</value></data>
@@ -651,6 +657,7 @@ Annuleren - doorgaan met downloaden</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Geen registratie dat deze fix is toegepast. Mogelijk is hij al teruggedraaid.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fix kan niet veilig worden teruggedraaid</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} is gewijzigd sinds deze fix is toegepast, dus herstellen zou die wijzigingen overschrijven. Als je er een andere fix overheen hebt toegepast, draai die dan eerst terug. {1} bestand(en) getroffen.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Bestanden die na de fix zijn gewijzigd, zijn behouden zoals ze zijn: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Fix gedeeltelijk teruggedraaid</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} bestand(en) konden niet worden hersteld. Sluit de game en probeer opnieuw.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +672,47 @@ Annuleren - doorgaan met downloaden</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Dat is geen LuaCloud-sleutel. Kopieer hem van lua.tools/cloud; hij begint met lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Log eerst in bij LuaTools, of plak je sleutel van lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud is ingesteld. Herstart Steam om te beginnen met synchroniseren.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 gratis downloads/dag · optionele fallback)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Optionele tweede bron voor manifests en .lua-downloads. Klik op de Discord-link hieronder, log in (je moet lid zijn van Ryuu's Discord-server), kopieer de auth_key van generator.ryuu.lol/api en plak hem hier. Gratis plan: 50 downloads/dag; de regels en voorwaarden van Ryuu gelden.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Plak je auth_key</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Provider (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools eerst, Ryuu's Manifest als fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu's Manifest eerst, lua.tools als fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Ryuu's Manifest nooit gebruiken</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Verbinden met Discord en auth_key kopiëren</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — je tweede downloadoptie</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Gratis back-up voor manifests en .lua-bestanden (+50 gratis downloads/dag)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Klik op Verbinden met Discord (word lid van Ryuu's Discord-server indien nodig) en log in.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Kopieer de auth_key van generator.ryuu.lol/api en plak hem in Instellingen &gt; Ryuu's Manifest (direct onder Account).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Kies de modus: lua.tools eerst met Ryuu-fallback (aanbevolen), Ryuu eerst of nooit gebruiken.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Als lua.tools de limiet van 25/dag bereikt, gebruikt BetterLuaTools automatisch Ryuu's Manifest als je een sleutel hebt. Het gratis Ryuu-plan staat 50 downloads/dag toe onder Ryuu's voorwaarden. Optioneel — altijd uit te schakelen.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Verbinden met Discord &amp; auth_key kopiëren</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Instellingen openen</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Begrepen</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nieuwe DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nieuwe DLC's</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC's installeren</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>De nieuwe lijst voor {0} downloaden?
+
+{1}
+
+Dit gebruikt een van de downloads van vandaag.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC's toegevoegd aan {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>De bron heeft de nieuwe DLC voor {0} nog niet. Er is niets veranderd.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>De nieuwe lijst kon niet worden gedownload. Er is niets veranderd.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Een toegepaste fix zet de versie van dit spel vast. Draai de fix terug om de DLC's bij te werken.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Voor dit spel loopt al een download.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Vóór de DLC-update ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· ontgrendeld</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· uitgeschakeld</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· ontbreekt</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alle DLC's zijn al ontgrendeld.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Niet toegevoegd: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Deze DLC's van {0} weer inschakelen?
+
+{1}
+
+Er wordt geen download gebruikt.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Toegevoegd op {0}</value></data>
 </root>

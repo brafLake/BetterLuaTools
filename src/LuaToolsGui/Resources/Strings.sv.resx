@@ -72,6 +72,8 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Bläddrar som gäst</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Inloggad</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starta om Steam nu? Detta stänger Steam och alla spel som körs och startar sedan om det.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Ett spel körs. Stäng det och försök igen.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows gav inte behörighet, så BetterLuaTools-knapparna visas inte i Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Inställningar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALLMÄNT</value></data>
@@ -113,11 +115,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Använd alltid Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Använd endast systemets DNS</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>OM</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Söker efter uppdateringar…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Uppdatering klar</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Version {0} är nedladdad. Starta om för att slutföra uppdateringen, annars installeras den när du stänger LuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Den här versionen kan inte uppdatera sig själv. Installera LuaTools från lua.tools för att få uppdateringar.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Version {0} är nedladdad. Starta om för att slutföra uppdateringen, annars installeras den när du stänger BetterLuaTools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Den här versionen kan inte uppdatera sig själv. Installera BetterLuaTools från GitHub för att få uppdateringar.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Verktyg</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Välj ett spel till vänster för att hantera dess depåer, prestationer, statistik, startalternativ och speltid.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Prestationer</value></data>
@@ -126,7 +128,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Grundspel</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Sök prestationer</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Inga prestationer matchar sökningen.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam har inte laddat ned spelets prestationslista ännu. Öppna Steam och kom tillbaka, så hämtar LuaTools den.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam har inte laddat ned spelets prestationslista ännu. Öppna Steam och kom tillbaka, så hämtar BetterLuaTools den.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Hämtar prestationslistan från Steam…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Kunde inte hämta prestationslistan från Steam ({0}). Tryck på Uppdatera för att försöka igen.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Ingen Steam-inloggning hittades på den här datorn.</value></data>
@@ -164,7 +166,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Språk ändrat</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Starta om appen för att tillämpa det nya språket.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Starta om nu</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Välkommen till LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Välkommen till BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua-filer ombord</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Tilläggsstatus</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Nyligen tillagda</value></data>
@@ -178,7 +180,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Inget läge valt</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Läge · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Läge</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Byt den backend som används för att låsa upp spel som lagts till med LuaTools — bara ett aktivt åt gången.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Byt den backend som används för att låsa upp spel som lagts till med BetterLuaTools — bara ett aktivt åt gången.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Sök efter uppdateringar</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>AKTIV</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>REKOMMENDERAS</value></data>
@@ -203,13 +205,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Aktiverat — starta om Steam för att tillämpa.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Inaktiverat — starta om Steam för att tillämpa.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Uppdaterat — starta om Steam för att tillämpa.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Välkommen till LuaTools-appen!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Välkommen till BetterLuaTools-appen!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Logga in för att låsa upp att lägga till spel och fixar.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Inloggad ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Tillämpa rekommenderade inställningar</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Läge: BetterSteamTools · FastFetch på</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Installera vårt berömda plugin</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Lägger till knappen "Add via LuaTools" på Steams butikssidor.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Lägger till knappen "Add via BetterLuaTools" på Steams butikssidor.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Ja tack</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Nej tack</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Nu kör vi!</value></data>
@@ -394,24 +396,28 @@ Detta raderar .lua-filerna från Steam\config\stplug-in.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Ersätt</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>UPPSTART</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Starta med Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Starta LuaTools automatiskt när Windows startar.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Starta BetterLuaTools automatiskt när Windows startar.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimera till systemfältet</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>När du stänger fönstret, låt LuaTools fortsätta köras i systemfältet i stället för att avsluta. Dubbelklicka på ikonen för att återställa.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>Öppna LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>När du stänger fönstret, låt BetterLuaTools fortsätta köras i systemfältet i stället för att avsluta. Dubbelklicka på ikonen för att återställa.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Öppna BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Avsluta</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatisk nedladdning från första tillgängliga källan</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Inga tillgängliga källor hittades för detta spel</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· via {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>LuaTools-tillägg</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>LuaTools Steam-tillägget! — Använder nu LuaLoader istället för Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>lokal kopia</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam har uppdaterats och den här versionen stöds inte ännu, så tillagda spel kan försvinna tills vidare. BetterLuaTools fortsätter att kontrollera och säger till när det är klart.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Den nya Steam-versionen stöds nu. Starta om Steam för att få tillbaka dina tillagda spel.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools har uppdaterats. Klicka här för att starta om Steam och slutföra. Annars slutförs det nästa gång du öppnar Steam.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools-tillägg</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam-tillägget! — Använder nu LuaLoader istället för Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Status</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Uppdatering tillgänglig</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Installerad version</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Laddare (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium upptäcktes — LuaTools körs vid sidan av det. Installationen inaktiverar Milleniums egen kopia av det här tillägget så att bara LuaLoader injicerar.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium upptäcktes — BetterLuaTools körs vid sidan av det. Installationen inaktiverar Milleniums egen kopia av det här tillägget så att bara LuaLoader injicerar.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader installeras i din Steam-mapp. Den här appen fungerar som backend — om du stänger den från aktivitetsfältet slutar tillägget att fungera!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Installera</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Uppdatera</value></data>
@@ -442,7 +448,7 @@ Detta raderar .lua-filerna från Steam\config\stplug-in.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Hashverifiering av {0} misslyckades.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip innehöll inte public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Viktiga funktioner</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Lägger till en “Add via LuaTools”-knapp på Steams butikssidor</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Lägger till en “Add via BetterLuaTools”-knapp på Steams butikssidor</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Uppdaterar sig själv automatiskt</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Fungerar med eller utan Millennium</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…eller dra hit en SteamDB-/Steam-butikslänk för att lägga till det spelet.</value></data>
@@ -495,7 +501,7 @@ Detta raderar .lua-filerna från Steam\config\stplug-in.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Startalternativ</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Läser Steams appcache…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam har ännu ingen cachad information om det här spelet. Starta Steam en gång och försök igen.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steams appcache har ett format som den här versionen inte förstår ({0}). Uppdatera LuaTools.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steams appcache har ett format som den här versionen inte förstår ({0}). Uppdatera BetterLuaTools.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Kunde inte läsa Steams appcache. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Varje startalternativ behöver en körbar fil.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Lägg till</value></data>
@@ -511,7 +517,7 @@ Detta raderar .lua-filerna från Steam\config\stplug-in.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Endast om DLC ägs (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Installationssökväg: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Återställ original</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Återställer de startalternativ Steam levererade, innan LuaTools ändrade dem.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Återställer de startalternativ Steam levererade, innan BetterLuaTools ändrade dem.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Återställa de ursprungliga startalternativen?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Detta återställer startalternativen som Steam hade dem och kastar dina ändringar. Steam stängs och öppnas igen. Fortsätta?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Det här spelet har inte ändrats, så det finns inget att återställa.</value></data>
@@ -651,6 +657,7 @@ Avbryt - fortsätt hämta</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Ingen notering om att den här korrigeringen tillämpats. Den kan redan vara ångrad.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fixen kan inte återställas säkert</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} har ändrats sedan den här fixen tillämpades, så en återställning skulle skriva över de ändringarna. Om du tillämpat en annan fix ovanpå, återställ den först. {1} fil(er) påverkas.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Filer som ändrats efter korrigeringen behölls som de är: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Korrigering delvis ångrad</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} fil(er) kunde inte återställas. Stäng spelet och försök igen.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +672,47 @@ Avbryt - fortsätt hämta</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Det där är ingen LuaCloud-nyckel. Kopiera den från lua.tools/cloud; den börjar med lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Logga in på LuaTools först, eller klistra in din nyckel från lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud är konfigurerat. Starta om Steam för att börja synkronisera.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 gratis nedladdningar/dag · valfri reserv)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Valfri andra källa för manifest och .lua-nedladdningar. Klicka på Discord-länken nedan, logga in (du måste vara med i Ryuus Discord-server), kopiera auth_key från generator.ryuu.lol/api och klistra in det här. Gratisplan: 50 nedladdningar/dag; Ryuus egna gränser och villkor gäller.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Klistra in din auth_key</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Leverantör (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools först, Ryuu's Manifest som reserv</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu's Manifest först, lua.tools som reserv</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Använd aldrig Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Anslut med Discord och kopiera auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — ditt andra nedladdningsval</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Gratis reserv för manifest och .lua-filer (+50 gratis nedladdningar/dag)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Klicka på Anslut med Discord (gå med i Ryuus Discord-server vid behov) och logga in.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Kopiera auth_key från generator.ryuu.lol/api och klistra in det i Inställningar &gt; Ryuu's Manifest (precis under Konto).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Välj läge: lua.tools först med Ryuu-reserv (rekommenderat), Ryuu först eller aldrig.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>När lua.tools når gränsen 25/dag använder BetterLuaTools automatiskt Ryuu's Manifest om du har en nyckel. Ryuus gratisplan tillåter 50 nedladdningar/dag enligt Ryuus villkor. Valfritt — kan stängas av när som helst.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Anslut med Discord och kopiera auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Öppna inställningar</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Uppfattat</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 ny DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} nya DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Installera DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Ladda ner den nya listan för {0}?
+
+{1}
+
+Det använder en av dagens nedladdningar.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC tillagda i {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Källan har inte den nya DLC:n för {0} än. Inget har ändrats.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Den nya listan kunde inte laddas ner. Inget har ändrats.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>En tillämpad fix låser spelets version. Ångra fixen för att uppdatera DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>En nedladdning pågår redan för det här spelet.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Före DLC-uppdateringen ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· upplåst</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· avstängd</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· saknas</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Alla DLC är redan upplåsta.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Inte tillagda: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Slå på de här DLC:erna till {0} igen?
+
+{1}
+
+Ingen nedladdning används.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Tillagt {0}</value></data>
 </root>

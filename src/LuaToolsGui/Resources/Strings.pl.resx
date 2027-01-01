@@ -72,6 +72,8 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Przeglądanie jako gość</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Zalogowano</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Uruchomić ponownie Steam teraz? Spowoduje to zamknięcie Steam i wszystkich uruchomionych gier, a następnie ponowne uruchomienie.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Gra jest uruchomiona. Zamknij ją i spróbuj ponownie.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>System Windows nie udzielił zgody, więc przyciski BetterLuaTools nie pojawią się w Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ustawienia</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>OGÓLNE</value></data>
@@ -113,11 +115,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Zawsze używaj Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Używaj tylko systemowego DNS</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>O APLIKACJI</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Sprawdzanie aktualizacji…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Aktualizacja gotowa</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Wersja {0} została pobrana. Uruchom ponownie, aby dokończyć aktualizację, lub zostanie zainstalowana po zamknięciu LuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Ta kompilacja nie może się sama zaktualizować. Zainstaluj LuaTools z lua.tools, aby otrzymywać aktualizacje.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Wersja {0} została pobrana. Uruchom ponownie, aby dokończyć aktualizację, lub zostanie zainstalowana po zamknięciu BetterLuaTools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Ta kompilacja nie może się sama zaktualizować. Zainstaluj BetterLuaTools z GitHub, aby otrzymywać aktualizacje.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Narzędzia</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Wybierz grę po lewej, aby zarządzać jej depotami, osiągnięciami, statystykami, opcjami uruchamiania i czasem gry.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Osiągnięcia</value></data>
@@ -126,7 +128,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Gra podstawowa</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Szukaj osiągnięć</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Brak osiągnięć pasujących do wyszukiwania.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam nie pobrał jeszcze listy osiągnięć tej gry. Otwórz Steam i wróć, a LuaTools ją pobierze.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam nie pobrał jeszcze listy osiągnięć tej gry. Otwórz Steam i wróć, a BetterLuaTools ją pobierze.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Pobieranie listy osiągnięć ze Steam…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Nie udało się pobrać listy osiągnięć ze Steam ({0}). Kliknij Odśwież, aby spróbować ponownie.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Na tym komputerze nie znaleziono logowania do Steam.</value></data>
@@ -164,7 +166,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Zmieniono język</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Uruchom ponownie aplikację, aby zastosować nowy język.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Uruchom ponownie teraz</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Witamy w LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Witamy w BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua na pokładzie</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Stan wtyczki</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Ostatnio dodane</value></data>
@@ -178,7 +180,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Nie wybrano trybu</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Tryb · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Tryb</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Przełącz backend używany do odblokowywania gier dodanych za pomocą LuaTools — tylko jeden aktywny naraz.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Przełącz backend używany do odblokowywania gier dodanych za pomocą BetterLuaTools — tylko jeden aktywny naraz.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Sprawdź aktualizacje</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>AKTYWNY</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>POLECANE</value></data>
@@ -203,13 +205,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Włączono — uruchom ponownie Steam, aby zastosować.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Wyłączono — uruchom ponownie Steam, aby zastosować.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Zaktualizowano — uruchom ponownie Steam, aby zastosować.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Witaj w aplikacji LuaTools!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Witaj w aplikacji BetterLuaTools!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Zaloguj się, aby odblokować dodawanie gier i poprawek.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Zalogowano ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Zastosuj zalecane ustawienia</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Tryb: BetterSteamTools · FastFetch włączony</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Zainstaluj naszą słynną wtyczkę</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Dodaje przycisk „Add via LuaTools” do stron sklepu Steam.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Dodaje przycisk „Add via BetterLuaTools” do stron sklepu Steam.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Tak, poproszę</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Nie, dziękuję</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Zaczynajmy!</value></data>
@@ -394,24 +396,28 @@ Spowoduje to usunięcie plików .lua z Steam\config\stplug-in.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Zastąp</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>URUCHAMIANIE</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Uruchamiaj z systemem Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Automatycznie uruchamiaj LuaTools przy starcie systemu Windows.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Automatycznie uruchamiaj BetterLuaTools przy starcie systemu Windows.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimalizuj do zasobnika systemowego</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Po zamknięciu okna pozostaw LuaTools działające w zasobniku systemowym zamiast kończyć program. Kliknij dwukrotnie ikonę, aby przywrócić.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>Otwórz LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Po zamknięciu okna pozostaw BetterLuaTools działające w zasobniku systemowym zamiast kończyć program. Kliknij dwukrotnie ikonę, aby przywrócić.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Otwórz BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Zakończ</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatyczne pobieranie z pierwszego dostępnego źródła</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Nie znaleziono dostępnych źródeł dla tej gry</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· przez {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>Wtyczka LuaTools</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>Wtyczka LuaTools do Steam! — Teraz używa LuaLoader zamiast Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>kopia lokalna</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam został zaktualizowany, a ta wersja nie jest jeszcze obsługiwana, więc dodane gry mogą na razie zniknąć. BetterLuaTools sprawdza to dalej i da znać, gdy będzie gotowe.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Nowa wersja Steam jest już obsługiwana. Uruchom ponownie Steam, aby odzyskać dodane gry.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools został zaktualizowany. Kliknij tutaj, aby ponownie uruchomić Steam i dokończyć. W przeciwnym razie nastąpi to przy następnym uruchomieniu Steam.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>Wtyczka BetterLuaTools</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>Wtyczka BetterLuaTools do Steam! — Teraz używa LuaLoader zamiast Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Stan</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Dostępna aktualizacja</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Zainstalowana wersja</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Loader (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Wykryto Millennium — LuaTools działa obok niego. Instalacja wyłącza kopię tej wtyczki należącą do Millennium, aby wstrzykiwał tylko LuaLoader.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Wykryto Millennium — BetterLuaTools działa obok niego. Instalacja wyłącza kopię tej wtyczki należącą do Millennium, aby wstrzykiwał tylko LuaLoader.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader instaluje się w folderze Steam. Ta aplikacja działa jako backend — jeśli zamkniesz ją z zasobnika, wtyczka przestanie działać!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Zainstaluj</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Aktualizuj</value></data>
@@ -442,7 +448,7 @@ Spowoduje to usunięcie plików .lua z Steam\config\stplug-in.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Weryfikacja skrótu {0} nie powiodła się.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip nie zawierał public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Ważne funkcje</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Dodaje przycisk „Add via LuaTools” na stronach sklepu Steam</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Dodaje przycisk „Add via BetterLuaTools” na stronach sklepu Steam</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Automatycznie się aktualizuje</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Działa z Millennium lub bez niego</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…albo przeciągnij tu link do SteamDB / sklepu Steam, aby dodać tę grę.</value></data>
@@ -495,7 +501,7 @@ Spowoduje to usunięcie plików .lua z Steam\config\stplug-in.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Opcje uruchamiania</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Odczytywanie pamięci podręcznej aplikacji Steam…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam nie ma jeszcze zapisanych informacji o tej grze. Uruchom Steam raz i spróbuj ponownie.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Pamięć podręczna aplikacji Steam ma format, którego ta wersja nie rozumie ({0}). Zaktualizuj LuaTools.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Pamięć podręczna aplikacji Steam ma format, którego ta wersja nie rozumie ({0}). Zaktualizuj BetterLuaTools.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Nie udało się odczytać pamięci podręcznej aplikacji Steam. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Każda opcja uruchamiania wymaga pliku wykonywalnego.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Dodaj</value></data>
@@ -511,7 +517,7 @@ Spowoduje to usunięcie plików .lua z Steam\config\stplug-in.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Tylko przy posiadanym DLC (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Ścieżka instalacji: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Przywróć oryginalne</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Przywraca opcje uruchamiania dostarczone przez Steam, sprzed zmian LuaTools.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Przywraca opcje uruchamiania dostarczone przez Steam, sprzed zmian BetterLuaTools.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Przywrócić oryginalne opcje uruchamiania?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Spowoduje to przywrócenie opcji uruchamiania takich, jakie miał Steam, i odrzucenie twoich zmian. Steam zostanie zamknięty i otwarty ponownie. Kontynuować?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Ta gra nie była zmieniana, więc nie ma czego przywracać.</value></data>
@@ -651,6 +657,7 @@ Anuluj - kontynuuj pobieranie</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Brak zapisu o zastosowaniu tej poprawki. Mogła już zostać cofnięta.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Nie można bezpiecznie cofnąć poprawki</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>Plik {0} zmienił się od zastosowania tej poprawki, więc przywrócenie nadpisałoby te zmiany. Jeśli zastosowano na wierzchu inną poprawkę, cofnij najpierw ją. Dotyczy {1} plik(ów).</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Pliki zmienione po zastosowaniu poprawki pozostawiono bez zmian: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Poprawka cofnięta częściowo</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>Nie udało się przywrócić {0} plików. Zamknij grę i spróbuj ponownie.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +672,47 @@ Anuluj - kontynuuj pobieranie</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>To nie jest klucz LuaCloud. Skopiuj go z lua.tools/cloud; zaczyna się od lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Najpierw zaloguj się do LuaTools albo wklej klucz z lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud jest skonfigurowany. Uruchom ponownie Steam, aby rozpocząć synchronizację.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 darmowych pobrań/dzień · opcjonalny fallback)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Klucz auth_key Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Opcjonalne drugie źródło manifestów i plików .lua. Kliknij link Discord poniżej, zaloguj się (musisz należeć do serwera Discord Ryuu), skopiuj auth_key z generator.ryuu.lol/api i wklej go tutaj. Darmowy plan: 50 pobrań/dzień; obowiązują limity i warunki Ryuu.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Wklej swój auth_key</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Dostawca (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>najpierw lua.tools, Ryuu's Manifest jako fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>najpierw Ryuu's Manifest, lua.tools jako fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Nigdy nie używaj Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Połącz z Discordem i skopiuj auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — twoja druga opcja pobierania</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Darmowa kopia zapasowa manifestów i plików .lua (+50 darmowych pobrań/dzień)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Kliknij Połącz z Discordem (w razie potrzeby dołącz do serwera Discord Ryuu) i zaloguj się.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Skopiuj auth_key z generator.ryuu.lol/api i wklej go w Ustawienia &gt; Ryuu's Manifest (tuż pod Konto).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Wybierz tryb: najpierw lua.tools z fallbackiem Ryuu (zalecany), najpierw Ryuu lub nigdy nie używaj.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Gdy lua.tools osiągnie limit 25/dzień, BetterLuaTools automatycznie użyje Ryuu's Manifest, jeśli masz klucz. Darmowy plan Ryuu pozwala na 50 pobrań/dzień na jego warunkach. Opcjonalne — można wyłączyć w każdej chwili.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Połącz z Discordem i skopiuj auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Otwórz ustawienia</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Rozumiem</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 nowe DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>Nowe DLC: {0}</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Zainstaluj DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Pobrać nową listę dla {0}?
+
+{1}
+
+Zużyje to jedno z dzisiejszych pobrań.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC dodane do {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Źródło nie ma jeszcze nowego DLC dla {0}. Nic się nie zmieniło.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Nie udało się pobrać nowej listy. Nic się nie zmieniło.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Zastosowana poprawka blokuje wersję gry. Cofnij ją, aby zaktualizować DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Dla tej gry trwa już pobieranie.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Przed aktualizacją DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· odblokowane</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· wyłączone</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· brakuje</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Wszystkie DLC są już odblokowane.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Pominięte: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Włączyć ponownie te DLC gry {0}?
+
+{1}
+
+Nie zużywa to pobrania.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Dodano {0}</value></data>
 </root>

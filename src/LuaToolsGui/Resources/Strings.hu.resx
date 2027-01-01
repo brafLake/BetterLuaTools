@@ -72,6 +72,8 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Böngészés vendégként</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Bejelentkezve</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Újraindítod most a Steamet? Ez bezárja a Steamet és az összes futó játékot, majd újraindítja.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Egy játék fut. Zárd be, és próbáld újra.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>A Windows nem adott engedélyt, ezért a BetterLuaTools gombjai nem jelennek meg a Steamben.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Beállítások</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>FIÓK</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ÁLTALÁNOS</value></data>
@@ -113,11 +115,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Mindig a Cloudflare használata</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Csak a rendszer DNS-e</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>NÉVJEGY</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Frissítések keresése…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>A frissítés kész</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>A(z) {0} verzió letöltődött. Indítsd újra a frissítés befejezéséhez, vagy a LuaTools bezárásakor települ.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Ez a build nem tudja frissíteni önmagát. A frissítésekhez telepítsd a LuaTools-t a lua.tools oldalról.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>A(z) {0} verzió letöltődött. Indítsd újra a frissítés befejezéséhez, vagy a BetterLuaTools bezárásakor települ.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Ez a build nem tudja frissíteni önmagát. A frissítésekhez telepítsd a BetterLuaTools-t a GitHub oldalról.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Eszközök</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Válassz bal oldalt egy játékot a tárolói, eredményei, statisztikái, indítási beállításai és játékideje kezeléséhez.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Eredmények</value></data>
@@ -126,7 +128,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Alapjáték</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Eredmények keresése</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Nincs a keresésnek megfelelő eredmény.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>A Steam még nem töltötte le a játék eredménylistáját. Nyisd meg a Steamet, és gyere vissza, a LuaTools lekéri.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>A Steam még nem töltötte le a játék eredménylistáját. Nyisd meg a Steamet, és gyere vissza, a BetterLuaTools lekéri.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Eredménylista lekérése a Steamből…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Nem sikerült lekérni az eredménylistát a Steamről ({0}). Kattints a Frissítésre az újrapróbáláshoz.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Ezen a gépen nem található Steam-bejelentkezés.</value></data>
@@ -164,7 +166,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Nyelv megváltozott</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Indítsd újra az alkalmazást az új nyelv alkalmazásához.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Újraindítás most</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Üdvözöl a LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Üdvözöl a BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Hozzáadott Luák</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Bővítmény állapota</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Nemrég hozzáadott</value></data>
@@ -178,7 +180,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Nincs kiválasztott mód</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Mód · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Mód</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Váltsd át a LuaTools-szal hozzáadott játékok feloldásához használt háttérrendszert — egyszerre csak egy aktív.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Váltsd át a BetterLuaTools-szal hozzáadott játékok feloldásához használt háttérrendszert — egyszerre csak egy aktív.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Frissítések keresése</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>AKTÍV</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>AJÁNLOTT</value></data>
@@ -203,13 +205,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Bekapcsolva — indítsd újra a Steamet az alkalmazáshoz.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Kikapcsolva — indítsd újra a Steamet az alkalmazáshoz.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Frissítve — indítsd újra a Steamet az alkalmazáshoz.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Üdvözlünk a LuaTools alkalmazásban!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Üdvözlünk a BetterLuaTools alkalmazásban!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Jelentkezz be a játékok és javítások hozzáadásának feloldásához.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Bejelentkezve ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Ajánlott beállítások alkalmazása</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Mód: BetterSteamTools · FastFetch bekapcsolva</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Híres bővítményünk telepítése</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Hozzáadja az „Add via LuaTools” gombot a Steam áruház oldalaihoz.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Hozzáadja az „Add via BetterLuaTools” gombot a Steam áruház oldalaihoz.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Igen, kérem</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Nem, köszönöm</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Vágjunk bele!</value></data>
@@ -394,24 +396,28 @@ Ez törli a .lua fájlokat a Steam\config\stplug-in mappából.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Csere</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>INDÍTÁS</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Indítás a Windowsszal</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>A LuaTools automatikus indítása a Windows indulásakor.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>A BetterLuaTools automatikus indítása a Windows indulásakor.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Kicsinyítés a tálcára</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Az ablak bezárásakor a LuaTools maradjon futva a tálca értesítési területén, kilépés helyett. A visszaállításhoz kattintson duplán az ikonra.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>LuaTools megnyitása</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Az ablak bezárásakor a BetterLuaTools maradjon futva a tálca értesítési területén, kilépés helyett. A visszaállításhoz kattintson duplán az ikonra.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>BetterLuaTools megnyitása</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Kilépés</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Automatikus letöltés az első elérhető forrásból</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Nem található elérhető forrás ehhez a játékhoz</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· innen: {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>LuaTools bővítmény</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>A LuaTools Steam bővítmény! — Mostantól LuaLoader a Shittenium helyett</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>helyi másolat</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>A Steam frissült, és ez a verzió még nem támogatott, ezért a hozzáadott játékok egyelőre eltűnhetnek. A BetterLuaTools tovább figyeli, és szól, amint kész.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Megérkezett az új Steam-verzió támogatása. Indítsd újra a Steamet, hogy visszakapd a hozzáadott játékokat.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>A BetterLuaTools frissült. Kattints ide a Steam újraindításához és a befejezéshez. Ellenkező esetben a Steam következő megnyitásakor fejeződik be.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools bővítmény</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>A BetterLuaTools Steam bővítmény! — Mostantól LuaLoader a Shittenium helyett</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Állapot</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Frissítés érhető el</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Telepített verzió</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Betöltő (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium észlelve — a LuaTools mellette fut. A telepítés letiltja e bővítmény Millennium-féle másolatát, hogy csak a LuaLoader injektáljon.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium észlelve — a BetterLuaTools mellette fut. A telepítés letiltja e bővítmény Millennium-féle másolatát, hogy csak a LuaLoader injektáljon.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>A LuaLoader a Steam mappájába települ. Ez az alkalmazás háttérként működik — ha a tálcáról bezárod, a bővítmény többé nem működik!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Telepítés</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Frissítés</value></data>
@@ -442,7 +448,7 @@ Ez törli a .lua fájlokat a Steam\config\stplug-in mappából.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>A(z) {0} hash-ellenőrzése sikertelen.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>A plugin.zip nem tartalmazta a public/luatools.js fájlt.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Fő funkciók</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>„Add via LuaTools” gombot ad a Steam áruház oldalaihoz</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>„Add via BetterLuaTools” gombot ad a Steam áruház oldalaihoz</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Automatikusan frissül</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Millenniummal és anélkül is működik</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…vagy húzz ide egy SteamDB / Steam áruház hivatkozást a játék hozzáadásához.</value></data>
@@ -495,7 +501,7 @@ Ez törli a .lua fájlokat a Steam\config\stplug-in mappából.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Indítási beállítások</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>A Steam alkalmazás-gyorsítótárának olvasása…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>A Steamnek még nincsenek gyorsítótárazott adatai erről a játékról. Indítsd el egyszer a Steamet, majd próbáld újra.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>A Steam alkalmazás-gyorsítótára olyan formátumú, amelyet ez a verzió nem ismer ({0}). Frissítsd a LuaToolsot.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>A Steam alkalmazás-gyorsítótára olyan formátumú, amelyet ez a verzió nem ismer ({0}). Frissítsd a BetterLuaToolsot.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Nem sikerült olvasni a Steam alkalmazás-gyorsítótárát. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Minden indítási beállításhoz kell egy futtatható fájl.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Hozzáadás</value></data>
@@ -511,7 +517,7 @@ Ez törli a .lua fájlokat a Steam\config\stplug-in mappából.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Csak a DLC birtokában (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Telepítési útvonal: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Eredeti visszaállítása</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Visszaállítja azokat az indítási beállításokat, amelyekkel a Steam érkezett, mielőtt a LuaTools módosította volna őket.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Visszaállítja azokat az indítási beállításokat, amelyekkel a Steam érkezett, mielőtt a BetterLuaTools módosította volna őket.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Visszaállítod az eredeti indítási beállításokat?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Ez visszaállítja az indítási beállításokat úgy, ahogy a Steamben voltak, és elveti a módosításaidat. A Steam bezárul, majd újra megnyílik. Folytatod?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Ez a játék nem lett módosítva, így nincs mit visszaállítani.</value></data>
@@ -651,6 +657,7 @@ Mégse - letöltés folytatása</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Nincs nyoma annak, hogy ezt a javítást alkalmazták volna. Lehet, hogy már visszavonták.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>A javítás nem vonható vissza biztonságosan</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>A(z) {0} megváltozott a javítás alkalmazása óta, ezért a visszaállítás felülírná ezeket a módosításokat. Ha másik javítást is alkalmaztál rá, előbb azt vond vissza. {1} fájl érintett.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>A javítás után megváltozott fájlok változatlanul maradtak: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>A javítás részben lett visszavonva</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} fájlt nem sikerült visszaállítani. Zárd be a játékot, és próbáld újra.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +672,47 @@ Mégse - letöltés folytatása</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Ez nem LuaCloud-kulcs. Másold ki a lua.tools/cloud oldalról; lc_ előtaggal kezdődik.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Előbb jelentkezz be a LuaToolsba, vagy illeszd be a kulcsod a lua.tools/cloud oldalról.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>A LuaCloud beállítva. Indítsd újra a Steamet a szinkronizálás elindításához.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 ingyenes letöltés/nap · opcionális tartalék)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Opcionális második forrás manifestekhez és .lua letöltésekhez. Kattints az alábbi Discord linkre, jelentkezz be (a Ryuu Discord szerverén kell lenned), másold ki a generator.ryuu.lol/api oldalon látható auth_key-t és illeszd be ide. Ingyenes csomag: 50 letöltés/nap; a Ryuu saját korlátai és feltételei érvényesek.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Illeszd be az auth_key-t</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Szolgáltató (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>először lua.tools, Ryuu's Manifest tartalékként</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>először Ryuu's Manifest, lua.tools tartalékként</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Soha ne használd a Ryuu's Manifestet</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Kapcsolódás Discorddal és auth_key másolása</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — a második letöltési lehetőséged</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Ingyenes biztonsági másolat manifestekhez és .lua fájlokhoz (+50 ingyenes letöltés/nap)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Kattints a Discorddal való kapcsolódásra (ha kell, lépj be a Ryuu Discord szerverére) és jelentkezz be.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Másold ki az auth_key-t a generator.ryuu.lol/api oldalról, és illeszd be a Beállítások &gt; Ryuu's Manifest alá (közvetlenül a Fiók alatt).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Válassz módot: először lua.tools Ryuu tartalékkal (ajánlott), először Ryuu vagy soha.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Amikor a lua.tools eléri a 25/nap limitet, a BetterLuaTools automatikusan a Ryuu's Manifestet használja, ha van kulcsod. A Ryuu ingyenes csomagja a saját feltételeivel 50 letöltést/nap enged. Opcionális — bármikor kikapcsolható.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Kapcsolódás Discorddal és auth_key másolása</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Beállítások megnyitása</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Értem</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 új DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} új DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC-k telepítése</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Letöltöd a(z) {0} új listáját?
+
+{1}
+
+Ez elhasznál egyet a mai letöltésekből.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>A(z) {0} játékhoz adott DLC-k: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>A forrásban még nincs meg a(z) {0} új DLC-je. Semmi sem változott.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Az új listát nem sikerült letölteni. Semmi sem változott.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Egy alkalmazott javítás rögzíti a játék verzióját. A DLC-k frissítéséhez vond vissza a javítást.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Ehhez a játékhoz már fut egy letöltés.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>A DLC-frissítés előtt ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· feloldva</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· kikapcsolva</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· hiányzik</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Minden DLC már fel van oldva.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Kimaradt: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Visszakapcsolod a(z) {0} ezen DLC-it?
+
+{1}
+
+Nem használ letöltést.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Hozzáadva: {0}</value></data>
 </root>
