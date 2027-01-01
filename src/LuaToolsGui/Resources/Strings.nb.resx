@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Logget inn</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starte Steam på nytt nå? Dette lukker Steam og alle spill som kjører, og starter det deretter på nytt.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Et spill kjører. Lukk det og prøv igjen.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ga ikke tillatelse, så BetterLuaTools-knappene vises ikke i Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Innstillinger</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENERELT</value></data>

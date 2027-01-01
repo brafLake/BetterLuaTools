@@ -67,6 +67,12 @@ public static class BetterLuaToolsBootstrap
     /// <summary>The bundled DLL is newer than the one in Steam, but replacing it was put off.</summary>
     public static bool SteamPatchPending { get; private set; }
 
+    /// <summary>Windows asked for permission in this run and the answer was no.</summary>
+    public static bool PermissionDeclined { get; private set; }
+
+    /// <summary>The same, at the moment it happens.</summary>
+    public static event Action? Declined;
+
     /// <summary>True when Steam was opened after this program, so it has only just started. A Steam that was
     /// already open when an update restarted us is in use: replacing its DLL waits.</summary>
     public static bool SteamJustOpened()
@@ -293,31 +299,20 @@ public static class BetterLuaToolsBootstrap
             return;
         }
 
-        Log("Steam needs the BetterSteamTools patch; launching elevated helper (UAC)...");
         string args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" -PayloadDir \"{bstSrc}\" -SteamDir \"{steamDir}\" -DataDir \"{AppDataRoot}\"";
-        var psi = new ProcessStartInfo("powershell.exe", args)
-        {
-            UseShellExecute = true,
-            Verb = "runas",
-            WindowStyle = ProcessWindowStyle.Hidden,
-            CreateNoWindow = true,
-            WorkingDirectory = Path.GetTempPath(),
-        };
+        // Steam lets every user of the PC write in its folder, so that it can update itself. Then there is
+        // nothing to ask Windows for, and no prompt that could be declined.
+        bool direct = CanChangeSteam(steamDir);
+        Log("Steam needs the BetterSteamTools patch; " + (direct ? "its folder is writable, no permission needed" : "launching elevated helper (UAC)..."));
         try
         {
-            using Process? proc = Process.Start(psi);
-            if (proc is null)
+            int? result = RunPatchHelper(args, elevated: !direct);
+            if (direct && result is 1)
             {
-                Log("elevated helper did not start");
-                return;
+                Log("it did not work without administrator; launching elevated helper (UAC)...");
+                result = RunPatchHelper(args, elevated: true);
             }
-            if (!proc.WaitForExit(180_000))
-            {
-                Log("elevated helper timed out; killing it");
-                try { proc.Kill(); } catch { }
-                return;
-            }
-            int code = proc.ExitCode;
+            if (result is not { } code) return;
             if (code == 0)
             {
                 if (state.SteamPatchDeclinedAt is not null)
@@ -347,11 +342,73 @@ public static class BetterLuaToolsBootstrap
             state.SteamPatchDeclinedAt = DateTimeOffset.UtcNow;
             SaveState(state);
             Log("UAC declined; Steam patch skipped for now (will retry after 12h)");
+            // Said right away, with a button: without our DLL nothing shows up in Steam, and nobody knew why.
+            SteamPatchPending = PermissionDeclined = true;
+            Declined?.Invoke();
         }
         catch (Exception ex)
         {
             Log("Steam patch helper exception: " + ex.Message);
         }
+    }
+
+    /// <summary>Runs patch-steam.ps1. Its exit code, or null when it did not start or did not finish.</summary>
+    private static int? RunPatchHelper(string args, bool elevated)
+    {
+        var psi = new ProcessStartInfo("powershell.exe", args)
+        {
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            CreateNoWindow = true,
+            WorkingDirectory = Path.GetTempPath(),
+        };
+        if (elevated) psi.Verb = "runas";
+        using Process? proc = Process.Start(psi);
+        if (proc is null)
+        {
+            Log("Steam patch helper did not start");
+            return null;
+        }
+        if (proc.WaitForExit(180_000)) return proc.ExitCode;
+        Log("Steam patch helper timed out; killing it");
+        try { proc.Kill(); } catch { }
+        return null;
+    }
+
+    /// <summary>True when our files can go into this Steam, and Steam can be closed for it, without an
+    /// administrator.</summary>
+    private static bool CanChangeSteam(string steamDir) => CanWrite(steamDir) && !SteamRunsAsAdministrator();
+
+    internal static bool CanWrite(string steamDir)
+    {
+        try
+        {
+            string probe = Path.Combine(steamDir, ".btl-" + Guid.NewGuid().ToString("N"));
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+            foreach (string name in new[] { "OpenSteamTool.dll", "dwmapi.dll", "opensteamtool.toml", "xinput1_4.dll" })
+            {
+                string path = Path.Combine(steamDir, name);
+                if (!File.Exists(path)) continue;
+                try { using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete); }
+                catch (IOException) { /* in use by Steam, which the helper closes: we do have access */ }
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool SteamRunsAsAdministrator()
+    {
+        foreach (var p in Process.GetProcessesByName("steam"))
+        {
+            using (p)
+            {
+                try { _ = p.SafeHandle; } // the access that closing it takes
+                catch (Win32Exception) { return true; }
+                catch { /* it just ended */ }
+            }
+        }
+        return false;
     }
 
     private static bool IsSteamPatched(string steamDir, string bstSrc)
@@ -553,7 +610,10 @@ public static class BetterLuaToolsBootstrap
             CreateNoWindow = true,
             WorkingDirectory = Path.GetTempPath(),
         };
-        if (!elevated) psi.Verb = "runas"; // UAC: consent lets the helper write to Program Files
+        string origin = Path.Combine(BackupSteamDir, "steam-dir.txt");
+        string? steamDir = pluginDir ?? (File.Exists(origin) ? File.ReadAllText(origin).Trim() : ResolveSteamDir());
+        if (!elevated && !(steamDir is not null && CanChangeSteam(steamDir)))
+            psi.Verb = "runas"; // UAC: consent lets the helper write to Program Files
         try
         {
             // Do not wait: the helper may stop/restart Steam and lives outside the app folder, which

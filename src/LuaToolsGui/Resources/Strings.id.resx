@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Sudah masuk</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Mulai ulang Steam sekarang? Ini akan menutup Steam dan semua gim yang berjalan, lalu menjalankannya kembali.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Sebuah game sedang berjalan. Tutup lalu coba lagi.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows tidak memberikan izin, jadi tombol BetterLuaTools tidak akan muncul di Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Pengaturan</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>AKUN</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>UMUM</value></data>

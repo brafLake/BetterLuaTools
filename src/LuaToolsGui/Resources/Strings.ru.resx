@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Выполнен вход</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Перезапустить Steam сейчас? Это закроет Steam и все запущенные игры, а затем запустит его заново.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Запущена игра. Закройте её и повторите попытку.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows не дала разрешения, поэтому кнопки BetterLuaTools не появятся в Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Настройки</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>АККАУНТ</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ОБЩЕЕ</value></data>

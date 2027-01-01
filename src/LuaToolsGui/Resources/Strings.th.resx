@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>เข้าสู่ระบบแล้ว</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>รีสตาร์ท Steam ตอนนี้ไหม? การดำเนินการนี้จะปิด Steam และเกมที่กำลังทำงานทั้งหมด แล้วเปิดใหม่อีกครั้ง</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>มีเกมกำลังทำงานอยู่ ปิดเกมแล้วลองอีกครั้ง</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ไม่ได้รับอนุญาต ปุ่มของ BetterLuaTools จึงจะไม่แสดงใน Steam</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>การตั้งค่า</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>บัญชี</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ทั่วไป</value></data>

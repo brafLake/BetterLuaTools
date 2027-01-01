@@ -181,12 +181,17 @@ try {
     if (-not (& $ours)) { if ($welcome) { Start-Process -FilePath $exe } else { Start-Process -FilePath $exe -ArgumentList '--minimized' } }
     if ($Migrate) {
         Assert-That (Wait-Until { (& $ours) -and @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
-        $seen = (Get-Content -LiteralPath (Join-Path $appData 'cache.json') -Raw | ConvertFrom-Json).OnboardingComplete
+        # The app deletes this file when there is nothing left in it to remember.
+        $cache = Join-Path $appData 'cache.json'
+        $seen = (Test-Path -LiteralPath $cache) -and (Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json).OnboardingComplete
         Assert-That (-not $seen) 'sem o plugin na Steam, as boas-vindas voltam a aparecer'
         $links = @(Get-ChildItem -Path ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter 'LuaTools*.lnk')
         $shell = New-Object -ComObject WScript.Shell
-        $targets = @($links | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
-        Assert-That ($targets.Count -gt 0 -and -not ($targets -ne $exe)) 'os atalhos do original abrem o nosso'
+        Write-Step "     atalhos do original: $($links.Count)"
+        Assert-That (Wait-Until {
+            $targets = @($links | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
+            $targets.Count -gt 0 -and -not ($targets -ne $exe)
+        } 30) 'os atalhos do original abrem o nosso'
     }
     Assert-That (Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:6767/has/480' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } } 240) 'o programa abriu e responde'
     foreach ($js in @('luatools.js', 'luatools-bpm.js')) {

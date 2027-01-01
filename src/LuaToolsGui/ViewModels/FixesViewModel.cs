@@ -351,12 +351,13 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         return await api.GetAllRyuuFixesAsync(cts.Token);
     }
 
-    /// <summary>online-fix.me has no list of games: it is asked for the opened one, by its name in Steam.</summary>
-    private async Task<List<DenuvoFix>> LoadOnlineFixesAsync(string appId)
+    /// <summary>online-fix.me has no list of games: it is asked for the opened one, by its name in Steam, or
+    /// the one in our list while it is not installed.</summary>
+    private async Task<List<DenuvoFix>> LoadOnlineFixesAsync(FixGameCardVm game)
     {
-        if (onlineFix is null || !long.TryParse(appId, out long id)) return [];
-        return await Task.Run(() => library.GetInstalledName(id)) is { } name
-            ? (await onlineFix.FindAsync(name, TimeSpan.FromSeconds(8)))?.ToList() ?? [] : [];
+        if (onlineFix is null || !long.TryParse(game.AppId, out long id)) return [];
+        string name = await Task.Run(() => library.GetInstalledName(id)) ?? game.Name;
+        return (await onlineFix.FindAsync(name, TimeSpan.FromSeconds(8)))?.ToList() ?? [];
     }
 
     [RelayCommand]
@@ -474,7 +475,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         try
         {
             var ryuuTask = LoadRyuuAsync();
-            var onlineTask = LoadOnlineFixesAsync(game.AppId);
+            var onlineTask = LoadOnlineFixesAsync(game);
             DenuvoFixesResponse? data = null;
             try { data = await api.GetDenuvoFixesAsync(game.AppId); }
             catch { /* the other fixes can still be shown */ }

@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Sesión iniciada</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>¿Reiniciar Steam ahora? Esto cierra Steam y cualquier juego en ejecución, y luego lo vuelve a abrir.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Hay un juego en ejecución. Ciérralo e inténtalo de nuevo.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows no ha dado permiso, así que los botones de BetterLuaTools no aparecerán en Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ajustes</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>CUENTA</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENERAL</value></data>

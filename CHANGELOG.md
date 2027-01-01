@@ -4,6 +4,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.9 - 2027-01-01
+
+### Changed
+
+- Windows is asked for permission only when the Steam folder really needs it. On most PCs the prompt no longer appears, on install or on updates.
+- When the permission is declined, the app says what will be missing and has a button to try again.
+
+### Fixed
+
+- The fixes from online-fix.me could be missing from the list when the site took a moment to answer, or while the game was not installed yet.
+
 ## v1.1.8 - 2027-01-01
 
 ### Fixed

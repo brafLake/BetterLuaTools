@@ -326,6 +326,25 @@ public partial class App : Application
         window.ShowInstallNotification(LuaToolsGui.Resources.Strings.Update_SteamPending, error: false, Click);
     }
 
+    /// <summary>Windows asked for permission and the answer was no: say what is missing because of it, with a
+    /// button to be asked again.</summary>
+    private void OfferPermission(MainWindow window)
+    {
+        void Retry()
+        {
+            if (SteamService.IsSteamRunning() && AppUpdateWatcher.GameRunning()) Show(LuaToolsGui.Resources.Strings.Steam_GameRunning);
+            else _ = Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true));
+        }
+        void Show(string text)
+        {
+            if (window.IsVisible)
+                _host.Services.GetRequiredService<ToastService>().ShowAction(
+                    "BetterLuaTools", text, LuaToolsGui.Resources.Strings.Downloads_Action_Retry, Retry, error: true);
+            else window.ShowInstallNotification(text, error: true, Retry);
+        }
+        Show(LuaToolsGui.Resources.Strings.Steam_PermissionDeclined);
+    }
+
     /// <summary>Set once startup is far enough to open links. Returns false when none was waiting.</summary>
     private Func<bool>? OpenPendingLinks;
 
@@ -689,7 +708,12 @@ public partial class App : Application
 
         // This copy was updated in the background and brought a new Steam DLL. Replacing it closes Steam, so
         // that waits for a click here or for the next time Steam opens. The welcome screen does it by itself.
-        if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
+        BetterLuaToolsBootstrap.Declined += () => Dispatcher.Invoke(() => OfferPermission(window));
+        if (BetterLuaToolsBootstrap.PermissionDeclined)
+        {
+            if (!main.Onboarding.IsOpen) OfferPermission(window); // that screen asks for it again
+        }
+        else if (BetterLuaToolsBootstrap.SteamPatchPending && !main.Onboarding.IsOpen)
             OfferSteamRestart(window, () => Task.Run(() => BetterLuaToolsBootstrap.ApplyPendingSteamPatch(askedByUser: true)));
 
         var watcher = _host.Services.GetRequiredService<AppUpdateWatcher>();

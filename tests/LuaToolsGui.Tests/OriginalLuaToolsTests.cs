@@ -89,6 +89,25 @@ public class OriginalLuaToolsTests
     }
 
     [Fact]
+    public void PermissionIsAskedOnlyWhenSteamsFolderNeedsIt()
+    {
+        using var dir = new TempDir();
+        string dll = dir.File("dwmapi.dll");
+        File.WriteAllText(dll, "x");
+        Assert.True(BetterLuaToolsBootstrap.CanWrite(dir.Path));
+        using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.True(BetterLuaToolsBootstrap.CanWrite(dir.Path)); // loaded by a Steam that is open
+        Assert.Equal([dll], Directory.GetFileSystemEntries(dir.Path)); // nothing left behind
+
+        File.SetAttributes(dll, FileAttributes.ReadOnly);
+        Assert.False(BetterLuaToolsBootstrap.CanWrite(dir.Path));
+        File.SetAttributes(dll, FileAttributes.Normal);
+        Assert.False(BetterLuaToolsBootstrap.CanWrite(dir.File("missing")));
+        Assert.False(BetterLuaToolsBootstrap.CanWrite(Environment.GetFolderPath(Environment.SpecialFolder.System))
+            && !Environment.IsPrivilegedProcess); // a folder of Windows itself
+    }
+
+    [Fact]
     public void TheShortcutsOfTheOriginalOpenOursAndGoBack()
     {
         using var dir = new TempDir();

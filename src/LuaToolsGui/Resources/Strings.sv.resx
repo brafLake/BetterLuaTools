@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Inloggad</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starta om Steam nu? Detta stänger Steam och alla spel som körs och startar sedan om det.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Ett spel körs. Stäng det och försök igen.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows gav inte behörighet, så BetterLuaTools-knapparna visas inte i Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Inställningar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALLMÄNT</value></data>

@@ -1218,7 +1218,24 @@
       if (state.fixes && state.fixes.length) openFixPicker();
       else openAlert(T("fixNone"));
     }
-    rpc("GetGameFixes", { appid: appid }, 8000).then(
+    var asked = Date.now();
+    function ask() {
+      return rpc("GetGameFixes", { appid: appid }, 8000).then(function (res) {
+        // One provider has not answered yet. The dialog does not grow once it is open, so what is
+        // missing now would stay missing: ask again for a moment before showing it.
+        var p = null;
+        try {
+          p = parse(res);
+        } catch (_) {}
+        if (!p || p.partial !== true || dismissed || !targetStillCurrent() || Date.now() - asked > 6000) return res;
+        return new Promise(function (again) {
+          setTimeout(again, 300);
+        }).then(ask).catch(function () {
+          return res;
+        });
+      });
+    }
+    ask().then(
       function (res) {
         done();
         if (!targetStillCurrent()) return;

@@ -88,6 +88,30 @@ test('a failed reply for the previous desktop game cannot open the cached picker
   assert.equal(f.state.fixBusy, null);
 });
 
+test('the picker waits for the provider that has not answered yet', async () => {
+  const f = fixture();
+  f.button.click();
+  f.resolve({ success: true, partial: true, fixes: [{ id: 'lua' }] });
+  await settle();
+  assert.deepEqual(f.dialogs, []);
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(f.calls.length, 2);
+  f.resolve({ success: true, partial: false, fixes: [{ id: 'lua' }, { id: 'onlinefix:A/a.rar' }] });
+  await settle();
+  assert.deepEqual(f.dialogs, ['picker']);
+  assert.equal(f.state.fixes.length, 2);
+});
+
+test('the picker opens with what there is when the second answer fails', async () => {
+  const f = fixture();
+  f.button.click();
+  f.resolve({ success: true, partial: true, fixes: [{ id: 'lua' }] });
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  f.reject(new Error('offline'));
+  await settle();
+  assert.deepEqual(f.dialogs, ['picker']);
+});
+
 test('a reply for the current desktop game still opens its picker', async () => {
   const f = fixture();
   f.button.click();

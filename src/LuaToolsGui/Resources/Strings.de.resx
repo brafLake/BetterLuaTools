@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Angemeldet</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam jetzt neu starten? Dadurch werden Steam und alle laufenden Spiele geschlossen und anschließend neu gestartet.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Ein Spiel läuft. Beende es und versuche es erneut.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows hat keine Berechtigung erteilt, daher erscheinen die BetterLuaTools-Schaltflächen nicht in Steam.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Einstellungen</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALLGEMEIN</value></data>

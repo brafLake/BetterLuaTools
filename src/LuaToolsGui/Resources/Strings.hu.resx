@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Bejelentkezve</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Újraindítod most a Steamet? Ez bezárja a Steamet és az összes futó játékot, majd újraindítja.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Egy játék fut. Zárd be, és próbáld újra.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>A Windows nem adott engedélyt, ezért a BetterLuaTools gombjai nem jelennek meg a Steamben.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Beállítások</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>FIÓK</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ÁLTALÁNOS</value></data>

@@ -23,9 +23,9 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
   missing (`--framework net8-x64-desktop`, same as the official LuaTools setup), as long as the
   machine can download the runtime from Microsoft. The portable zip needs the runtime already
   installed (or run the Setup once).
-- No administrator rights are needed to install or to run BetterLuaTools. Administrator approval
-  (UAC) is needed **once** to patch Steam's BetterSteamTools files (Steam lives under Program Files),
-  and again when uninstalling to restore them.
+- No administrator rights are needed to install or to run BetterLuaTools. Steam
+  normally lets every user write in its folder. Only when it does not, Windows asks for administrator
+  approval (UAC) to patch Steam's BetterSteamTools files, and again when uninstalling to restore them.
 - No game may be running on Steam while the Steam patch or its restore is applied.
 
 ---
@@ -48,7 +48,7 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
      settings folder, backend port `127.0.0.1:6767` and single-instance mutex;
    - checks Steam's `OpenSteamTool.dll`, `dwmapi.dll` and `opensteamtool.toml`. If they are not our
      patched DLLs (or `[update] enabled = false` is missing), it runs
-     `btl\patch-steam.ps1` **elevated** (one UAC prompt):
+     `btl\patch-steam.ps1` (**elevated**, with one UAC prompt, only if the Steam folder is not writable):
      - backups the original files to
        `%APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original` (if a file did not exist in
        Steam, an `.absent` marker is written so uninstall removes our copy);
@@ -57,7 +57,8 @@ No official LuaTools or BetterSteamTools archive is downloaded or bundled.
        stays desktop);
      - if another unlocker's `xinput1_4.dll` is there (SteamTools), moves it to the backup;
      - if a game is running, the patch is deferred to the next launch;
-     - if the UAC prompt is declined, the app still starts (without hot-add) and retries after 12 h.
+     - if the UAC prompt is declined, the app still starts (without hot-add), says what is missing with a
+       button to try again, and retries by itself after 12 h.
    - All bootstrapping messages go to `%APPDATA%\LuaToolsGui\betterluatools.log` and the script's
      own lines use the `[patch-steam]` prefix in the same file.
 4. Later launches just compare hashes: if Steam still has our DLLs and the TOML updater is off,
@@ -99,7 +100,7 @@ BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to i
    Start Menu shortcuts. It updates itself from the same feed as the installed copy: the `Update.exe`
    next to `BetterLuaTools.exe` replaces `current\` in the folder you extracted. Settings and caches live in
    `%APPDATA%\LuaToolsGui`, and the **same first-launch bootstrap** runs: `bpm-mod` frontends are
-   deployed and the Steam BetterSteamTools patch is applied (one UAC prompt) exactly as in section 2.
+   deployed and the Steam BetterSteamTools patch is applied exactly as in section 2.
    `luatools://` links open the installed copy when there is one; the portable copy takes them only
    when no other copy that still exists has them.
 4. To remove a portable copy, **first** uninstall the store plugin in the program (nothing else removes
@@ -121,7 +122,7 @@ BetterLuaTools is closed. Uninstalling BetterLuaTools gives everything back to i
    - removes `luatools.js` / `luatools-bpm.js` from `%APPDATA%\LuaToolsGui\bpm-mod` (and the folder if
      empty);
    - copies `restore-steam.ps1` to `%LOCALAPPDATA%\BetterLuaTools-uninstall` and launches it
-     **elevated** (UAC) detached, because Velopack removes `%LOCALAPPDATA%\BetterLuaTools` right
+     detached (**elevated** only if the Steam folder is not writable), because Velopack removes `%LOCALAPPDATA%\BetterLuaTools` right
      after the hook returns. The helper:
      - closes Steam if it is running. With a game open it waits for the game to close, up to 4 hours;
      - restores the original `OpenSteamTool.dll` and `dwmapi.dll` from backup, or removes them if they
@@ -221,7 +222,7 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
   `opensteamtool.toml` gets `[update] enabled = false`. `UnlockerService` recognizes this patched
   build and never offers the upstream "update" (which would overwrite it) or downloads the official
   BST over it. If a Steam/BetterSteamTools update replaces the DLLs anyway, the next BetterLuaTools
-  launch detects the hash mismatch and re-applies the patch (one UAC prompt).
+  launch detects the hash mismatch and re-applies the patch.
 
 ---
 
@@ -230,7 +231,7 @@ required to use lua.tools, luavault and fixcache; Ryuu is an optional, separate 
 | Symptom | What to do |
 | --- | --- |
 | Add/Remove works but the game does not appear/install without restarting Steam | The hot-add patch is not active. Open `%APPDATA%\LuaToolsGui\betterluatools.log` (search `[patch-steam]`): usually the UAC prompt was declined, a game was running, or Steam's files changed. Restart BetterLuaTools with Steam closed (or no game running) and accept the UAC prompt, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage) (it needs `-PayloadDir`, the `btl\bst` folder next to the app). |
-| `betterluatools.log` says UAC declined | The app remembers the refusal for 12 h. Relaunch after that, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage). |
+| `betterluatools.log` says UAC declined | Click the button of the app's notice to be asked again. Without it, the app remembers the refusal for 12 h: relaunch after that, or run the helper by hand as in [section 8](#8-advanced-manual-helper-usage). |
 | Steam's window/mode changed after the patch | The helper relaunches Steam in the same mode; if it was closed, Steam is not started (it loads the DLLs next time you open it). If the mode does not match, start Steam with `steam://open/bigpicture` or from its desktop shortcut. |
 | Game installed only a tiny size / `missing executable` (e.g. GTA Vice City DE) | This was caused by the old bare `?file_type=lua` Ryuu response (commented pins, no manifests) and is fixed: remove the broken install and add the game again; BetterLuaTools now installs Ryuu's manifest ZIP (`?file_type=manifest`). |
 | `Invalid content configuration` / 0 usable depots after a hot-add | Wait up to ~90 s (self-heal) or use **Restart Steam** on the game page. |

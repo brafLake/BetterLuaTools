@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Giriş yapıldı</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam şimdi yeniden başlatılsın mı? Bu, Steam'i ve çalışan tüm oyunları kapatır, ardından yeniden başlatır.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Bir oyun çalışıyor. Kapatıp tekrar deneyin.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows izin vermedi, bu yüzden BetterLuaTools düğmeleri Steam'de görünmeyecek.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ayarlar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>HESAP</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENEL</value></data>

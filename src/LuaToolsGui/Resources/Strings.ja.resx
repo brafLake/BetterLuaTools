@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>ログイン済み</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>今すぐSteamを再起動しますか？Steamと実行中のすべてのゲームを終了してから、再び起動します。</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>ゲームが実行中です。終了してからもう一度お試しください。</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows の許可が得られなかったため、BetterLuaTools のボタンは Steam に表示されません。</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>アカウント</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>一般</value></data>

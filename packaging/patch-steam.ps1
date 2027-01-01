@@ -4,7 +4,7 @@
     Steam and disables the BST self-updater in opensteamtool.toml.
 
     Called by the app on launch (and from the Portable build) when the Steam folder does not yet
-    match the bundled DLLs. Runs elevated (UAC) because Steam lives under Program Files.
+    match the bundled DLLs. Runs elevated (UAC) only when the Steam folder is not writable for the user.
     - Backs up the original OpenSteamTool.dll / dwmapi.dll / opensteamtool.toml to
       %APPDATA%\LuaToolsGui\betterluatools-backup\steam-bst-original (persistent across app updates;
       used by restore-steam.ps1 on uninstall).

@@ -32,10 +32,10 @@
 | `BetterLuaTools-<version>-full.nupkg`、`RELEASES`、`releases.win.json` | 应用自带更新器使用的 Velopack feed |
 
 1. 从最新 Release 下载 **`BetterLuaTools-win-Setup.exe`** 并双击。
-2. 首次启动时接受一次 **UAC**：应用会把打好补丁的 BetterSteamTools 应用到 Steam（原始文件会备份，卸载时恢复）。如果有游戏正在运行，补丁会等到下次启动。
+2. 首次启动时，应用会把打好补丁的 BetterSteamTools 应用到 Steam（原始文件会备份，卸载时恢复）。如果有游戏正在运行，补丁会等到下次启动。
 3. 开始玩：在大屏幕模式打开游戏页面，使用 **添加 / 移除 / 修复** - **无需重启 Steam**。
 
-**要求：** Windows 10/11 x64 和 Steam。Setup 会在缺少时自动安装 .NET 8 Desktop Runtime。应用本身不需要管理员权限（只有 Steam 补丁/恢复需要 UAC）。
+**要求：** Windows 10/11 x64 和 Steam。Setup 会在缺少时自动安装 .NET 8 Desktop Runtime。应用本身不需要管理员权限（仅当 Steam 文件夹不可写时才需要 UAC）。
 
 **卸载：** Windows *设置 > 应用 > BetterLuaTools*（卸载程序会恢复 Steam 原始文件）。
 

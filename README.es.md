@@ -32,10 +32,10 @@ Proveedor opcional para descargas `.lua`, manifiestos y correcciones - **+50 des
 | `BetterLuaTools-<version>-full.nupkg`, `RELEASES`, `releases.win.json` | Feed Velopack que usa el actualizador de la propia app |
 
 1. Descarga **`BetterLuaTools-win-Setup.exe`** de la Release más reciente y haz doble clic.
-2. En el primer inicio acepta el **UAC** una vez: la app aplica BetterSteamTools parcheado a Steam (los archivos originales se guardan en copia y se restauran al desinstalar). Si hay un juego en ejecución, el parche espera al siguiente inicio.
+2. En el primer inicio, la app aplica BetterSteamTools parcheado a Steam (los archivos originales se guardan en copia y se restauran al desinstalar). Si hay un juego en ejecución, el parche espera al siguiente inicio.
 3. Juega: abre la página de un juego en Big Picture y usa **Añadir / Quitar / Corregir** - **sin reiniciar Steam**.
 
-**Requisitos:** Windows 10/11 x64 y Steam. El Setup instala el .NET 8 Desktop Runtime automáticamente si falta. La app no necesita administrador (UAC solo para el parche/restauración de Steam).
+**Requisitos:** Windows 10/11 x64 y Steam. El Setup instala el .NET 8 Desktop Runtime automáticamente si falta. La app no necesita administrador (UAC solo si la carpeta de Steam no permite escritura).
 
 **Desinstalar:** Windows *Configuración > Aplicaciones > BetterLuaTools* (el desinstalador restaura los archivos originales de Steam).
 

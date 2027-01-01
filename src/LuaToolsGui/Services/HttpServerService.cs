@@ -902,12 +902,17 @@ public class HttpServerService : IHostedService
     {
         var api = _services.GetRequiredService<LuaToolsApiClient>();
         var library = _services.GetRequiredService<SteamLibraryService>();
+        long started = Environment.TickCount64;
         // All providers at once: no list must delay the others or disappear with them.
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var onlineTask = GetOnlineFixesForAppAsync(appId, OnlineFixPatience);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
         var onlineFixes = await onlineTask;
+        // Not installed yet, so Steam has no name for it here: lua.tools' one leads to the fixes too.
+        if (onlineFixes is { Count: 0 } && data is { Fixes.Count: > 0, Name.Length: > 0 } && _services.GetService<OnlineFixSite>() is { } site)
+            onlineFixes = await site.FindAsync(data.Name, TimeSpan.FromMilliseconds(
+                Math.Clamp(7000 - (Environment.TickCount64 - started), 100, OnlineFixPatience.TotalMilliseconds)));
         string? installDir = null;
         try { installDir = library.GetInstallDir(appId); } catch { }
         var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);

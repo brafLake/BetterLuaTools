@@ -73,6 +73,7 @@
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Kirjautunut</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Käynnistetäänkö Steam nyt uudelleen? Tämä sulkee Steamin ja kaikki käynnissä olevat pelit ja käynnistää sen sitten uudelleen.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Peli on käynnissä. Sulje se ja yritä uudelleen.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ei antanut lupaa, joten BetterLuaTools-painikkeet eivät näy Steamissa.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Asetukset</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>TILI</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>YLEISET</value></data>
