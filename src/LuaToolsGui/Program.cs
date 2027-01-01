@@ -17,7 +17,11 @@ public static class Program
         // then no-ops on a normal launch. The uninstall fast hook restores the Steam files.
         VelopackApp.Build()
             // Links are ours from the moment we are installed, also when nobody opened the program yet.
-            .OnAfterInstallFastCallback(_ => Services.ProtocolService.Register())
+            .OnAfterInstallFastCallback(_ =>
+            {
+                Services.ProtocolService.Register();
+                Services.BetterLuaToolsBootstrap.AfterInstall();
+            })
             .OnBeforeUninstallFastCallback(_ => Services.BetterLuaToolsBootstrap.BeforeUninstall())
             .Run();
         // Velopack hook invocations must exit immediately; Run() normally terminates the process for

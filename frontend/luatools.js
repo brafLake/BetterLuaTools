@@ -2545,8 +2545,9 @@
     return translateText(key, fallback);
   }
 
+  // The texts are looked up by their original wording: without a translation they still say our name.
   function lt(text) {
-    return t(text, text);
+    return t(text, String(text).replace(/(Better)?LuaTools/g, "BetterLuaTools"));
   }
 
   // Internal reasons ("timeout: StartLuaToolsAdd") tell the user nothing: say what to do instead.

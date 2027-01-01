@@ -88,6 +88,36 @@ public class OriginalLuaToolsTests
         Assert.DoesNotContain("Extra", saved);
     }
 
+    [Fact]
+    public void TheShortcutsOfTheOriginalOpenOursAndGoBack()
+    {
+        using var dir = new TempDir();
+        string original = dir.File("original.exe"), ours = dir.File("ours.exe"), other = dir.File("other.exe");
+        foreach (string exe in new[] { original, ours, other }) File.WriteAllText(exe, "x");
+        string old = dir.File("LuaTools.lnk"), mine = dir.File("BetterLuaTools.lnk"), foreign = dir.File("LuaTools notes.lnk");
+        OriginalShortcuts.Write(old, original); OriginalShortcuts.Write(mine, ours); OriginalShortcuts.Write(foreign, other);
+
+        Assert.Equal(1, OriginalShortcuts.Retarget([dir.Path, dir.File("missing")], [original], ours));
+        Assert.Equal(ours, OriginalShortcuts.TargetOf(old), ignoreCase: true);
+        Assert.Equal(other, OriginalShortcuts.TargetOf(foreign), ignoreCase: true);
+        Assert.Equal(0, OriginalShortcuts.Retarget([dir.Path], [original], ours));
+
+        Assert.Equal(1, OriginalShortcuts.Retarget([dir.Path], [ours], original, n => !n.Contains("Better")));
+        Assert.Equal(original, OriginalShortcuts.TargetOf(old), ignoreCase: true);
+        Assert.Equal(ours, OriginalShortcuts.TargetOf(mine), ignoreCase: true);
+    }
+
+    [Theory]
+    [InlineData(false, false)] // uninstalled before: the plugin went with it, so the welcome offers it again
+    [InlineData(true, true)]   // the Setup run over a working install changes nothing
+    public void InstalledAgainTheWelcomeOffersTheMissingPlugin(bool pluginInSteam, bool stillSeen)
+    {
+        using var dir = new TempDir();
+        new CacheService(dir.Path).OnboardingComplete = true;
+        BetterLuaToolsBootstrap.AfterInstall(new CacheService(dir.Path), pluginInSteam);
+        Assert.Equal(stillSeen, new CacheService(dir.Path).OnboardingComplete);
+    }
+
     // ── the Steam folder: the real helper scripts, on a made-up Steam ──
 
     [Fact]

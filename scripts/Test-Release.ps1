@@ -115,6 +115,11 @@ function New-OldLibrary {
     $data | Add-Member -NotePropertyName 'CampoDeOutraVersao' -NotePropertyValue 'fica' -Force
     New-Item -ItemType Directory -Force -Path $appData | Out-Null
     [IO.File]::WriteAllText($settings, ($data | ConvertTo-Json -Depth 20))
+    # Its welcome screen was answered, without the plugin.
+    $cache = Join-Path $appData 'cache.json'
+    $data = if (Test-Path -LiteralPath $cache) { [IO.File]::ReadAllText($cache) | ConvertFrom-Json } else { [pscustomobject]@{} }
+    $data | Add-Member -NotePropertyName 'OnboardingComplete' -NotePropertyValue $true -Force
+    [IO.File]::WriteAllText($cache, ($data | ConvertTo-Json -Depth 20))
 }
 function Assert-Library([string]$When) {
     foreach ($path in $script:library.Keys) {
@@ -176,6 +181,12 @@ try {
     if (-not (& $ours)) { if ($welcome) { Start-Process -FilePath $exe } else { Start-Process -FilePath $exe -ArgumentList '--minimized' } }
     if ($Migrate) {
         Assert-That (Wait-Until { (& $ours) -and @(Get-Process LuaTools -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $exe }).Count -eq 0 } 60) 'o nosso assumiu o lugar do original'
+        $seen = (Get-Content -LiteralPath (Join-Path $appData 'cache.json') -Raw | ConvertFrom-Json).OnboardingComplete
+        Assert-That (-not $seen) 'sem o plugin na Steam, as boas-vindas voltam a aparecer'
+        $links = @(Get-ChildItem -Path ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter 'LuaTools*.lnk')
+        $shell = New-Object -ComObject WScript.Shell
+        $targets = @($links | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
+        Assert-That ($targets.Count -gt 0 -and -not ($targets -ne $exe)) 'os atalhos do original abrem o nosso'
     }
     Assert-That (Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:6767/has/480' -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200 } catch { $false } } 240) 'o programa abriu e responde'
     foreach ($js in @('luatools.js', 'luatools-bpm.js')) {
@@ -265,6 +276,9 @@ try {
     }
     if ($Migrate) {
         Assert-Library 'depois de desinstalar'
+        $back = @($links | Where-Object { Test-Path -LiteralPath $_.FullName } | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath })
+        if ($back.Count -eq $links.Count -and -not ($back -like '*BetterLuaTools*')) { Write-Step '[ok] os atalhos voltaram para o original' }
+        else { Write-Step "[!!] aviso: atalhos depois de desinstalar: $($back -join ' | ')" }
         Start-Process -FilePath $oldExe -ArgumentList '--minimized'
         Assert-That (Wait-Until { Test-Api 570 } 90) 'o LuaTools original volta a abrir'
         Assert-That (Invoke-App 'GET' '/has/570').exists 'e ainda tem a biblioteca'

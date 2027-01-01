@@ -4,6 +4,14 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.8 - 2027-01-01
+
+### Fixed
+
+- On a PC that already had LuaTools or BetterLuaTools, the welcome screen was skipped even when the Steam plugin was missing, so no button appeared in Steam. It comes back in that case.
+- The old LuaTools shortcuts opened the original program. They open BetterLuaTools while it is installed, and go back when it is uninstalled.
+- The store button could say "Add via LuaTools" when its translation had not loaded.
+
 ## v1.1.7 - 2027-01-01
 
 ### Fixed

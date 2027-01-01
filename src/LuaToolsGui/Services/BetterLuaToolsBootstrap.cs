@@ -135,6 +135,7 @@ public static class BetterLuaToolsBootstrap
 
             StopOtherLuaToolsInstances();
             AutostartEntry.PointHere();
+            OriginalShortcuts.PointHere();
             DeployFrontends(payload);
             if (background && ResolveSteamDir() is { } steamDir && !IsSteamPatched(steamDir, bstSrc))
             {
@@ -438,6 +439,26 @@ public static class BetterLuaToolsBootstrap
         catch { }
     }
 
+    // ── install hook (Velopack OnAfterInstallFastCallback; not run by updates) ──
+
+    /// <summary>An uninstall takes the plugin out of Steam but the settings stay, "welcome seen" included.
+    /// Installed again, nobody offered the plugin and Steam had no button at all. So the welcome comes back
+    /// when the plugin is not there.</summary>
+    public static void AfterInstall()
+    {
+        try
+        {
+            if (ResolveSteamDir() is { } dir)
+                AfterInstall(new CacheService(), PluginInstallerService.HasRecordedLoader(dir, PluginInstallerService.ManifestPath));
+        }
+        catch (Exception ex) { Log("install hook failed: " + ex.Message); }
+    }
+
+    internal static void AfterInstall(CacheService cache, bool pluginInSteam)
+    {
+        if (!pluginInSteam && cache.OnboardingComplete) cache.OnboardingComplete = false;
+    }
+
     // ── uninstall hook (Velopack --veloapp-uninstall / OnBeforeUninstallFastCallback) ─────────────
 
     /// <summary>Fast callback: no UI, must return quickly. Removes our bpm-mod files and launches the
@@ -452,6 +473,7 @@ public static class BetterLuaToolsBootstrap
             RemoveFrontends();
             ProtocolService.Unregister();
             AutostartEntry.RemoveIfOurs();
+            OriginalShortcuts.GiveBack();
             LaunchSteamRestoreHelper();
             try { if (File.Exists(StatePath)) File.Delete(StatePath); } catch { }
             Log("uninstall hook done");
