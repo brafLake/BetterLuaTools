@@ -25,9 +25,12 @@ function take(protocol, hostname) {
 
 test("a site the tab moved to cannot queue requests", () => {
   assert.deepStrictEqual(take("https:", "evil.example"), []);
+  assert.deepStrictEqual(take("https:", "steamloopback.host.evil.example"), []);
 });
 
 test("the store and Steam's own windows are still answered", () => {
   assert.strictEqual(take("https:", "store.steampowered.com").length, 1);
   assert.strictEqual(take("about:", "").length, 1);
+  // What the library and Big Picture windows really report, although the target list says about:blank.
+  assert.strictEqual(take("https:", "steamloopback.host").length, 1);
 });

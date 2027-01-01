@@ -347,9 +347,10 @@ public class CefInjectorService : IHostedService
     }
 
     /// <summary>Takes the page's waiting requests. The tab may have left the store since it was listed, and
-    /// another site can fill that queue itself: only the store and Steam's own windows are answered.</summary>
+    /// another site can fill that queue itself: only the store and Steam's own windows are answered. Those windows
+    /// are listed as about:blank but report steamloopback.host, the address they inherit from the client.</summary>
     internal const string TakePendingScript =
-        "(function(){var l=window.location;if(l.protocol!=='about:'&&l.hostname!=='store.steampowered.com')return '[]';" +
+        "(function(){var l=window.location;if(l.protocol!=='about:'&&l.hostname!=='steamloopback.host'&&l.hostname!=='store.steampowered.com')return '[]';" +
         "var M=window.Millennium;if(!M||!M._pending)return '[]';var p=M._pending,out=[];" +
         "for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)){var r=p[k];delete p[k];if(r)out.push({k:k,m:r.method,a:JSON.stringify(r.args||{})});}}" +
         "return JSON.stringify(out);})()";

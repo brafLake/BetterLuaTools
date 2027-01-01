@@ -4,6 +4,12 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.1.6 - 2027-01-01
+
+### Fixed
+
+- The Fix and DLC buttons were missing from the library, and the BetterLuaTools buttons from the game page in Big Picture, since 1.1.4.
+
 ## v1.1.5 - 2026-12-31
 
 ### Fixed
