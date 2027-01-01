@@ -9,12 +9,17 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly SettingsService _settings;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
+    private Action? _balloonClick;
     private bool _reallyExiting; // true once the user picks tray "Exit". Lets the close go through
+    private bool _closed;
 
     public MainWindow(MainViewModel viewModel, IServiceProvider services, SettingsService settings)
     {
         _settings = settings;
         InitializeComponent();
+        // Centered on a smaller screen (1024x768, or 1080p at 200%), the default size would start outside it.
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         DataContext = viewModel;
 
         // NavigationView resolves page instances (DownloadView/SettingsView) from DI.
@@ -22,6 +27,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         InitializeTrayIcon();
         Closing += OnWindowClosing;
+        Closed += (_, _) => _closed = true;
 
         Loaded += async (_, _) =>
         {
@@ -34,7 +40,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     // ── System tray ─────────────────────────────────────────────────
     private void InitializeTrayIcon()
     {
-        _trayIcon = new System.Windows.Forms.NotifyIcon { Text = "LuaTools", Visible = false };
+        _trayIcon = new System.Windows.Forms.NotifyIcon { Text = "BetterLuaTools", Visible = false };
         try
         {
             using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/icon.ico"))?.Stream;
@@ -43,6 +49,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         catch { /* fall back to no icon. Tray menu still works */ }
 
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon.BalloonTipClicked += (_, _) => { var click = _balloonClick; _balloonClick = null; click?.Invoke(); };
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add(LuaToolsGui.Resources.Strings.Tray_Open, null, (_, _) => RestoreFromTray());
@@ -72,11 +79,18 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Application.Current.Shutdown();
     }
 
-    /// <summary>Quit for real from the tray "Exit" item (bypasses close-to-tray).</summary>
-    private void ExitApp()
+    /// <summary>The app is closing for good: a close from now on is not "to the tray", and the tray icon
+    /// goes with it instead of staying behind until the mouse passes over it.</summary>
+    public void PrepareToExit()
     {
         _reallyExiting = true;
         if (_trayIcon is not null) _trayIcon.Visible = false;
+    }
+
+    /// <summary>Quit for real from the tray "Exit" item (bypasses close-to-tray).</summary>
+    private void ExitApp()
+    {
+        PrepareToExit();
         Close();
     }
 
@@ -84,8 +98,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     /// being turned off in Settings).</summary>
     public void RestoreFromTray()
     {
+        // Closing can take some seconds (a download being stopped), and a relaunch in that time asks for
+        // the window. Show() on a closed window throws, which ended the process halfway through stopping.
+        if (_closed) return;
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // maximized stays so
         if (_trayIcon is not null) _trayIcon.Visible = false;
 
         // Activate() alone often loses to Windows' foreground rules when the request comes from another
@@ -104,13 +121,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     }
 
     /// <summary>Pop a Windows balloon from the tray icon. Reports a silent install's outcome.</summary>
-    public void ShowInstallNotification(string message, bool error)
+    public void ShowInstallNotification(string message, bool error, Action? onClick = null)
     {
         if (_trayIcon is null) return;
+        _balloonClick = onClick; // a click always belongs to the balloon shown last
         _trayIcon.Visible = true;
         _trayIcon.ShowBalloonTip(
             5000,
-            "LuaTools",
+            "BetterLuaTools",
             message,
             error ? System.Windows.Forms.ToolTipIcon.Error : System.Windows.Forms.ToolTipIcon.Info);
     }

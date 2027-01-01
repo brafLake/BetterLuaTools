@@ -90,7 +90,8 @@ public static class AppHttp
         if (mode == "Never" || DohResolver.ShouldBypass(host))
             return await ConnectBySystem(host, port, ct);
 
-        if (mode == "Always")
+        // Always, or Auto once DoH has proven itself this session: skip the attempt we already know will fail.
+        if (mode == "Always" || _systemDnsSuspect)
         {
             var addresses = await Resolver.ResolveAsync(host, ct);
             if (addresses.Length > 0)
@@ -103,14 +104,6 @@ public static class AppHttp
         }
 
         // ── Auto ──────────────────────────────────────────────────────────────────────────────────
-        // Once DoH has proven itself this session, skip the attempt we already know will fail.
-        if (_systemDnsSuspect)
-        {
-            var addresses = await Resolver.ResolveAsync(host, ct);
-            if (addresses.Length > 0) return await ConnectTo(addresses, port, ct);
-            return await ConnectBySystem(host, port, ct);
-        }
-
         try
         {
             return await ConnectBySystem(host, port, ct);

@@ -45,7 +45,14 @@ public class CloudRedirectService(GithubProxy gh)
             if (asset is null) return null;
 
             Directory.CreateDirectory(ToolDir);
-            await gh.DownloadAsync(asset.DownloadUrl, ExePath, progress, ct); // single exe, no zip to extract
+            string fresh = ExePath + ".new"; // single exe, no zip to extract
+            await gh.DownloadAsync(asset.DownloadUrl, fresh, progress, ct);
+            if (!AssetHash.Matches(fresh, asset.Digest)) // this is an executable we then run
+            {
+                File.Delete(fresh);
+                return null;
+            }
+            File.Move(fresh, ExePath, overwrite: true);
 
             return File.Exists(ExePath) ? ExePath : null;
         }

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LuaToolsGui.Models;
@@ -155,7 +156,8 @@ public partial class DepotDownloaderService(
     private static readonly TimeSpan ToolCheckInterval = TimeSpan.FromHours(6);
 
     private static bool CheckedRecently(long lastMs) =>
-        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs < (long)ToolCheckInterval.TotalMilliseconds;
+        lastMs > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastMs is var age
+        && age >= 0 && age < (long)ToolCheckInterval.TotalMilliseconds; // negative: noted with the clock ahead
 
     /// <summary>
     /// Ensure the tool is on disk and reasonably current. Null only if it couldn't be obtained at all.
@@ -524,9 +526,16 @@ public partial class DepotDownloaderService(
             // Cancellation (user cancelled, or Pause) and the watchdog both resolve to "kill the child".
             using var reg = ct.Register(() => TryKill(proc));
             bool timedOut = false;
+            ulong moved = 0;
 
             while (!proc.WaitForExit(2000))
             {
+                // A big file prints one line and then downloads for as long as it takes: that is not silence.
+                if (BytesMoved(proc) is var now && now >= moved + 65536)
+                {
+                    moved = now;
+                    Interlocked.Exchange(ref lastOutput, DateTime.UtcNow.Ticks);
+                }
                 if (DateTime.UtcNow.Ticks - Interlocked.Read(ref lastOutput) <= SilenceTimeout.Ticks) continue;
                 log.LogDebug("DepotDownloader silent for {Timeout}, killing", SilenceTimeout);
                 timedOut = true;
@@ -601,7 +610,7 @@ public partial class DepotDownloaderService(
                 // absolute paths are unaffected, and a relative one lands where the downloader meant it.
                 string full = Path.GetFullPath(f, root);
                 // Containment check: never delete outside the folder we were given.
-                if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                if (!full.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) // "D:\" keeps its own
                     continue;
                 if (File.Exists(full)) File.Delete(full);
                 if (Path.GetDirectoryName(full) is { Length: > 0 } parent) touched.Add(parent);
@@ -649,6 +658,20 @@ public partial class DepotDownloaderService(
                 dir = Path.GetDirectoryName(dir);
             }
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters { public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes; }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessIoCounters(IntPtr process, out IoCounters counters);
+
+    /// <summary>What a process has read and written so far; 0 when Windows does not say.</summary>
+    internal static ulong BytesMoved(Process proc)
+    {
+        try { return GetProcessIoCounters(proc.Handle, out var io) ? io.ReadBytes + io.WriteBytes : 0; }
+        catch { return 0; } // already gone
     }
 
     private static void TryKill(Process proc)

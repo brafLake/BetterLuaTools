@@ -122,8 +122,9 @@ public partial class DonateKeysService(SettingsService settings, SteamService st
             }
             else if (c == '"')
             {
-                int end = content.IndexOf('"', pos + 1);
-                if (end < 0) break;
+                int end = pos + 1;
+                while (end < len && content[end] != '"') end += content[end] == '\\' ? 2 : 1; // \" is part of the text
+                if (end >= len) break;
                 string token = content[(pos + 1)..end];
                 pos = end + 1;
 

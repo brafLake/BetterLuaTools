@@ -55,9 +55,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
     private ModeDefinition Def(UnlockerMode mode) => Modes.First(m => m.Mode == mode);
 
-    /// <summary>The currently-active mode (the last one installed/selected), or null if none yet.</summary>
+    /// <summary>The currently-active mode (the last one installed/selected), or null if none yet. With no
+    /// choice stored, our DLL in Steam is the answer: we put it there without asking. It is not written to
+    /// the settings, which the original LuaTools reads too: after uninstalling, that DLL is gone.</summary>
     public UnlockerMode? SelectedMode =>
-        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) ? m : null;
+        Enum.TryParse(settings.SelectedMode, out UnlockerMode m) ? m
+        : BetterLuaToolsBootstrap.IsPatchedBstInstalled(steam.EffectivePath) ? UnlockerMode.Bst
+        : null;
 
     /// <summary>Short display name of the active mode for status UI; null if none selected/detected yet.</summary>
     public string? SelectedModeDisplayName =>
@@ -75,12 +79,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     ///
     /// Safe to call repeatedly — the underlying edit is targeted, comment-preserving and append-only, and
     /// no-ops when the path is already present. Skipped for <c>Custom</c>, whose unlocker we know nothing
-    /// about, and when no mode is selected.
+    /// about, and when no mode is selected — unless the DLL in Steam is ours: then somebody who came from a
+    /// retired mode keeps their library without having to choose anything first.
     /// </remarks>
     public void EnsureLuaPathRegistered()
     {
-        if (SelectedMode is not UnlockerMode.Bst) return;
         if (steam.EffectivePath is not { } root) return;
+        if (SelectedMode is not UnlockerMode.Bst && !BetterLuaToolsBootstrap.IsPatchedBstInstalled(root)) return;
         try { EnsureOpenSteamToolLuaPath(root); } catch { /* config tweak is best-effort */ }
     }
 
@@ -104,6 +109,11 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         // BST publishes version + payload hash in a raw-hosted manifest, no releases API call.
         var manifest = await FetchUpdateManifestAsync(def, forceRefresh, ct);
         if (manifest is null) return new ModeState(mode, ModeStatus.Unknown, active, null);
+        // BetterLuaTools ships its own patched BetterSteamTools (v1.1.1-btl, hot-add). The upstream
+        // manifest hash will never match that build; reporting UpdateAvailable here would offer to
+        // overwrite the patched DLLs with the official release. Treat our build as current.
+        if (mode == UnlockerMode.Bst && BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+            return new ModeState(mode, ModeStatus.UpToDate, active, manifest.Version);
         return new ModeState(mode, ManifestStatus(manifest, root), active, manifest.Version);
     }
 
@@ -128,6 +138,19 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     public async Task<ModeInstallResult> InstallAsync(
         UnlockerMode mode, IProgress<double?>? progress = null, CancellationToken ct = default)
     {
+        Interlocked.Increment(ref _installing);
+        try { return await InstallCoreAsync(mode, progress, ct); }
+        finally { Interlocked.Decrement(ref _installing); }
+    }
+
+    private int _installing;
+
+    /// <summary>A mode is being installed. Restarting now could leave its files half placed.</summary>
+    public bool IsWorking => Volatile.Read(ref _installing) > 0;
+
+    private async Task<ModeInstallResult> InstallCoreAsync(
+        UnlockerMode mode, IProgress<double?>? progress, CancellationToken ct)
+    {
         var def = Def(mode);
 
         // Custom: selecting it is the whole operation. Nothing is downloaded, nothing is written to
@@ -141,6 +164,16 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid)
             return ModeInstallResult.Fail(Resources.Strings.Err_SteamNotFound);
+
+        // BetterLuaTools: when the patched BetterSteamTools build is already in Steam (applied by the
+        // packaging bootstrap), selecting/re-applying BST must NOT download the official release over
+        // it. Persist the mode and keep our patched DLLs.
+        if (mode == UnlockerMode.Bst && BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+        {
+            settings.SelectedMode = mode.ToString();
+            try { EnsureOpenSteamToolLuaPath(root); } catch { /* config tweak is best-effort */ }
+            return ModeInstallResult.Ok();
+        }
 
         // BST names its own version and payload hash in its update manifest.
         var manifest = await FetchUpdateManifestAsync(def, forceRefresh: false, ct);
@@ -227,6 +260,13 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         string ostDll = Path.Combine(root, "OpenSteamTool.dll");
         if (!File.Exists(ostDll)) return null;
 
+        // Our patched BetterSteamTools (v1.1.1-btl) is also a valid BST install.
+        if (BetterLuaToolsBootstrap.IsPatchedBstInstalled(root))
+        {
+            settings.SelectedMode = UnlockerMode.Bst.ToString();
+            return UnlockerMode.Bst;
+        }
+
         var bstManifest = await FetchUpdateManifestAsync(Def(UnlockerMode.Bst), forceRefresh: false, ct);
         if (bstManifest is null
             || !bstManifest.File.Equals("OpenSteamTool.dll", StringComparison.OrdinalIgnoreCase)
@@ -270,82 +310,91 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
 
     /// <summary>
     /// Ensure &lt;Steam&gt;/opensteamtool.toml's [lua] paths array contains "config/stplug-in" so our luas
-    /// are loaded. Creates the file/section/array if missing; appends without removing existing paths.
-    /// Targeted text edit (preserves comments and other sections). Commented-out lines are ignored.
+    /// are loaded. Creates the file/section/array if missing; everything the person wrote stays.
     /// </summary>
-    private static void EnsureOpenSteamToolLuaPath(string steamRoot)
+    internal static void EnsureOpenSteamToolLuaPath(string steamRoot)
     {
         string tomlPath = Path.Combine(steamRoot, "opensteamtool.toml");
+        string text = File.Exists(tomlPath) ? File.ReadAllText(tomlPath) : "";
+        if (WithLuaPath(text) is { } changed) AtomicFile.WriteAllText(tomlPath, changed);
+    }
 
-        // No file → create a minimal one.
-        if (!File.Exists(tomlPath))
+    /// <summary>The file with our folder in [lua] paths, or null when there is nothing to do. Also null when
+    /// the array cannot be followed: one bad character makes the DLL ignore the whole file, the person's own
+    /// folders included, while config/stplug-in is loaded by the DLL in any case.</summary>
+    internal static string? WithLuaPath(string text)
+    {
+        string nl = text.Contains("\r\n") || text.Length == 0 && Environment.NewLine == "\r\n" ? "\r\n" : "\n";
+        string entry = $"\"{OstLuaPath}\"";
+        var lines = text.Split('\n').ToList(); // a \r stays at the end of its line
+
+        // lua = { paths = [...] } or lua.paths = [...]: a [lua] section on top of that is an error.
+        if (lines.TakeWhile(l => !IsActiveAnyTableHeader(l)).Any(l => Regex.IsMatch(l, @"^\s*lua\s*[.=]"))) return null;
+
+        int header = lines.FindIndex(l => IsActiveTableHeader(l, "lua"));
+        if (header < 0)
         {
-            File.WriteAllText(tomlPath, $"[lua]\npaths = [\"{OstLuaPath}\"]\n");
-            return;
+            string gap = text.Length == 0 ? "" : text.EndsWith('\n') ? nl : nl + nl;
+            return $"{text}{gap}[lua]{nl}paths = [{entry}]{nl}";
         }
 
-        var lines = File.ReadAllLines(tomlPath).ToList();
-
-        // Find the active (uncommented) [lua] section header and the bounds of that section.
-        int luaHeader = lines.FindIndex(l => IsActiveTableHeader(l, "lua"));
-        if (luaHeader < 0)
+        int end = lines.FindIndex(header + 1, IsActiveAnyTableHeader);
+        if (end < 0) end = lines.Count;
+        int key = lines.FindIndex(header + 1, end - header - 1, l => Regex.IsMatch(l, @"^\s*paths\s*="));
+        if (key < 0)
         {
-            // No active [lua] section → append one.
-            if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add("");
-            lines.Add("[lua]");
-            lines.Add($"paths = [\"{OstLuaPath}\"]");
-            File.WriteAllLines(tomlPath, lines);
-            return;
+            if (header == lines.Count - 1) lines[header] += nl == "\r\n" ? "\r" : ""; // the header ended the file
+            lines.Insert(header + 1, $"paths = [{entry}]" + (nl == "\r\n" ? "\r" : ""));
+            return string.Join("\n", lines);
         }
 
-        // Section runs until the next active table header (or EOF).
-        int sectionEnd = lines.FindIndex(luaHeader + 1, IsActiveAnyTableHeader);
-        if (sectionEnd < 0) sectionEnd = lines.Count;
+        int start = lines.Take(key).Sum(l => l.Length + 1);
+        return WithArrayEntry(text, text.IndexOf('=', start) + 1, OstLuaPath);
+    }
 
-        // Look for an active `paths` key within the section. The array may span multiple lines.
-        int pathsStart = -1;
-        for (int i = luaHeader + 1; i < sectionEnd; i++)
+    /// <summary>Add a string to the array that starts at <paramref name="at"/>. Null when it is there
+    /// already or this is not an array of strings that is closed.</summary>
+    private static string? WithArrayEntry(string text, int at, string value)
+    {
+        static string Normal(string path) => path.Replace('\\', '/').Replace("//", "/").Trim().Trim('/');
+
+        bool comma = false, any = false;
+        int open = -1; // right after the bracket
+        for (int i = at; i < text.Length; i++)
         {
-            string t = lines[i].TrimStart();
-            if (t.StartsWith('#')) continue;                       // commented → ignore
-            if (Regex.IsMatch(t, @"^paths\s*=")) { pathsStart = i; break; }
+            char c = text[i];
+            if (char.IsWhiteSpace(c)) continue;
+            if (open < 0)
+            {
+                if (c != '[') return null;
+                open = i + 1;
+                comma = true; // nothing before the first entry
+            }
+            else if (c == '#')
+            {
+                i = text.IndexOf('\n', i);
+                if (i < 0) return null;
+            }
+            else if (c == ',') comma = true;
+            else if (c == ']')
+            {
+                // First in the list, so a comma or a comment after the last entry does not matter.
+                return text.Insert(open, any ? $"\"{value}\", " : $"\"{value}\"");
+            }
+            else if (c is '"' or '\'')
+            {
+                int close = i + 1;
+                while (close < text.Length && text[close] != c && text[close] != '\n')
+                    close += c == '"' && text[close] == '\\' ? 2 : 1;
+                if (close >= text.Length || text[close] != c || !comma) return null;
+                if (Normal(text[(i + 1)..close]).Equals(value, StringComparison.OrdinalIgnoreCase)) return null;
+                i = close;
+                any = true;
+                comma = false;
+            }
+            else return null;
         }
-
-        if (pathsStart < 0)
-        {
-            // [lua] exists but no active paths key → insert one right under the header.
-            lines.Insert(luaHeader + 1, $"paths = [\"{OstLuaPath}\"]");
-            File.WriteAllLines(tomlPath, lines);
-            return;
-        }
-
-        // Find where the array closes (']'), scanning from pathsStart (handles multi-line arrays).
-        int pathsEnd = pathsStart;
-        while (pathsEnd < sectionEnd && !lines[pathsEnd].Contains(']')) pathsEnd++;
-        if (pathsEnd >= sectionEnd) pathsEnd = sectionEnd - 1; // malformed/unclosed. Best effort
-
-        string block = string.Join("\n", lines.GetRange(pathsStart, pathsEnd - pathsStart + 1));
-
-        // Already present (compare the path token, slashes normalized)? Nothing to do.
-        if (Regex.IsMatch(block, @"[""']\s*" + Regex.Escape(OstLuaPath).Replace("/", @"[/\\]+") + @"\s*[""']",
-                RegexOptions.IgnoreCase))
-            return;
-
-        // Insert our entry just before the closing ']' on the line that has it.
-        int closeLine = pathsEnd;
-        string line = lines[closeLine];
-        int bracket = line.LastIndexOf(']');
-
-        // Insert our entry just before the ']'. Add a comma after existing content unless the array
-        // is empty (text before ']' ends right after the opening '[').
-        string before = line[..bracket].TrimEnd();
-        bool arrayEmpty = Regex.IsMatch(before, @"\[\s*$");
-        string newBefore = arrayEmpty
-            ? before + $" \"{OstLuaPath}\""
-            : before + $", \"{OstLuaPath}\"";
-        lines[closeLine] = newBefore + line[bracket..];
-
-        File.WriteAllLines(tomlPath, lines);
+        return null;
     }
 
     /// <summary>True if the line is an active (uncommented) [name] table header.</summary>
@@ -431,6 +480,9 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         }
         try { SetOpenSteamToolCloudEnabled(root, true); }
         catch (Exception ex) { return ModeInstallResult.Fail(ex.Message); }
+        // Startup leaves it alone while it is off. Best effort: the next startup tries again.
+        try { await MigrateLegacyCloudRedirectAsync(ct); }
+        catch (Exception ex) { PluginLog.Log($"CloudRedirect: migration failed: {ex.Message}"); }
         return ModeInstallResult.Ok();
     }
 
@@ -516,7 +568,30 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
     internal static bool IsForkBuild(byte[] dll) =>
         dll.AsSpan().IndexOf(Encoding.Unicode.GetBytes($"/repos/{AppConfig.CloudRedirectRepo}/releases")) >= 0;
 
-    /// <summary>Startup migration: replace a cloud_redirect.dll that isn't a fork build with the fork's latest
+    private static readonly string[] RetiredCloudRedirectRepos = ["crghofficial/cloudredirect", "Selectively11/CloudRedirect"];
+
+    /// <summary>True for a build that updates itself from a repository that is neither
+    /// <see cref="AppConfig.CloudRedirectRepo"/> nor a retired upstream: somebody chose it, so it stays. Builds
+    /// without an address are old ones.</summary>
+    internal static bool IsThirdPartyBuild(byte[] dll) =>
+        // One char per byte, so the wide string is found at odd offsets too.
+        Regex.Matches(Encoding.Latin1.GetString(dll),
+                "/\0r\0e\0p\0o\0s\0/\0((?:[A-Za-z0-9_.-]\0)+/\0(?:[A-Za-z0-9_.-]\0)+)/\0r\0e\0l\0e\0a\0s\0e\0s\0")
+            .Select(m => m.Groups[1].Value.Replace("\0", ""))
+            .Any(repo => !repo.Equals(AppConfig.CloudRedirectRepo, StringComparison.OrdinalIgnoreCase)
+                && !RetiredCloudRedirectRepos.Contains(repo, StringComparer.OrdinalIgnoreCase));
+
+    internal static bool IsRetiredBuild(byte[] dll) => !IsForkBuild(dll) && !IsThirdPartyBuild(dll);
+
+    /// <summary>Whether startup replaces this Steam folder's cloud_redirect.dll. Never while the add-on is
+    /// turned off.</summary>
+    internal static async Task<bool> NeedsCloudRedirectMigrationAsync(string steamRoot, CancellationToken ct = default)
+    {
+        string dll = Path.Combine(steamRoot, CloudRedirectDll);
+        return File.Exists(dll) && ReadOpenSteamToolCloudEnabled(steamRoot) && IsRetiredBuild(await File.ReadAllBytesAsync(dll, ct));
+    }
+
+    /// <summary>Startup migration: replace a retired cloud_redirect.dll with the fork's latest
     /// release. Upstream builds only ever update from upstream, which doesn't sync on current Steam, so this
     /// is the only way to move those installs over. Works with Steam running (the new dll loads on the next
     /// Steam start). Fork builds are left alone: they update themselves, and a newer local build must never
@@ -526,8 +601,7 @@ public class UnlockerService(SteamService steam, SettingsService settings, Cache
         string? root = steam.EffectivePath;
         if (root is null || !steam.IsValid) return;
 
-        string dll = Path.Combine(root, CloudRedirectDll);
-        if (!File.Exists(dll) || IsForkBuild(await File.ReadAllBytesAsync(dll, ct))) return;
+        if (!await NeedsCloudRedirectMigrationAsync(root, ct)) return;
 
         var result = await DownloadCloudRedirectDllAsync(root, progress: null, ct);
         PluginLog.Log(result.Success
