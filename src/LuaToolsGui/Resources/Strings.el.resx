@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Επανεκκίνηση του Steam τώρα; Αυτό κλείνει το Steam και όλα τα παιχνίδια που εκτελούνται και έπειτα το επανεκκινεί.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Εκτελείται ένα παιχνίδι. Κλείστε το και δοκιμάστε ξανά.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Τα Windows δεν έδωσαν άδεια, οπότε τα κουμπιά του BetterLuaTools δεν θα εμφανιστούν στο Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Δημιουργήθηκε από το BetterLuaTools σε αυτόν τον υπολογιστή: το παιχνίδι ανοίγει ως Spacewar, ώστε οι φίλοι να μπορούν να συνδεθούν μεταξύ τους. Όλοι όσοι παίζουν μαζί πρέπει να την εφαρμόσουν και να έχουν την ίδια έκδοση του παιχνιδιού. Ίσως να μη λειτουργεί σε όλα τα παιχνίδια και η πρόοδος μπορεί να αποθηκεύεται ξεχωριστά.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Δεν ήταν σαφές πώς παίζεται online αυτό το παιχνίδι, οπότε πρόκειται μόνο για δοκιμή. Αν δεν λειτουργήσει, αναιρέστε την.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Την τελευταία φορά που άνοιξε, το παιχνίδι ξεκίνησε σωστά ως Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Μια ενημέρωση του παιχνιδιού αφαίρεσε αυτή τη διόρθωση. Αναιρέστε την και εφαρμόστε την ξανά.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ρυθμίσεις</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>ΛΟΓΑΡΙΑΣΜΟΣ</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ΓΕΝΙΚΑ</value></data>

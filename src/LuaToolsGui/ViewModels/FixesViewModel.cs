@@ -57,6 +57,7 @@ public partial class FixItemVm(DenuvoFix f) : ObservableObject
 
     /// <summary>lua.tools titles a fix with its build id, the others with its file name.</summary>
     public string Heading { get; } =
+        BetterOnlineFix.Is(f.Id) ? BetterOnlineFix.Label + " \u2014 " + f.Title :
         OnlineFixSite.IsOnlineFix(f.Id) ? OnlineFixSite.Label + " \u2014 " + f.Title :
         RyuuFixes.IsRyuu(f.Id) ? "Ryuu's Manifest \u2014 " + f.Title
         : string.IsNullOrWhiteSpace(f.Title) ? "LuaTools Fix"
@@ -153,11 +154,13 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     private readonly SteamService steam;
     private readonly AppliedFixIndexService applied;
     private readonly OnlineFixSite? onlineFix;
+    private readonly BetterOnlineFix? betterOnline;
 
     public FixesViewModel(
         LuaToolsApiClient api, AuthService auth, CoverCache covers, ToastService toast,
         SettingsService settings, DownloadQueue queue, ManifestJobFactory jobs,
-        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied, OnlineFixSite? onlineFix = null)
+        SteamLibraryService library, SteamService steam, AppliedFixIndexService applied, OnlineFixSite? onlineFix = null,
+        BetterOnlineFix? betterOnline = null)
     {
         this.api = api;
         this.auth = auth;
@@ -170,6 +173,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
         this.steam = steam;
         this.applied = applied;
         this.onlineFix = onlineFix;
+        this.betterOnline = betterOnline;
         InitPageSize(settings.FixesPageSize);
     }
 
@@ -493,7 +497,13 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
                 ? await Task.Run(() => library.GetInstallDir(gameAppId))
                 : null;
             if (Replaced()) return;
-            ManifestJobFactory.AddUnlisted(found, ManifestJobFactory.RecordedFixes(gameAppId, installDir));
+            var recorded = ManifestJobFactory.RecordedFixes(gameAppId, installDir);
+            if (betterOnline is not null)
+            {
+                await betterOnline.AppendAsync(found, gameAppId, installDir, recorded, TimeSpan.FromSeconds(6));
+                if (Replaced()) return;
+            }
+            ManifestJobFactory.AddUnlisted(found, recorded);
             if (found.Count > 0)
             {
                 _allFixes = found.Select(f => new FixItemVm(f)).ToList();
@@ -598,8 +608,8 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
     /// </summary>
     private async Task RunDownload(FixItemVm fix, string slot)
     {
-        // Ryuu uses its own key, not the lua.tools account, and online-fix.me needs neither.
-        if (!RyuuFixes.IsRyuu(fix.Id) && !OnlineFixSite.IsOnlineFix(fix.Id) && await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
+        // Ryuu uses its own key, not the lua.tools account, online-fix.me and ours need neither.
+        if (!RyuuFixes.IsRyuu(fix.Id) && !OnlineFixSite.IsOnlineFix(fix.Id) && !BetterOnlineFix.Is(fix.Id) && await PromptSignInIfGuestAsync(Resources.Strings.Fixes_SignIn)) return;
         if (SelectedGame is not { } game) return;
         if (!long.TryParse(game.AppId, out long appId)) return;
 

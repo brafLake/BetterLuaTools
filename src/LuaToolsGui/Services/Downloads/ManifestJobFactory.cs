@@ -28,7 +28,8 @@ public class ManifestJobFactory(
     SteamAutoCrackService sac,
     AppliedFixIndexService fixIndex,
     LuaVault vault,
-    OnlineFixSite? onlineFix = null)
+    OnlineFixSite? onlineFix = null,
+    BetterOnlineFix? betterOnline = null)
 {
     // ── Job builders ─────────────────────────────────────────────────
 
@@ -115,12 +116,14 @@ public class ManifestJobFactory(
                     throw new DownloadAbortedException(
                         string.Format(Resources.Strings.Fixes_Toast_GameNotFound_Body, gameName));
                 // The three sources hand out the same online fix: a second one would only cost a download.
-                if (!isManifestSlot && (OnlineFixSite.IsOnlineFix(fixId) || fixId.StartsWith("online-fix:", StringComparison.OrdinalIgnoreCase))
+                if (!isManifestSlot && (OnlineFixSite.IsOnlineFix(fixId) || BetterOnlineFix.Is(fixId) || fixId.StartsWith("online-fix:", StringComparison.OrdinalIgnoreCase))
                     && OtherOnlineFixApplied(appId, library.GetInstallDir(appId), fixId))
                     throw new DownloadAbortedException(Resources.Strings.Fixes_Applied_Hint);
                 // Ryuu's Manifest fixes (ids prefixed "ryuu:") come from generator.ryuu.lol/fixes with the
                 // user's auth_key, those of online-fix.me from the site itself; everything else uses the
                 // lua.tools Denuvo fix endpoint + fallbacks.
+                if (BetterOnlineFix.Is(fixId))
+                    return betterOnline!.BuildAsync(appId, library.GetInstallDir(appId)!, progress, ct);
                 if (OnlineFixSite.IsOnlineFix(fixId)) return DownloadOnlineFixAsync(fixId, appId, fallbackName, progress, ct);
                 return fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase)
                     ? DownloadRyuuFixWithFallbackAsync(fixId, appId, fallbackName, progress, ct)
@@ -226,9 +229,9 @@ public class ManifestJobFactory(
         return "";
     }
 
-    /// <summary>A file of the kind every fix by online-fix.me has, whoever hands it out.</summary>
-    private static bool IsOnlineFixFile(string path) =>
-        Path.GetFileName(path).StartsWith("OnlineFix", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A file of the kind every fix by online-fix.me has, whoever hands it out, or ours.</summary>
+    internal static bool IsOnlineFixFile(string path) =>
+        Path.GetFileName(path).StartsWith("OnlineFix", StringComparison.OrdinalIgnoreCase) || BetterOnlineFix.IsOurFile(path);
 
     /// <summary>True when another online fix is in the game. Two on top of each other cannot be undone: each
     /// one's backups are the other's files.</summary>

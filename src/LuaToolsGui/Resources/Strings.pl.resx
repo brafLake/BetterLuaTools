@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Uruchomić ponownie Steam teraz? Spowoduje to zamknięcie Steam i wszystkich uruchomionych gier, a następnie ponowne uruchomienie.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Gra jest uruchomiona. Zamknij ją i spróbuj ponownie.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>System Windows nie udzielił zgody, więc przyciski BetterLuaTools nie pojawią się w Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Przygotowana przez BetterLuaTools na tym komputerze: gra uruchamia się jako Spacewar, dzięki czemu znajomi mogą do siebie dołączać. Każdy, kto gra wspólnie, musi ją zastosować i mieć tę samą wersję gry. Może nie działać w każdej grze, a postępy mogą być zapisywane osobno.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Ta gra nie pokazała jasno, jak działa jej tryb online, więc to tylko próba. Jeśli nie zadziała, cofnij ją.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Przy ostatnim uruchomieniu gra poprawnie wystartowała jako Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Aktualizacja gry usunęła tę poprawkę. Cofnij ją i zastosuj ponownie.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ustawienia</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>OGÓLNE</value></data>

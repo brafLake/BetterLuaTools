@@ -51,6 +51,10 @@ For an installed game, BetterLuaTools looks up the public "Fix Repair" folder of
 - **SharpCompress 0.50.7** (MIT, https://github.com/adamhathcock/sharpcompress) opens the archives.
 - **MRoiban/LuaTools** (MIT, https://github.com/MRoiban/LuaTools) was the reference for the site's folder layout and download steps; one of its test archives is used in our tests.
 
+## uc-online2 (optional, used by BetterOnlineFix — not affiliated)
+
+BetterOnlineFix puts together an online fix with parts of **uc-online2** by LukeWarmSodas and the UnionCrax team (https://github.com/LukeWarmSodas/uc-online2). They are not in our package: the parts a game needs are read from that project's own release when the user applies the fix, and used only when they match the SHA-256 we checked. Its license allows free use, changes and distribution, and forbids selling it.
+
 ## Trademarks
 
 Steam is a trademark of Valve Corporation. LuaTools, BetterSteamTools and OpenSteamTool are projects of their respective authors. This project is not affiliated with Valve, LuaTools or the BetterSteamTools/OpenSteamTool authors.

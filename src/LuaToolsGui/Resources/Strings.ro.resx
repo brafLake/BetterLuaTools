@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Repornești Steam acum? Aceasta închide Steam și toate jocurile care rulează, apoi îl relansează.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Un joc este pornit. Închide-l și încearcă din nou.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows nu a acordat permisiunea, așa că butoanele BetterLuaTools nu vor apărea în Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Creată de BetterLuaTools pe acest computer: jocul se deschide ca Spacewar, astfel încât prietenii se pot alătura unii altora. Toți cei care joacă împreună trebuie să o aplice și să aibă aceeași versiune a jocului. Este posibil să nu funcționeze în toate jocurile, iar progresul poate fi păstrat separat.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Acest joc nu a arătat clar cum funcționează online, așa că este doar o încercare. Dacă nu funcționează, anuleaz-o.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>La ultima deschidere, jocul a pornit corect ca Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>O actualizare a jocului a eliminat această corecție. Anuleaz-o și aplic-o din nou.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Setări</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>CONT</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENERAL</value></data>

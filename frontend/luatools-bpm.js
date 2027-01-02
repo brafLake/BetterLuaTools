@@ -1108,7 +1108,8 @@
 
   // Provider prefix so the fix buttons/details clearly say which source a fix comes from:
   // lua.tools fixes -> "LuaTools Fix"; Ryuu's Manifest fixes (id "ryuu:...") -> "Ryuu's Manifest Fix";
-  // those of the site itself (id "onlinefix:...") -> "Online-Fix.me".
+  // those of the site itself (id "onlinefix:...") -> "Online-Fix.me"; the one put together here for a
+  // game without any (id "betteronline:...") -> "BetterOnlineFix".
   function isRyuuFix(f) {
     var id = f && f.id ? String(f.id) : "";
     var prov = f && f.provider ? String(f.provider).toLowerCase() : "";
@@ -1117,6 +1118,7 @@
 
   function fixProviderLabel(f) {
     if (String((f && f.id) || "").indexOf("onlinefix:") === 0) return "Online-Fix.me";
+    if (String((f && f.id) || "").indexOf("betteronline:") === 0) return "BetterOnlineFix";
     return isRyuuFix(f) ? "Ryuu's Manifest Fix" : "LuaTools Fix";
   }
 

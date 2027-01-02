@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>¿Reiniciar Steam ahora? Esto cierra Steam y cualquier juego en ejecución, y luego lo vuelve a abrir.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Hay un juego en ejecución. Ciérralo e inténtalo de nuevo.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows no ha dado permiso, así que los botones de BetterLuaTools no aparecerán en Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Creada por BetterLuaTools en este equipo: el juego se abre como Spacewar y así los amigos pueden unirse. Todos los que jueguen juntos deben aplicarla y tener la misma versión del juego. Puede que no funcione en todos los juegos, y el progreso hecho con ella puede guardarse aparte.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Este juego no mostró con claridad cómo funciona su modo online, así que esto es solo un intento. Si no funciona, reviértela.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>La última vez que se abrió, el juego se inició correctamente como Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Una actualización del juego eliminó esta corrección. Reviértela y aplícala de nuevo.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ajustes</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>CUENTA</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENERAL</value></data>

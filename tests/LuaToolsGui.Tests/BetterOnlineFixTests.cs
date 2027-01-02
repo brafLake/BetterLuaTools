@@ -1,0 +1,273 @@
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using LuaToolsGui.Models;
+using LuaToolsGui.Services;
+using Xunit;
+
+namespace LuaToolsGui.Tests;
+
+public sealed class BetterOnlineFixTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("betteronline-").FullName;
+    private string Game => Path.Combine(_root, "steamapps", "common", "Game");
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private const string Online = """{"categories":[{"id":2},{"id":38}]}""";
+
+    private void Put(string path, string text = "x")
+    {
+        string full = Path.Combine(Game, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text);
+    }
+
+    private sealed class Server(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct) => Task.FromResult(answer(req));
+    }
+
+    private BetterOnlineFix Fix(string? page = Online, Func<HttpRequestMessage, HttpResponseMessage>? server = null) =>
+        new(new HttpClient(new Server(server ?? (_ => new HttpResponseMessage(HttpStatusCode.NotFound)))),
+            Path.Combine(_root, "parts"), (_, _) => Task.FromResult(page));
+
+    private void UnityGame(string code = "SteamMatchmaking")
+    {
+        Put("Game.exe");
+        Put("UnityCrashHandler64.exe", new string('x', 500));
+        Put("Game_Data/Managed/Assembly-CSharp.dll", code);
+        Put("Game_Data/Plugins/x86_64/steam_api64.dll", "original");
+    }
+
+    [Fact]
+    public void UnityGameIsConfiguredBesideItsProgram()
+    {
+        UnityGame();
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.Steam, scan.Kind);
+        Assert.Equal([""], scan.ConfigDirs);
+        Assert.Equal(["Game_Data/Plugins/x86_64/steam_api64.dll"], scan.SteamDlls);
+    }
+
+    [Fact]
+    public void GameKeptFoldersDownIsConfiguredWhereItRuns()
+    {
+        Put("Launcher.exe", new string('x', 900));
+        Put("Inner/Proj/Binaries/Win64/Proj-Win64-Shipping.exe", "SteamMatchMaking009");
+        Put("Inner/Engine/Binaries/ThirdParty/Steamworks/Steamv164/Win64/steam_api64.dll");
+        Put("Inner/Proj/Binaries/Win64/steam_api64.dll");
+        Put("Inner/Proj/Binaries/Win64/EOSSDK-Win64-Shipping.dll");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.SteamEpic, scan.Kind);
+        Assert.Equal(["Inner/Proj/Binaries/Win64"], scan.ConfigDirs);
+        Assert.Equal(2, scan.SteamDlls.Count);
+    }
+
+    [Theory]
+    [InlineData("EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe", "x")]
+    [InlineData("BattlEye/BEClient_x64.dll", "x")]
+    [InlineData("Game_Data/Managed/Fusion.Runtime.dll", "x")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient NetworkRunner")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient QuantumRunner")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "..PlayFabSettings..")]
+    public void ProtectedGamesAndOtherServicesAreRefused(string file, string text)
+    {
+        UnityGame();
+        Put(file, text);
+        Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Scan(Game).Kind);
+    }
+
+    [Theory]
+    [InlineData("Game_Data/Managed/PhotonRealtime.dll", "x")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient")]
+    public void PhotonGameRunsItsOwnServer(string file, string text)
+    {
+        UnityGame();
+        Put(file, text);
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.SteamPhoton, scan.Kind);
+        Assert.Contains("PluginsFolder=plugins\r\n\r\n[Realtime]\r\nLocalMode=1", BetterOnlineFix.Config(42, scan));
+        Put("EOSSDK-Win64-Shipping.dll");
+        Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Scan(Game).Kind);
+    }
+
+    [Fact]
+    public void GameWithoutManagedCodeIsConfiguredBesideItsProgram()
+    {
+        Put("sub/Game.exe");
+        Put("sub/UnityCrashHandler64.exe", new string('x', 500));
+        Put("sub/Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient SteamMatchmaking");
+        Put("sub/Game_Data/Plugins/x86_64/steam_api64.dll");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.SteamPhoton, scan.Kind);
+        Assert.Equal(["sub"], scan.ConfigDirs);
+    }
+
+    [Fact]
+    public void ProgramAboveTheDllGetsTheConfigurationToo()
+    {
+        Put("portal.exe", "SteamMatchMaking009");
+        Put("bin/tool.exe", new string('x', 900));
+        Put("bin/steam_api.dll");
+        Put("other/readme.exe");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.Steam, scan.Kind);
+        Assert.Equal(["", "bin"], scan.ConfigDirs.Order());
+    }
+
+    [Fact]
+    public async Task NothingIsOfferedBeforeTheStoreAnswers()
+    {
+        UnityGame();
+        var page = new TaskCompletionSource<string?>();
+        var fix = new BetterOnlineFix(new HttpClient(), _root, (_, _) => page.Task);
+        List<DenuvoFix> list = [];
+        Assert.False(await fix.AppendAsync(list, 42, Game, [], TimeSpan.FromMilliseconds(50)));
+        Assert.Empty(list);
+        page.SetResult(Online);
+        Assert.True(await fix.AppendAsync(list, 42, Game, [], Wait));
+        Assert.Single(list);
+    }
+
+    [Fact]
+    public void GameWithoutSteamIsNotOffered()
+    {
+        Put("Game.exe", "SteamMatchmaking");
+        Assert.Equal(OnlineKind.None, BetterOnlineFix.Scan(Game).Kind);
+    }
+
+    [Fact]
+    public void NameAcrossTwoReadsIsFound()
+    {
+        UnityGame(new string('x', (4 << 20) + 64 - 5) + "SteamMatchmaking");
+        Assert.Equal(OnlineKind.Steam, BetterOnlineFix.Scan(Game).Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"categories":[{"id":2},{"id":38}]}""", true)]
+    [InlineData("""{"categories":[{"id":2}]}""", false)]
+    [InlineData("""{"categories":[{"id":1},{"id":24}]}""", false)]
+    [InlineData("""{"categories":[{"id":1}]}""", true)]
+    [InlineData("""{"categories":[{"id":36},{"id":8}]}""", false)]
+    [InlineData("""{"drm_notice":"Denuvo Anti-Tamper","categories":[{"id":38}]}""", false)]
+    [InlineData("""{"name":"x"}""", null)]
+    [InlineData(null, null)]
+    public void StorePageTellsWhoPlaysOnline(string? page, bool? expected) => Assert.Equal(expected, BetterOnlineFix.SaysOnline(page));
+
+    [Fact]
+    public async Task OfferedLastWhereItCanWork()
+    {
+        UnityGame();
+        var bypass = new DenuvoFix { Id = "other", Tags = [new DenuvoTag { Id = "b", Slug = "bypass" }] };
+        List<DenuvoFix> list = [bypass];
+        await Fix().AppendAsync(list, 42, Game, [], Wait);
+        Assert.Equal("betteronline:42", list.Last().Id);
+        Assert.Equal(2, list.Count);
+
+        foreach (var online in new[] { new DenuvoFix { Id = "onlinefix:Game/a.rar" }, new DenuvoFix { Id = "z", Tags = [new DenuvoTag { Slug = "online-fix" }] } })
+        {
+            list = [online];
+            await Fix().AppendAsync(list, 42, Game, [], Wait);
+            Assert.Equal("betteronline:42", list[1].Id);
+        }
+
+        list = [];
+        await Fix("""{"categories":[{"id":2}]}""").AppendAsync(list, 42, Game, [], Wait); // plays alone
+        await Fix().AppendAsync(list, 42, null, [], Wait);                               // not installed
+        Put("union-crax.ini");                                                      // put there by hand
+        await Fix().AppendAsync(list, 42, Game, [], Wait);
+        Assert.Empty(list);
+
+        // Put there by another fix of the list: it is offered, and applying it says what to revert.
+        var other = new DenuvoFixRecord { AppId = 42, FixId = "ryuu:Game", Files = [new DenuvoFixRecordEntry { Action = "added", RelativePath = "OnlineFix64.dll" }] };
+        await Fix().AppendAsync(list, 42, Game, [other], Wait);
+        Assert.Single(list);
+    }
+
+    [Fact]
+    public async Task OfferedAgainOnceTheHandMadeOneIsGone()
+    {
+        UnityGame();
+        Put("union-crax.ini");
+        var fix = Fix();
+        Assert.Null((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
+        File.Delete(Path.Combine(Game, "union-crax.ini"));
+        Assert.NotNull((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
+    }
+
+    [Fact]
+    public async Task UnclearGameNeedsTheStoreToSayItPlaysOnline()
+    {
+        UnityGame("nothing");
+        Assert.Null((await Fix(null).OfferAsync(42, Game, applied: false, Wait)).Fix);
+        var offer = (await Fix().OfferAsync(42, Game, applied: false, Wait)).Fix;
+        Assert.Contains(LuaToolsGui.Resources.Strings.BetterOnline_Unsure, offer!.Description);
+    }
+
+    [Fact]
+    public async Task AppliedFixStaysListedAndSaysWhenAnUpdateRemovedIt()
+    {
+        UnityGame();
+        string dll = "Game_Data/Plugins/x86_64/steam_api64.dll";
+        var record = new DenuvoFixRecord { AppId = 42, FixId = "betteronline:42", Files = [new DenuvoFixRecordEntry
+            { Action = "modified", RelativePath = dll, HashAfter = FileHash.Sha256(Path.Combine(Game, dll)) }] };
+        Assert.True(BetterOnlineFix.InPlace(Game, record));
+        Put(dll, "updated");
+        Assert.False(BetterOnlineFix.InPlace(Game, record));
+        List<DenuvoFix> list = [new DenuvoFix { Id = "onlinefix:Game/new.rar" }];
+        await Fix(null).AppendAsync(list, 42, Game, [record], Wait);
+        Assert.Equal(2, list.Count);
+    }
+
+    [Fact]
+    public void SettingsFollowTheKindOfGame()
+    {
+        string steam = BetterOnlineFix.Config(42, new(OnlineKind.Steam, [], [""], SteamStub: true, false));
+        Assert.Contains("AppId=480\r\nogAppId=42\r\nGetStubbedLol=true\r\nEmulateTicket=true", steam);
+        Assert.DoesNotContain("[EOS]", steam);
+        string epic = BetterOnlineFix.Config(1631270, new(OnlineKind.SteamEpic, [], [""], false, false));
+        Assert.Contains("PassthroughTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", epic);
+        Assert.Contains("NoPresence=1", epic);
+    }
+
+    [Fact]
+    public void LogTellsWhetherThisGameOpenedAsSpacewar()
+    {
+        string log = Path.Combine(_root, "log.txt"), start = $"[t] DLL Path: {Game}{Path.DirectorySeparatorChar}a\\steam_api64.dll\n";
+        File.WriteAllText(log, start + "[t] AppID forced to 480\n[t] SteamUser OK - SID=1\n");
+        Assert.True(BetterOnlineFix.OpenedWithIt(Game, log));
+        Assert.False(BetterOnlineFix.OpenedWithIt(Game + "2", log));
+        // Another game ran after it, in the same log.
+        File.AppendAllText(log, "[t] DLL Path: C:\\other\\steam_api64.dll\n[t] AppID forced to 480\n");
+        Assert.True(BetterOnlineFix.OpenedWithIt(Game, log));
+        File.AppendAllText(log, start + "[t] AppID forced to 480\n"); // its last run got no further
+        Assert.False(BetterOnlineFix.OpenedWithIt(Game, log));
+    }
+
+    [Theory]
+    [InlineData(true)]  // the release holds other files under the same names
+    [InlineData(false)] // a server that would send all of it
+    public async Task OnlyTheCheckedPartsAreUsed(bool ranges)
+    {
+        UnityGame();
+        string path = Path.Combine(_root, "r.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("uc-online2-release/x64/steam_api64.dll").Open())) w.Write("something else");
+        byte[] all = File.ReadAllBytes(path);
+        var fix = Fix(server: req =>
+        {
+            if (!ranges) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(all) };
+            var r = req.Headers.Range!.Ranges.Single();
+            long from = r.From!.Value, to = Math.Min(r.To!.Value, all.Length - 1);
+            var res = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(all[(int)from..(int)(to + 1)]) };
+            res.Content.Headers.ContentRange = new(from, to, all.Length);
+            return res;
+        });
+        await Assert.ThrowsAsync<ApiException>(() => fix.BuildAsync(42, Game, null, default));
+        Assert.False(File.Exists(Path.Combine(_root, "parts", "steam_api64.dll")));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(Game, "Game_Data/Plugins/x86_64/steam_api64.dll")));
+    }
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { } }
+}

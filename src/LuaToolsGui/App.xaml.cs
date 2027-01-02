@@ -57,6 +57,7 @@ public partial class App : Application
                 services.AddSingleton<AuthService>();
                 services.AddSingleton<LuaToolsApiClient>();
                 services.AddSingleton<OnlineFixSite>();
+                services.AddSingleton<BetterOnlineFix>();
                 services.AddSingleton<HubcapService>();
                 services.AddSingleton<UpdateService>();
                 services.AddSingleton<AppUpdateWatcher>();

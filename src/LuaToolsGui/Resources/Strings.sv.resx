@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starta om Steam nu? Detta stänger Steam och alla spel som körs och startar sedan om det.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Ett spel körs. Stäng det och försök igen.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows gav inte behörighet, så BetterLuaTools-knapparna visas inte i Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Skapad av BetterLuaTools på den här datorn: spelet öppnas som Spacewar så att vänner kan ansluta till varandra. Alla som spelar tillsammans måste använda den och ha samma version av spelet. Den kanske inte fungerar i alla spel, och framsteg kan sparas separat.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Spelet visade inte tydligt hur det spelas online, så detta är bara ett försök. Återställ om det inte fungerar.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Senast spelet öppnades startade det korrekt som Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>En speluppdatering tog bort den här fixen. Återställ den och använd den igen.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Inställningar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>KONTO</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>ALLMÄNT</value></data>

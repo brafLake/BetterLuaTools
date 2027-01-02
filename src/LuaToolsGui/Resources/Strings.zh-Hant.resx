@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>立即重新啟動 Steam？這會關閉 Steam 及所有執行中的遊戲，然後重新啟動它。</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>有遊戲正在執行。請關閉遊戲後再試一次。</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows 未授予權限，因此 BetterLuaTools 的按鈕不會出現在 Steam 中。</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>由 BetterLuaTools 在此電腦上製作：遊戲會以 Spacewar 身分啟動，好友之間便可互相加入。一起遊玩的每個人都需要套用它，並使用相同的遊戲版本。它可能不適用於所有遊戲，使用期間的進度也可能另外儲存。</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>無法明確判斷此遊戲的連線方式，因此這只是一次嘗試。如果無效，請還原。</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>上次開啟時，遊戲已正確以 Spacewar 身分啟動。</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>遊戲更新移除了此修復。請先還原，然後重新套用。</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>帳戶</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>一般</value></data>

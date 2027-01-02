@@ -35,6 +35,10 @@ public static class Strings
     public static string Main_RestartSteam_Ask => Get(nameof(Main_RestartSteam_Ask));
     public static string Steam_GameRunning => Get(nameof(Steam_GameRunning));
     public static string Steam_PermissionDeclined => Get(nameof(Steam_PermissionDeclined));
+    public static string BetterOnline_About => Get(nameof(BetterOnline_About));
+    public static string BetterOnline_Unsure => Get(nameof(BetterOnline_Unsure));
+    public static string BetterOnline_Opened => Get(nameof(BetterOnline_Opened));
+    public static string BetterOnline_Undone => Get(nameof(BetterOnline_Undone));
 
     // ── Settings ──
     public static string Settings_Title => Get(nameof(Settings_Title));

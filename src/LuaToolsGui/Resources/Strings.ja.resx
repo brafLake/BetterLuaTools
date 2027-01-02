@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>今すぐSteamを再起動しますか？Steamと実行中のすべてのゲームを終了してから、再び起動します。</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>ゲームが実行中です。終了してからもう一度お試しください。</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows の許可が得られなかったため、BetterLuaTools のボタンは Steam に表示されません。</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaTools がこのパソコンで作成したものです。ゲームは Spacewar として起動し、フレンド同士で参加できるようになります。一緒に遊ぶ全員がこれを適用し、同じバージョンのゲームを使う必要があります。すべてのゲームで動作するとは限らず、進行状況は別に保存されることがあります。</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>このゲームのオンラインの仕組みをはっきり確認できなかったため、これは試験的なものです。動作しない場合は元に戻してください。</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>前回の起動時、ゲームは Spacewar として正しく起動しました。</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>ゲームの更新によりこの修正が削除されました。元に戻してから、もう一度適用してください。</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>設定</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>アカウント</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>一般</value></data>

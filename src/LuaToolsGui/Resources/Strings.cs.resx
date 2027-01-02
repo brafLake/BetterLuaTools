@@ -74,6 +74,10 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Restartovat Steam nyní? Tím se zavře Steam i všechny spuštěné hry a poté se znovu spustí.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Běží hra. Zavřete ji a zkuste to znovu.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Systém Windows neudělil oprávnění, takže se tlačítka BetterLuaTools ve Steamu nezobrazí.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Vytvořeno nástrojem BetterLuaTools na tomto počítači: hra se spustí jako Spacewar, takže se k sobě přátelé mohou připojit. Každý, kdo hraje společně, ji musí použít a mít stejnou verzi hry. Nemusí fungovat ve všech hrách a postup se může ukládat odděleně.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>U této hry nebylo jasné, jak hraje online, takže jde jen o pokus. Pokud nebude fungovat, vraťte ji zpět.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Při posledním spuštění se hra správně otevřela jako Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Aktualizace hry tuto opravu odstranila. Vraťte ji zpět a použijte znovu.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Nastavení</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>ÚČET</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>OBECNÉ</value></data>

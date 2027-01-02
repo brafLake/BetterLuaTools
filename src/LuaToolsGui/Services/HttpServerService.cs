@@ -906,6 +906,10 @@ public class HttpServerService : IHostedService
         // All providers at once: no list must delay the others or disappear with them.
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var onlineTask = GetOnlineFixesForAppAsync(appId, OnlineFixPatience);
+        string? installDir = null;
+        try { installDir = library.GetInstallDir(appId); } catch { }
+        var betterOnline = _services.GetService<BetterOnlineFix>();
+        if (installDir is not null) _ = betterOnline?.AskStore(appId);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
         var onlineFixes = await onlineTask;
@@ -913,11 +917,7 @@ public class HttpServerService : IHostedService
         if (onlineFixes is { Count: 0 } && data is { Fixes.Count: > 0, Name.Length: > 0 } && _services.GetService<OnlineFixSite>() is { } site)
             onlineFixes = await site.FindAsync(data.Name, TimeSpan.FromMilliseconds(
                 Math.Clamp(7000 - (Environment.TickCount64 - started), 100, OnlineFixPatience.TotalMilliseconds)));
-        string? installDir = null;
-        try { installDir = library.GetInstallDir(appId); } catch { }
         var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);
-        if (!apiOk && ryuuFixes.Count == 0 && onlineFixes is not { Count: > 0 } && recorded.Count == 0)
-            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
         // lua.tools fixes first, then Ryuu's Manifest fixes (when configured/enabled), then those of
         // online-fix.me, which are second without Ryuu. Ryuu fixes are
@@ -928,7 +928,14 @@ public class HttpServerService : IHostedService
             foreach (var lf in list) if (lf is not null) allFixes.Add(lf);
         allFixes.AddRange(ryuuFixes);
         allFixes.AddRange(onlineFixes ?? []);
+        // Last: the others were made for this very game.
+        bool storeAnswered = true;
+        if (betterOnline is not null)
+            storeAnswered = await betterOnline.AppendAsync(allFixes, appId, installDir, recorded, TimeSpan.FromSeconds(1));
         ManifestJobFactory.AddUnlisted(allFixes, recorded);
+
+        if (!apiOk && storeAnswered && allFixes.Count == 0)
+            return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
 
         var fixes = new List<object>();
         if (allFixes.Count > 0)
@@ -947,7 +954,7 @@ public class HttpServerService : IHostedService
                 {
                     id = f.Id,
                     // The page names the source of each fix by this (or by the id's prefix).
-                    provider = OnlineFixSite.IsOnlineFix(f.Id) ? "onlinefix" : f.Id.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? "ryuu" : "luatools",
+                    provider = BetterOnlineFix.Is(f.Id) ? "betteronline" : OnlineFixSite.IsOnlineFix(f.Id) ? "onlinefix" : f.Id.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase) ? "ryuu" : "luatools",
                     title = f.Title ?? "",
                     description = f.Description ?? "",
                     tags = (f.Tags ?? new()).Where(t => t is not null).Select(t => new { id = t.Id, name = t.Name, slug = t.Slug, color = t.Color }).ToList(),
@@ -970,8 +977,8 @@ public class HttpServerService : IHostedService
             name = data?.Name ?? "",
             headerImage = data?.HeaderImage ?? "",
             installed = installDir is not null,
-            // lua.tools or online-fix.me did not answer yet, so the page asks again soon.
-            partial = !apiOk || onlineFixes is null,
+            // lua.tools, online-fix.me or the store did not answer yet, so the page asks again soon.
+            partial = !apiOk || onlineFixes is null || !storeAnswered,
             fixes,
         }));
     }
@@ -1000,8 +1007,9 @@ public class HttpServerService : IHostedService
         // A fix from elsewhere does not depend on lua.tools being reachable, which only knows the game's name here.
         bool isRyuu = fixId.StartsWith("ryuu:", StringComparison.OrdinalIgnoreCase);
         bool isOnline = OnlineFixSite.IsOnlineFix(fixId);
-        var (apiOk, data) = await _fixLookup.GetAsync(appId, isRyuu || isOnline ? TimeSpan.FromSeconds(2) : ApplyPatience);
-        if (!apiOk && !isRyuu && !isOnline)
+        bool isBetterOnline = BetterOnlineFix.Is(fixId);
+        var (apiOk, data) = await _fixLookup.GetAsync(appId, isRyuu || isOnline || isBetterOnline ? TimeSpan.FromSeconds(2) : ApplyPatience);
+        if (!apiOk && !isRyuu && !isOnline && !isBetterOnline)
             return (200, JsonErr(Resources.Strings.Fixes_Err_Load));
         var fix = data?.Fixes?.FirstOrDefault(f => f is not null && string.Equals(f.Id, fixId, StringComparison.Ordinal));
         if (fix is null && isRyuu)
@@ -1011,6 +1019,9 @@ public class HttpServerService : IHostedService
             catch { }
         }
         if (isOnline) fix = (await GetOnlineFixesForAppAsync(appId, ApplyPatience))?.FirstOrDefault(f => f.Id == fixId);
+        if (isBetterOnline && fixId == BetterOnlineFix.IdOf(appId) && library.GetInstallDir(appId) is { } gameDir
+            && _services.GetService<BetterOnlineFix>() is { } betterOnline)
+            fix = (await betterOnline.OfferAsync(appId, gameDir, applied: false, ApplyPatience)).Fix;
         if (fix is null) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
         if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
 
