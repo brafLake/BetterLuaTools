@@ -81,13 +81,15 @@ New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 Copy-Item -Path (Join-Path $publishDir '*') -Destination $stageDir -Recurse -Force
 Get-ChildItem -LiteralPath $stageDir -Filter '*.pdb' -File -ErrorAction SilentlyContinue | Remove-Item -Force
 
-foreach ($sub in @('btl\frontend', 'btl\bst', 'btl\licenses')) {
+foreach ($sub in @('btl\frontend', 'btl\bst', 'btl\loader', 'btl\licenses')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $stageDir $sub) | Out-Null
 }
 Copy-Item -LiteralPath (Join-Path $root 'frontend\luatools.js') -Destination (Join-Path $stageDir 'btl\frontend\luatools.js') -Force
 Copy-Item -LiteralPath (Join-Path $root 'frontend\luatools-bpm.js') -Destination (Join-Path $stageDir 'btl\frontend\luatools-bpm.js') -Force
 Copy-Item -LiteralPath (Join-Path $root 'build\bst\OpenSteamTool.dll') -Destination (Join-Path $stageDir 'btl\bst\OpenSteamTool.dll') -Force
 Copy-Item -LiteralPath (Join-Path $root 'build\bst\dwmapi.dll') -Destination (Join-Path $stageDir 'btl\bst\dwmapi.dll') -Force
+# The small DLL BetterOnlineFix can put in a game is always built here, from loader\version.c.
+& (Join-Path $root 'loader\build-loader.ps1') -OutputDir (Join-Path $stageDir 'btl\loader')
 Copy-Item -LiteralPath (Join-Path $root 'packaging\patch-steam.ps1') -Destination (Join-Path $stageDir 'btl\patch-steam.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $root 'packaging\restore-steam.ps1') -Destination (Join-Path $stageDir 'btl\restore-steam.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stageDir 'btl\LICENSE') -Force

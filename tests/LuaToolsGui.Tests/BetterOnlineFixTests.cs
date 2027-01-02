@@ -261,6 +261,25 @@ public sealed class BetterOnlineFixTests : IDisposable
     }
 
     [Fact]
+    public void LoaderGoesOnlyWhereItIsNeededAndOverNothing()
+    {
+        UnityGame();
+        string loader = Path.Combine(_root, "version.dll");
+        var fix = new BetterOnlineFix(new HttpClient(), _root, (_, _) => Task.FromResult<string?>(null)) { LoaderPath = loader };
+        Put("EOSSDK-Win64-Shipping.dll");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.SteamEpic, scan.Kind);
+        Assert.False(fix.WantsLoader(42, scan, Game)); // not in this build
+        File.WriteAllText(loader, "x");
+        Assert.True(fix.WantsLoader(42, scan, Game));
+        Assert.False(fix.WantsLoader(739630, scan, Game));
+        Assert.False(fix.WantsLoader(42, scan with { Kind = OnlineKind.Steam }, Game));
+        Assert.False(fix.WantsLoader(42, scan with { Unity = false }, Game));
+        Put("version.dll", "a mod");
+        Assert.False(fix.WantsLoader(42, scan, Game));
+    }
+
+    [Fact]
     public void LogTellsWhetherThisGameOpenedAsSpacewar()
     {
         string log = Path.Combine(_root, "log.txt"), start = $"[t] DLL Path: {Game}{Path.DirectorySeparatorChar}a\\steam_api64.dll\n";

@@ -18,7 +18,7 @@ namespace LuaToolsGui.Services;
 internal enum OnlineKind { None, Unsure, Steam, SteamEpic, SteamPhoton, SteamEpicPhoton, Unsupported }
 
 /// <summary>What was found in a game's folder. Paths are relative to it, with forward slashes.</summary>
-internal sealed record OnlineScan(OnlineKind Kind, IReadOnlyList<string> SteamDlls, IReadOnlyList<string> ConfigDirs, bool SteamStub, bool Taken);
+internal sealed record OnlineScan(OnlineKind Kind, IReadOnlyList<string> SteamDlls, IReadOnlyList<string> ConfigDirs, bool SteamStub, bool Taken, bool Unity = false);
 
 /// <summary>
 /// An online fix put together here, for the games no source has one for, or whose own does not work: the game runs as Spacewar (480), whose
@@ -69,6 +69,9 @@ public sealed partial class BetterOnlineFix
 
     private static bool UsesEpic(OnlineKind kind) => kind is OnlineKind.SteamEpic or OnlineKind.SteamEpicPhoton;
     private static bool UsesPhoton(OnlineKind kind) => kind is OnlineKind.SteamPhoton or OnlineKind.SteamEpicPhoton;
+
+    /// <summary>Our own small DLL, built from the loader folder of this project.</summary>
+    internal string LoaderPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "btl", "loader", "version.dll");
 
     private readonly HttpClient _http;
     private readonly string _partsDir;
@@ -293,7 +296,7 @@ public sealed partial class BetterOnlineFix
             : photon && epic ? OnlineKind.SteamEpicPhoton : photon ? OnlineKind.SteamPhoton : epic ? OnlineKind.SteamEpic : lobbies ? OnlineKind.Steam : OnlineKind.Unsure;
         return new(kind, dlls.Select(d => Relative(installDir, d)).ToList(),
             programs.Select(p => Relative(installDir, Path.GetDirectoryName(p)!)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            programs.Any(HasSteamStub), taken);
+            programs.Any(HasSteamStub), taken, unity);
 
         static long Size(string file) { try { return new FileInfo(file).Length; } catch { return 0; } }
     }
@@ -405,6 +408,7 @@ public sealed partial class BetterOnlineFix
             {
                 string at = folder.Length == 0 ? "" : folder + "/";
                 foreach (var plugin in plugins) zip.CreateEntryFromFile(PartPath(plugin), at + plugin.Name);
+                if (WantsLoader(appId, scan, Path.Combine(installDir, folder))) zip.CreateEntryFromFile(LoaderPath, at + "version.dll");
                 Write(at + ConfigName, config);
                 // The DLL writes this very file when the game starts. As part of the fix, it goes away with it.
                 Write(at + "steam_appid.txt", "480\n");
@@ -421,6 +425,13 @@ public sealed partial class BetterOnlineFix
 
         static bool Is64(string dll) => dll.EndsWith("64.dll", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>Unity opens the Steam DLL at the first Steam call, which can be after Epic or Photon started. The
+    /// loader opens it right away. Never over a version.dll that is there, which is somebody's mod.</summary>
+    internal bool WantsLoader(long appId, OnlineScan scan, string folder) =>
+        scan.Unity && (UsesEpic(scan.Kind) || UsesPhoton(scan.Kind))
+        && appId != 739630 // Phasmophobia closes when it finds one
+        && File.Exists(LoaderPath) && !File.Exists(Path.Combine(folder, "version.dll"));
 
     internal static string Config(long appId, OnlineScan scan)
     {
