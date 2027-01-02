@@ -79,11 +79,61 @@ public sealed class BetterOnlineFixTests : IDisposable
     }
 
     [Theory]
+    [InlineData("PhotonRealtime.dll", OnlineKind.SteamPhoton)]
+    [InlineData("Fusion.Runtime.dll", OnlineKind.Unsupported)]
+    [InlineData("FishNet.Runtime.dll", OnlineKind.Steam)]
+    public void UnitysListOfAssembliesTellsWhenTheCodeDoesNot(string assembly, object kind)
+    {
+        // No readable name in the code, and no Assembly-CSharp.dll to know the folder by.
+        Put("Game.exe");
+        Put("GameAssembly.dll");
+        Put("Game_Data/globalgamemanagers");
+        Put("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "scrambled SteamMatchmaking");
+        Put("Game_Data/Plugins/x86_64/steam_api64.dll", "original");
+        Put("Game_Data/ScriptingAssemblies.json", "{\"names\":[\"UnityEngine.dll\",\"" + assembly + "\"],\"types\":[2,16]}");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal((OnlineKind)kind, scan.Kind);
+        Assert.True(scan.Unity);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PartsThatOnlyExistFor64BitLeaveTheSteamRooms(bool lobbies)
+    {
+        Put("Game.exe");
+        Put("Game_Data/Managed/Assembly-CSharp.dll", "Photon.Realtime" + (lobbies ? " SteamMatchmaking" : ""));
+        Put("Game_Data/Plugins/steam_api.dll", "original");
+        Put("Game_Data/Plugins/EOSSDK-Win32-Shipping.dll");
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(lobbies ? OnlineKind.Steam : OnlineKind.Unsupported, scan.Kind);
+        Assert.True(scan.Doubt);
+    }
+
+    [Theory]
+    [InlineData("SteamMatchmaking steam_appid.txt", true)]
+    [InlineData("SteamMatchmaking s\0t\0e\0a\0m\0_\0a\0p\0p\0i\0d\0.\0t\0x\0t\0", true)]
+    [InlineData("SteamMatchmaking", false)]
+    public void GameThatChecksItsNumberGetsIt(string code, bool own)
+    {
+        UnityGame(code);
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(own, scan.OwnNumber);
+        Assert.Equal(own, BetterOnlineFix.Config(42, scan).Contains("RealAppIdEnv=true"));
+        Assert.Single(BetterOnlineFix.Config(892970, scan).Split("RealAppIdEnv").Skip(1)); // known, and never twice
+    }
+
+    [Theory]
     [InlineData("SteamMatchmaking", "PlayFabSettings", OnlineKind.Steam, true)]
     [InlineData("SteamMatchmaking", "Unity.Services.Relay", OnlineKind.Steam, true)]
-    [InlineData("SteamNetworking", "PlayFabClientAPI", OnlineKind.Steam, true)]
-    [InlineData("LoadBalancingClient", "PlayFabClientAPI", OnlineKind.SteamPhoton, true)]
-    [InlineData("LoadBalancingClient", "Unity.Services.Authentication", OnlineKind.SteamPhoton, false)]
+    [InlineData("SteamNetworking", "PlayFabClientAPI", OnlineKind.Unsupported, true)] // Raft: PlayFab has the rooms
+    [InlineData("SteamNetworking", "", OnlineKind.Steam, false)]
+    [InlineData("Photon.Realtime", "PlayFabClientAPI", OnlineKind.SteamPhoton, true)]
+    [InlineData("Photon.Realtime", "Unity.Services.Authentication", OnlineKind.SteamPhoton, false)]
+    // The first Photon speaks what the local server does not understand.
+    [InlineData("PhotonNetwork", "", OnlineKind.Unsupported, true)]
+    [InlineData("PhotonNetwork", "SteamMatchmaking", OnlineKind.Steam, true)]
+    [InlineData("PhotonNetwork", "Photon.Pun", OnlineKind.SteamPhoton, false)]
     [InlineData("x", "PlayFabSettings", OnlineKind.Unsupported, true)]
     [InlineData("x", "Unity.Services.Lobbies", OnlineKind.Unsupported, true)]
     public void GameWithAnotherServiceIsRefusedOnlyWhenNothingElseCanHoldItsRooms(string rooms, string service, object kind, bool doubt)
@@ -100,7 +150,7 @@ public sealed class BetterOnlineFixTests : IDisposable
 
     [Theory]
     [InlineData("Game_Data/Managed/PhotonRealtime.dll", "x")]
-    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient Photon.Realtime")]
     public void PhotonGameRunsItsOwnServer(string file, string text)
     {
         UnityGame();
@@ -121,7 +171,7 @@ public sealed class BetterOnlineFixTests : IDisposable
     {
         Put("sub/Game.exe");
         Put("sub/UnityCrashHandler64.exe", new string('x', 500));
-        Put("sub/Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient SteamMatchmaking");
+        Put("sub/Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient Photon.Realtime SteamMatchmaking");
         Put("sub/Game_Data/Plugins/x86_64/steam_api64.dll");
         var scan = BetterOnlineFix.Scan(Game);
         Assert.Equal(OnlineKind.SteamPhoton, scan.Kind);
