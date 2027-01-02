@@ -88,7 +88,7 @@ Copy-Item -LiteralPath (Join-Path $root 'frontend\luatools.js') -Destination (Jo
 Copy-Item -LiteralPath (Join-Path $root 'frontend\luatools-bpm.js') -Destination (Join-Path $stageDir 'btl\frontend\luatools-bpm.js') -Force
 Copy-Item -LiteralPath (Join-Path $root 'build\bst\OpenSteamTool.dll') -Destination (Join-Path $stageDir 'btl\bst\OpenSteamTool.dll') -Force
 Copy-Item -LiteralPath (Join-Path $root 'build\bst\dwmapi.dll') -Destination (Join-Path $stageDir 'btl\bst\dwmapi.dll') -Force
-# The small DLL BetterOnlineFix can put in a game is always built here, from loader\version.c.
+# The DLLs of our own that BetterOnlineFix can put in a game are always built here, from the loader folder.
 & (Join-Path $root 'loader\build-loader.ps1') -OutputDir (Join-Path $stageDir 'btl\loader')
 Copy-Item -LiteralPath (Join-Path $root 'packaging\patch-steam.ps1') -Destination (Join-Path $stageDir 'btl\patch-steam.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $root 'packaging\restore-steam.ps1') -Destination (Join-Path $stageDir 'btl\restore-steam.ps1') -Force

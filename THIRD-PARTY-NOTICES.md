@@ -53,7 +53,7 @@ For an installed game, BetterLuaTools looks up the public "Fix Repair" folder of
 
 ## uc-online2 (optional, used by BetterOnlineFix — not affiliated)
 
-BetterOnlineFix puts together an online fix with parts of **uc-online2** by LukeWarmSodas and the UnionCrax team (https://github.com/LukeWarmSodas/uc-online2). They are not in our package: the parts a game needs are read from that project's own release when the user applies the fix, and used only when they match the SHA-256 we checked. Its license allows free use, changes and distribution, and forbids selling it.
+BetterOnlineFix puts together an online fix with parts of **uc-online2** by LukeWarmSodas and the UnionCrax team (https://github.com/LukeWarmSodas/uc-online2). One of them, `photon_universal.dll`, is in our package: we build it from that project's source with a small change of ours, which is in `loader/photon-connect.patch`. The others are not: the parts a game needs are read from that project's own release when the user applies the fix, and used only when they match the SHA-256 we checked. Its license allows free use, changes and distribution, and forbids selling it.
 
 ## Trademarks
 

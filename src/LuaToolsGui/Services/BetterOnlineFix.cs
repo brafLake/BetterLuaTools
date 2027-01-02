@@ -76,6 +76,9 @@ public sealed partial class BetterOnlineFix
     /// <summary>Our own small DLL, built from the loader folder of this project.</summary>
     internal string LoaderPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "btl", "loader", "version.dll");
 
+    /// <summary>The Photon part with our additions, built there too. Without it the original one is used.</summary>
+    internal string PhotonPath { get; init; } = Path.Combine(AppContext.BaseDirectory, "btl", "loader", "photon_universal.dll");
+
     private readonly HttpClient _http;
     private readonly string _partsDir;
     private readonly Func<long, CancellationToken, Task<string?>> _storePage;
@@ -499,7 +502,9 @@ public sealed partial class BetterOnlineFix
 
     // ── Parts ────────────────────────────────────────────────────────
 
-    private string PartPath(Part part) => Path.Combine(_partsDir, Path.GetFileName(part.Name));
+    private string PartPath(Part part) => IsOurs(part) ? PhotonPath : Path.Combine(_partsDir, Path.GetFileName(part.Name));
+
+    private bool IsOurs(Part part) => part == Photon && File.Exists(PhotonPath);
 
     /// <summary>Get the parts that are not here yet. Their release is 69 MB and they are 2: only they are read.</summary>
     private async Task FetchAsync(IReadOnlyList<Part> parts, CancellationToken ct)
@@ -507,7 +512,7 @@ public sealed partial class BetterOnlineFix
         await _partsGate.WaitAsync(ct);
         try
         {
-            var missing = parts.Where(p => FileHash.Sha256(PartPath(p)) != p.Sha256).ToList();
+            var missing = parts.Where(p => !IsOurs(p) && FileHash.Sha256(PartPath(p)) != p.Sha256).ToList();
             if (missing.Count == 0) return;
             Directory.CreateDirectory(_partsDir);
             await Task.Run(() =>
