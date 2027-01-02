@@ -64,7 +64,7 @@ public class PlaytimeService
             if (!File.Exists(bak)) File.Copy(path, bak); // the first backup is the original; keep that one
 
             string tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, [.. bom, .. Encoding.UTF8.GetBytes(updated)]);
+            File.WriteAllBytes(tmp, [.. bom, .. Encoding.Latin1.GetBytes(updated)]);
             File.Move(tmp, path, overwrite: true);
             return null;
         }
@@ -200,10 +200,11 @@ public class PlaytimeService
         return s[start..end];
     }
 
+    // One byte, one character: what we look for is ASCII, and a name that is not valid UTF-8 goes back as it was.
     private static (string Text, byte[] Bom) Decode(byte[] bytes)
     {
         bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
-        return (Encoding.UTF8.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)),
+        return (Encoding.Latin1.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)),
                 bom ? [0xEF, 0xBB, 0xBF] : []);
     }
 }

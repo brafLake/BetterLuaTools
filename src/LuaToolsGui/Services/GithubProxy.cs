@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using LuaToolsGui.Services.Downloads;
 using System.Net.Http;
 
 namespace LuaToolsGui.Services;
@@ -20,6 +21,8 @@ public class GithubProxy
     private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromMinutes(5));
 
     /// <summary>Only github.com / api.github.com URLs get the mirror treatment. Anything else is left as-is.</summary>
+    internal TimeSpan StallLimit { get; init; } = HttpFileDownloader.StallLimit;
+
     private static bool IsGithub(string url) =>
         url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) ||
         url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase) ||
@@ -81,6 +84,8 @@ public class GithubProxy
     public async Task DownloadAsync(string url, string destPath, IProgress<double?>? progress, CancellationToken ct = default)
     {
         Exception? last = null;
+        // The file only takes its name once whole: a tool cut off halfway would look installed for ever.
+        string part = destPath + ".part";
         foreach (var candidate in Candidates(url))
         {
             try
@@ -92,17 +97,20 @@ public class GithubProxy
 
                 long? total = res.Content.Headers.ContentLength;
                 await using var src = await res.Content.ReadAsStreamAsync(ct);
-                await using var dst = File.Create(destPath);
-
-                var buffer = new byte[81920];
-                long written = 0;
-                int read;
-                while ((read = await src.ReadAsync(buffer, ct)) > 0)
+                await using (var dst = File.Create(part))
                 {
-                    await dst.WriteAsync(buffer.AsMemory(0, read), ct);
-                    written += read;
-                    progress?.Report(total is > 0 ? (double)written / total.Value : null);
+
+                    var buffer = new byte[81920];
+                    long written = 0;
+                    int read;
+                    while ((read = await src.ReadOrStallAsync(buffer, StallLimit, ct)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                        written += read;
+                        progress?.Report(total is > 0 ? (double)written / total.Value : null);
+                    }
                 }
+                File.Move(part, destPath, overwrite: true);
                 return; // success
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -112,7 +120,7 @@ public class GithubProxy
             catch (Exception ex)
             {
                 last = ex;
-                try { File.Delete(destPath); } catch { /* partial file from a failed mirror */ }
+                try { File.Delete(part); } catch { /* partial file from a failed mirror */ }
             }
         }
         throw last ?? new HttpRequestException($"Could not download {url} from GitHub or any mirror.");

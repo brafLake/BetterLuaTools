@@ -28,10 +28,13 @@ namespace LuaToolsGui.Services;
 /// </remarks>
 public class AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log)
 {
-    private static readonly string Dir =
+    internal readonly string Dir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui");
 
-    private static readonly string FilePath = Path.Combine(Dir, "applied-fixes.json");
+    internal AppliedFixIndexService(SteamLibraryService library, ILogger<AppliedFixIndexService> log, string directory)
+        : this(library, log) => Dir = directory;
+
+    private string FilePath => Path.Combine(Dir, "applied-fixes.json");
 
     private static readonly JsonSerializerOptions JsonOpts =
         new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
@@ -51,16 +54,25 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         {
             var index = Load();
             var live = new List<AppliedFixIndexEntry>(index.Entries.Count);
-            bool pruned = false;
+            var kept = new List<AppliedFixIndexEntry>();
+            bool changed = false;
 
             foreach (var e in index.Entries)
             {
-                if (ct.IsCancellationRequested) break;
+                ct.ThrowIfCancellationRequested(); // a partial list must not be saved as the whole one
                 if (RecordExists(e)) live.Add(e);
-                else pruned = true;
+                else if (DriveIsMissing(e.InstallDir)) kept.Add(e); // back when the drive is
+                else
+                {
+                    changed = true;
+                    // Steam moved the game to another library, and the fix with it.
+                    if (library.GetInstallDir(e.AppId) is not { } moved) continue;
+                    e.InstallDir = moved;
+                    if (RecordExists(e)) live.Add(e);
+                }
             }
 
-            if (pruned) Save(new AppliedFixIndex { Entries = live });
+            if (changed) Save(new AppliedFixIndex { Entries = [.. live, .. kept] });
 
             return live
                 .OrderByDescending(e => e.AppliedAt, StringComparer.Ordinal) // ISO-8601, so ordinal is chronological
@@ -132,7 +144,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
         finally { _gate.Release(); }
     }
 
-    private static AppliedFixIndex Load()
+    private AppliedFixIndex Load()
     {
         try
         {
@@ -140,17 +152,24 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
             return JsonSerializer.Deserialize<AppliedFixIndex>(File.ReadAllText(FilePath), JsonOpts)
                    ?? new AppliedFixIndex();
         }
-        catch { return new AppliedFixIndex(); } // corrupt or half-written: start clean, a rebuild restores it
+        catch (JsonException) { return new AppliedFixIndex(); } // corrupt: start clean
+        // Only locked: whoever asked must not save an empty list over it.
     }
 
-    private static void Save(AppliedFixIndex index)
+    private void Save(AppliedFixIndex index)
     {
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(index, JsonOpts));
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(index, JsonOpts));
         }
         catch { /* best effort: this is a cache */ }
+    }
+
+    private static bool DriveIsMissing(string installDir)
+    {
+        try { return Path.GetPathRoot(installDir) is { Length: > 0 } root && !Directory.Exists(root); }
+        catch { return false; }
     }
 
     /// <summary>Confirm an index entry against the record that actually governs the fix.</summary>
@@ -165,7 +184,7 @@ public class AppliedFixIndexService(SteamLibraryService library, ILogger<Applied
     }
 
     /// <summary>Walk installed games looking for fix records. The expensive path, hence the index.</summary>
-    private List<AppliedFixIndexEntry> Scan(CancellationToken ct)
+    internal List<AppliedFixIndexEntry> Scan(CancellationToken ct)
     {
         var found = new List<AppliedFixIndexEntry>();
 

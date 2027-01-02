@@ -16,6 +16,10 @@ public record LanguageOption(string Display, string? Tag);
 /// "Always", "Never") because it is matched in code; only <see cref="Display"/> is localized.</summary>
 public record DnsModeOption(string Display, string Tag);
 
+/// <summary>How Ryuu's Manifest is used relative to lua.tools. <see cref="Tag"/> is the stored value
+/// ("fallback" | "primary" | "off"); only <see cref="Display"/> is localized.</summary>
+public record RyuuModeOption(string Display, string Tag);
+
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsService _settings;
@@ -78,27 +82,13 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnDonateKeysChanged(bool value) => _settings.DonateKeys = value;
 
     // ── Startup behavior ────────────────────────────────────────────
-    private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValueName = "LuaTools";
-
     /// <summary>Launch the app on Windows sign-in (writes HKCU …\Run). Persisted via SettingsService.</summary>
     [ObservableProperty] private bool _startWithWindows;
 
     partial void OnStartWithWindowsChanged(bool value)
     {
         _settings.StartWithWindows = value;
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
-            if (key is null) return;
-            if (value)
-                // --minimized: start silently in the tray on sign-in so it just serves the
-                // local backend (127.0.0.1:6767) for the Steam plugin without stealing focus.
-                key.SetValue(RunValueName, $"\"{Environment.ProcessPath}\" --minimized");
-            else
-                key.DeleteValue(RunValueName, throwOnMissingValue: false);
-        }
-        catch { /* registry write blocked. Setting is still saved, just not applied this run */ }
+        AutostartEntry.Set(value);
     }
 
     /// <summary>Minimize to the system tray instead of the taskbar. Persisted via SettingsService.</summary>
@@ -179,6 +169,33 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Language = value.Tag; // null = follow system
         // The whole UI is built with parse-time x:Static resources, so a relaunch is needed to re-read it.
         RequestRestartPrompt?.Invoke();
+    }
+
+    // -- Ryuu's Manifest auth_key (optional fallback for the lua.tools daily limit) --
+    /// <summary>The auth_key from generator.ryuu.lol. Starts with the saved value; saved on every edit
+    /// (trimmed; blank clears it). Used only when a lua.tools download fails and the luavault is empty.</summary>
+    [ObservableProperty] private string _ryuuKeyInput = "";
+
+    partial void OnRyuuKeyInputChanged(string value)
+    {
+        _settings.RyuuAuthKey = value;
+    }
+
+    [RelayCommand]
+    private void OpenRyuu()
+    {
+        try { Process.Start(new ProcessStartInfo("https://generator.ryuu.lol/login?next=/api") { UseShellExecute = true }); }
+        catch { /* opening a browser is best-effort */ }
+    }
+
+    /// <summary>Options for how Ryuu's Manifest is used relative to lua.tools ("fallback" default).</summary>
+    public IReadOnlyList<RyuuModeOption> RyuuModeOptions { get; }
+
+    [ObservableProperty] private RyuuModeOption _selectedRyuuMode = null!;
+
+    partial void OnSelectedRyuuModeChanged(RyuuModeOption value)
+    {
+        if (value is not null) _settings.RyuuMode = value.Tag;
     }
 
     // ── Hubcap API key ──────────────────────────────────────────────
@@ -304,6 +321,16 @@ public partial class SettingsViewModel : ObservableObject
         _startWithWindows = settings.StartWithWindows; // default OFF. Init without triggering the registry write
         _minimizeToTray = settings.MinimizeToTray;
         _hubcapIsKeyConfigured = !string.IsNullOrEmpty(settings.HubcapApiKey);
+        _ryuuKeyInput = settings.RyuuAuthKey ?? ""; // assign field: no save on open
+        // Provider order for lua downloads / fixes list (Ryuu's Manifest vs lua.tools). Set the field
+        // directly so the ctor does not write the default back to disk.
+        RyuuModeOptions = new[]
+        {
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Fallback, "fallback"),
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Primary, "primary"),
+            new RyuuModeOption(Resources.Strings.Settings_RyuuMode_Off, "off"),
+        };
+        _selectedRyuuMode = RyuuModeOptions.FirstOrDefault(o => o.Tag == settings.RyuuMode) ?? RyuuModeOptions[0];
 
         // Select the saved language (or "System default") without firing the restart prompt.
         _suppressLanguagePrompt = true;
@@ -449,11 +476,12 @@ public partial class SettingsViewModel : ObservableObject
         IsRefreshingHubcapStats = true;
         try
         {
-            HubcapStats = await _hubcap.GetStatsAsync(key);
+            var stats = await _hubcap.GetStatsAsync(key);
+            if (_settings.HubcapApiKey == key) HubcapStats = stats; // another key may have been saved meanwhile
         }
         catch
         {
-            HubcapStats = null;
+            if (_settings.HubcapApiKey == key) HubcapStats = null;
         }
         finally
         {

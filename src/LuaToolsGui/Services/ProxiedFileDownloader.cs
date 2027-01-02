@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using LuaToolsGui.Services.Downloads;
 using System.Net.Http;
 using Velopack.Sources;
 
@@ -22,6 +23,19 @@ namespace LuaToolsGui.Services;
 public class ProxiedFileDownloader : IFileDownloader
 {
     private static readonly HttpClient Http = AppHttp.Create(TimeSpan.FromMinutes(30));
+
+    /// <summary>How long one address may take to answer before the next mirror is tried. The client's own
+    /// limit is for the whole package: a server that accepted and then said nothing held the update check
+    /// (and the plugin update waiting behind it) for half an hour.</summary>
+    internal static TimeSpan AnswerLimit { get; set; } = HttpFileDownloader.StallLimit;
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage req, HttpCompletionOption completion, CancellationToken ct = default)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(AnswerLimit);
+        return await Http.SendAsync(req, completion, limit.Token);
+    }
 
     private static HttpRequestMessage Request(string url, IDictionary<string, string>? headers)
     {
@@ -60,7 +74,7 @@ public class ProxiedFileDownloader : IFileDownloader
         IDictionary<string, string>? headers, double timeout, CancellationToken ct)
     {
         using var req = Request(url, headers);
-        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
 
         long? total = resp.Content.Headers.ContentLength;
@@ -73,7 +87,7 @@ public class ProxiedFileDownloader : IFileDownloader
 
         while (true)
         {
-            int n = await src.ReadAsync(buffer, ct);
+            int n = await src.ReadOrStallAsync(buffer, HttpFileDownloader.StallLimit, ct);
             if (n == 0) break;
             await dst.WriteAsync(buffer.AsMemory(0, n), ct);
             read += n;
@@ -96,7 +110,7 @@ public class ProxiedFileDownloader : IFileDownloader
             try
             {
                 using var req = Request(candidate, headers);
-                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseContentRead);
+                using var resp = await SendAsync(req, HttpCompletionOption.ResponseContentRead);
                 resp.EnsureSuccessStatusCode();
                 return await resp.Content.ReadAsByteArrayAsync();
             }
@@ -113,7 +127,7 @@ public class ProxiedFileDownloader : IFileDownloader
             try
             {
                 using var req = Request(candidate, headers);
-                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseContentRead);
+                using var resp = await SendAsync(req, HttpCompletionOption.ResponseContentRead);
                 resp.EnsureSuccessStatusCode();
                 return await resp.Content.ReadAsStringAsync();
             }

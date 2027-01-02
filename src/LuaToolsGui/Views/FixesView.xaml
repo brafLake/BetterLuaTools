@@ -382,6 +382,7 @@
 
                     <!-- Close -->
                     <ui:Button
+                        AutomationProperties.Name="{x:Static res:Strings.LuaCloud_Close}"
                         HorizontalAlignment="Right"
                         Click="Close_Click"
                         Icon="{ui:SymbolIcon Dismiss24}" />
@@ -392,7 +393,7 @@
                             <Image Source="{Binding Cover, Converter={StaticResource ImagePathToSource}}" Stretch="UniformToFill" />
                         </Border>
                         <TextBlock Margin="0,10,0,0" FontSize="16" FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap" />
-                        <TextBlock FontSize="11.5" Foreground="#6b7280" Text="{Binding AppId, StringFormat='App ID: {0}'}" />
+                        <TextBlock FontSize="11.5" Foreground="#6b7280" Text="{Binding AppId, StringFormat={x:Static res:Strings.Common_AppId}}" />
                     </StackPanel>
 
                     <!-- Fixes list -->
@@ -465,7 +466,7 @@
                                             CornerRadius="8">
                                             <StackPanel>
                                                 <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="#e5e7eb"
-                                                           Text="{Binding Title, StringFormat={x:Static res:Strings.Fixes_Build}}" TextWrapping="Wrap" />
+                                                           Text="{Binding Heading}" TextWrapping="Wrap" />
                                                 <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="#6b7280" Text="{Binding DateLabel}" />
 
                                                 <!-- Tag chips -->

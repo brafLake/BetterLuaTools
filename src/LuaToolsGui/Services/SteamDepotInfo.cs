@@ -38,7 +38,14 @@ public record ContentDepot(long Id, long Size, long? DlcAppId, bool IsShared, st
 /// behind a pinned lua is (null when the app declares no branches).
 /// </summary>
 public record AppDepotInfo(long AppId, IReadOnlyList<ContentDepot> Depots, IReadOnlyList<long> DlcIds,
-    IReadOnlyList<string> LaunchExes, string? PublicBuildId = null);
+    IReadOnlyList<string> LaunchExes, string? PublicBuildId = null)
+{
+    /// <summary>The languages the game has, in Steam's words ("brazilian"). Null when Steam does not say.</summary>
+    public IReadOnlyCollection<string>? Languages { get; init; }
+
+    /// <summary>Steam tells nothing about the game, not even its folder, without an access code.</summary>
+    public bool NeedsAccessCode { get; init; }
+}
 
 public class SteamDepotInfo
 {
@@ -65,13 +72,15 @@ public class SteamDepotInfo
     internal Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
 
     /// <summary>Fetch + parse the content depots (memory-cached, deduped). Null on failure.</summary>
-    public Task<AppDepotInfo?> GetAsync(long appId, CancellationToken ct = default)
+    public async Task<AppDepotInfo?> GetAsync(long appId, CancellationToken ct = default)
     {
         if (_cache.TryGetValue(appId, out var hit) &&
             (hit.Info is not null || UtcNow() - hit.At < FailureTtl))
-            return Task.FromResult(hit.Info);
+            return hit.Info;
 
-        var task = _inFlight.GetOrAdd(appId, id => FetchAsync(id, ct));
+        // The request belongs to nobody in particular: a page that gives up must not take it away from
+        // the others waiting for the same game.
+        var task = _inFlight.GetOrAdd(appId, FetchAsync);
 
         // FetchAsync drops its own de-dupe entry in a finally, which is correct ONLY when it actually
         // suspends: GetOrAdd stores the task after the factory returns, so a fetch that completes
@@ -79,7 +88,8 @@ public class SteamDepotInfo
         // before the entry exists, and the completed task then sits in _inFlight forever. Served in
         // place of every future fetch. Sweep it here, where the entry is known to be stored.
         if (task.IsCompleted) _inFlight.TryRemove(appId, out _);
-        return task;
+        try { return await task.WaitAsync(ct); }
+        catch (OperationCanceledException) { return null; }
     }
 
     /// <summary>
@@ -93,14 +103,14 @@ public class SteamDepotInfo
         _inFlight.TryRemove(appId, out _); // a settled de-dupe entry would be re-served as if it were fresh
     }
 
-    private async Task<AppDepotInfo?> FetchAsync(long appId, CancellationToken ct)
+    private async Task<AppDepotInfo?> FetchAsync(long appId)
     {
         try
         {
-            using var res = await _http.GetAsync($"https://api.steamcmd.net/v1/info/{appId}", ct);
+            using var res = await _http.GetAsync($"https://api.steamcmd.net/v1/info/{appId}");
             if (!res.IsSuccessStatusCode) return Cache(appId, null);
 
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
             if (!doc.RootElement.TryGetProperty("data", out var data) ||
                 !data.TryGetProperty(appId.ToString(), out var app))
                 return Cache(appId, null);
@@ -117,17 +127,17 @@ public class SteamDepotInfo
                     // Shared redistributable (VC++, DirectX, …). Belongs to another app. Keep it, flagged,
                     // AND keep the owning app id — the manifest can only be resolved from there.
                     bool isShared = v.TryGetProperty("depotfromapp", out var fromEl);
-                    long? fromAppId = isShared && long.TryParse(fromEl.GetString(), out long fa) ? fa : null;
+                    long? fromAppId = isShared && long.TryParse(Text(fromEl), out long fa) ? fa : null;
 
-                    long? dlcAppId = v.TryGetProperty("dlcappid", out var dlcEl) && long.TryParse(dlcEl.GetString(), out long dlc)
+                    long? dlcAppId = v.TryGetProperty("dlcappid", out var dlcEl) && long.TryParse(Text(dlcEl), out long dlc)
                         ? dlc : null;
 
                     string? os = null, lang = null;
                     if (v.TryGetProperty("config", out var cfg) && cfg.ValueKind == JsonValueKind.Object)
                     {
-                        if (cfg.TryGetProperty("oslist", out var osEl)) os = osEl.GetString();
-                        if (cfg.TryGetProperty("dlclanguage", out var lEl)) lang = lEl.GetString();
-                        else if (cfg.TryGetProperty("language", out var l2)) lang = l2.GetString();
+                        if (cfg.TryGetProperty("oslist", out var osEl)) os = Text(osEl);
+                        if (cfg.TryGetProperty("dlclanguage", out var lEl)) lang = Text(lEl);
+                        else if (cfg.TryGetProperty("language", out var l2)) lang = Text(l2);
                     }
 
                     depots.Add(new ContentDepot(depotId, ReadPublicSize(v), dlcAppId, isShared, os, lang,
@@ -150,7 +160,7 @@ public class SteamDepotInfo
             var dlcIds = new List<long>();
             if (app.TryGetProperty("extended", out var ext) &&
                 ext.TryGetProperty("listofdlc", out var listEl) &&
-                listEl.GetString() is { } csv)
+                Text(listEl) is { } csv)
             {
                 foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     if (long.TryParse(part, out long id)) dlcIds.Add(id);
@@ -158,9 +168,15 @@ public class SteamDepotInfo
 
             var launchExes = ParseLaunchExes(app);
 
-            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId));
+            string[]? languages = app.TryGetProperty("common", out var common) && common.ValueKind == JsonValueKind.Object
+                && common.TryGetProperty("languages", out var langs) && langs.ValueKind == JsonValueKind.Object
+                ? langs.EnumerateObject().Where(l => l.Value.ToString() != "0").Select(l => l.Name.ToLowerInvariant()).ToArray() : null;
+
+            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId) {
+                Languages = languages,
+                NeedsAccessCode = app.TryGetProperty("_missing_token", out var missing) && missing.ValueKind == JsonValueKind.True,
+            });
         }
-        catch (OperationCanceledException) { return null; } // don't poison the cache on cancel
         catch { return Cache(appId, null); }
         finally { _inFlight.TryRemove(appId, out _); }
     }
@@ -180,7 +196,7 @@ public class SteamDepotInfo
         if (depot.TryGetProperty("manifests", out var m) &&
             m.TryGetProperty("public", out var pub) &&
             pub.TryGetProperty("size", out var sizeEl) &&
-            long.TryParse(sizeEl.GetString(), out long size))
+            long.TryParse(Text(sizeEl), out long size))
             return size;
         return 0;
     }
@@ -203,27 +219,35 @@ public class SteamDepotInfo
         {
             var e = entry.Value;
             if (e.ValueKind != JsonValueKind.Object) continue;
-            if (!e.TryGetProperty("executable", out var exeEl) || exeEl.GetString() is not { Length: > 0 } exe)
+            if (!e.TryGetProperty("executable", out var exeEl) || Text(exeEl) is not { Length: > 0 } exe)
                 continue;
 
             bool isWindows = true, hasBeta = false, hasOwnsDlc = false;
             if (e.TryGetProperty("config", out var lc) && lc.ValueKind == JsonValueKind.Object)
             {
-                if (lc.TryGetProperty("oslist", out var osEl) && osEl.GetString() is { } os)
+                if (lc.TryGetProperty("oslist", out var osEl) && Text(osEl) is { } os)
                     isWindows = os.Contains("windows", StringComparison.OrdinalIgnoreCase);
-                hasBeta = lc.TryGetProperty("betakey", out var bk) && !string.IsNullOrWhiteSpace(bk.GetString());
+                hasBeta = lc.TryGetProperty("betakey", out var bk) && !string.IsNullOrWhiteSpace(Text(bk));
                 hasOwnsDlc = lc.TryGetProperty("ownsdlc", out _);
             }
             if (!isWindows || hasBeta || hasOwnsDlc) continue;
 
             string norm = exe.Replace('/', '\\');
             bool isDefault = e.TryGetProperty("type", out var tEl) &&
-                             string.Equals(tEl.GetString(), "default", StringComparison.OrdinalIgnoreCase);
+                             string.Equals(Text(tEl), "default", StringComparison.OrdinalIgnoreCase);
             (isDefault ? def : other).Add(norm);
         }
         // default entries first, de-duplicated, preserving order.
         return def.Concat(other).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    /// <summary>The value as text. The site sends all as strings; one that is not must not lose the whole game.</summary>
+    private static string? Text(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => e.GetString(),
+        JsonValueKind.Number => e.GetRawText(),
+        _ => null,
+    };
 
     private AppDepotInfo? Cache(long appId, AppDepotInfo? info)
     {

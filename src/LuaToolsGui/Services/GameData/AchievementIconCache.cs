@@ -14,10 +14,19 @@ namespace LuaToolsGui.Services.GameData;
 /// </remarks>
 public class AchievementIconCache
 {
-    private static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "achievement-icons");
+    private readonly string _root;
+    private readonly HttpClient _http;
 
-    private readonly HttpClient _http = AppHttp.Create(TimeSpan.FromSeconds(15));
+    public AchievementIconCache() : this(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "achievement-icons"),
+        AppHttp.Create(TimeSpan.FromSeconds(15))) { }
+
+    /// <summary>For tests: its own folder and its own server.</summary>
+    internal AchievementIconCache(string root, HttpClient http)
+    {
+        _root = root;
+        _http = http;
+    }
 
     // A game can have hundreds of achievements; don't open hundreds of connections at once.
     private readonly SemaphoreSlim _gate = new(6);
@@ -33,7 +42,7 @@ public class AchievementIconCache
         if (file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || app.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return null;
 
-        string path = Path.Combine(Root, app, file);
+        string path = Path.Combine(_root, app, file);
         if (File.Exists(path)) return path;
 
         await _gate.WaitAsync(ct);
@@ -41,14 +50,12 @@ public class AchievementIconCache
         {
             if (File.Exists(path)) return path; // another row fetched it while this one waited
             byte[] bytes = await _http.GetByteArrayAsync(uri, ct);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string tmp = path + ".tmp";
-            await File.WriteAllBytesAsync(tmp, bytes, ct);
-            File.Move(tmp, path, overwrite: true);
+            // Several rows can share one icon and arrive here together: each needs its own temp file.
+            AtomicFile.WriteAllBytes(path, bytes);
             return path;
         }
         catch (OperationCanceledException) { throw; }
-        catch { return null; } // offline / 404: the row just shows no icon
+        catch { return File.Exists(path) ? path : null; } // offline / 404: the row just shows no icon
         finally { _gate.Release(); }
     }
 }
