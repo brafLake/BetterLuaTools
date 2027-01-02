@@ -68,5 +68,6 @@ public sealed class DlcFromSteamTests : IDisposable
             .Invoke(server, [Dlc])!;
 
         Assert.Contains($"\"includedIn\":{Base}", body);
+        Assert.Contains("\"installed\":false", body);
     }
 }

@@ -353,10 +353,12 @@ public class HttpServerService : IHostedService
     private Task<(int, string)> HandleHas(long appId)
     {
         var exists = _installer.ReadInstalledLua(appId) != null;
+        // Steam has the game's manifest until its files are gone.
+        bool installed = new SteamLibraryService(_steam).GetInstallDir(appId) is not null;
         // A DLC another game's lua already unlocks needs no lua of its own.
         return Task.FromResult((200, !exists && IncludedIn(appId) is { } includedIn
-            ? Json(new { success = true, exists, includedIn })
-            : Json(new { success = true, exists })));
+            ? Json(new { success = true, exists, installed, includedIn })
+            : Json(new { success = true, exists, installed })));
     }
 
     private long? IncludedIn(long appId)

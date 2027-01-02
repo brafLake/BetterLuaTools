@@ -4,15 +4,26 @@
 
 ---
 
-## The three things that matter
+## The four things that matter
 
 ### 1. NO MORE STEAM RESETS
 Add or remove a LuaTools game straight from the **Big Picture game page** (or the store popup). With our patched **BetterSteamTools** (`v1.1.1-btl` hot-add / hot-remove), the game appears in your library and installs immediately - **no Steam restart, no Big Picture reset**. Works in Big Picture and desktop, with a controller (D-pad / A / B).
 
-### 2. Full Big Picture support, with no resets
-Add, install, remove and fix games with the controller, **without leaving Big Picture and without restarting Steam**. The **Fix** button on the game page has the fix picker, details, live progress, cancel with real-state confirmation, **apply and revert**. Online fixes also come from **Online-Fix.me** itself, with no account and no daily limit. When a game has no online fix, or it does not work, **BetterOnlineFix** can put one together on your PC. Every entry is clearly labelled **BetterOnlineFix**, **Online-Fix.me**, **LuaTools Fix** or **Ryuu's Manifest Fix**. On the **desktop**, the same button sits beside the gear on the game page in the library.
+### 2. NEW: BetterOnlineFix, an online fix made on your PC
+No online fix for your game, or the one you found does not work? **BetterOnlineFix** puts one together on your own PC, in one click, as an alternative to online-fix.
 
-### 3. Ryuu's Manifest fallback: +50 free downloads/day
+- **It looks at the game, not at a list of names.** It reads the game's files to find out how its online works, so **new games are covered too** when they are compatible.
+- **Works with** games that keep their rooms on **Steam**, **Epic** (64-bit) or **Photon** (Unity, 64-bit).
+- **How to play together:** everyone applies it and has the same version of the game. Then invite your friends through Steam, as usual.
+- **Undo at any time:** the original files are kept, and **Revert fix** puts them back.
+- **Where:** the **Fix** button on the game page, last on the list.
+
+It is new and may not work in every game; when there is a doubt, its description says so. It is not offered for games with anti-cheat or with rooms on the studio's own servers.
+
+### 3. Full Big Picture support, with no resets
+Add, install, remove and fix games with the controller, **without leaving Big Picture and without restarting Steam**. The **Fix** button on the game page has the fix picker, details, live progress, cancel with real-state confirmation, **apply and revert**. Online fixes also come from **Online-Fix.me** itself, with no account and no daily limit. Every entry is clearly labelled **BetterOnlineFix**, **Online-Fix.me**, **LuaTools Fix** or **Ryuu's Manifest Fix**. On the **desktop**, **Fix** and **Remove** sit beside the gear on the game page in the library. Removing an installed game also uninstalls it.
+
+### 4. Ryuu's Manifest fallback: +50 free downloads/day
 An optional second provider for `.lua` downloads, manifests and fixes - **+50 free downloads/day** on top of lua.tools' 25/day (separate provider, its own limits and terms; the lua.tools quota is never bypassed).
 
 - **Settings > Ryuu's Manifest** (right below Account): connect with Discord, copy your `auth_key` from `generator.ryuu.lol/api`, paste it and choose **lua.tools first with Ryuu fallback** (default), **Ryuu first** or **never use**.

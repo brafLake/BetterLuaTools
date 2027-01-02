@@ -8,13 +8,17 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Added
 
-- **BetterOnlineFix**, a new option at the end of the fix list: BetterLuaTools puts an online fix together on your PC, as an alternative to online-fix. It reads the game's files to tell whether it can help, so new games work too. It covers games with Steam, Epic or Photon rooms, and can be reverted like any other fix.
-  - Everyone who plays together needs to apply it and have the same version of the game.
-  - It is new and may not work in every game. When the files leave a doubt, the description says so.
-  - It is not offered for games with anti-cheat or with rooms on the studio's own servers.
+- **BetterOnlineFix: an online fix made on your own PC, in one click.** It is the last option of the **Fix** button, and an alternative to online-fix for games that have none, or whose fix does not work.
+  - It reads the game's files to find out how its online works instead of following a list of names, so compatible new games are covered too.
+  - It works with games that keep their rooms on Steam, Epic (64-bit) or Photon (Unity, 64-bit).
+  - To play together, everyone applies it and has the same version of the game. Then invite through Steam.
+  - **Revert fix** puts the original files back at any time.
+  - It is new and may not work in every game. When there is a doubt, its description says so. It is not offered for games with anti-cheat or with rooms on the studio's own servers.
+- **Remove via BetterLuaTools** on the desktop too, at the right of **Fix** on the game page in the library.
 
 ### Changed
 
+- Removing an installed game now uninstalls it as well, in Big Picture and on the desktop. Steam uninstalls first: if it cannot, nothing is removed and the app says so.
 - The fix list shows every option before the game is installed. Applying one still needs the game installed.
 - Fixes wait until the game has finished downloading.
 

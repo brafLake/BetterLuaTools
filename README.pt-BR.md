@@ -4,15 +4,26 @@
 
 ---
 
-## As três coisas que importam
+## As quatro coisas que importam
 
 ### 1. NO MORE STEAM RESETS
 Adicione ou remova um jogo do LuaTools direto na **página do jogo no Big Picture** (ou no popup da loja). Com o **BetterSteamTools** patchado (`v1.1.1-btl` hot-add / hot-remove), o jogo entra na biblioteca e instala na hora - **sem reiniciar a Steam, sem resetar o Big Picture**. Funciona no Big Picture e no desktop, com controle (D-pad / A / B).
 
-### 2. Suporte total ao modo Big Picture, sem resets
-Adicione, instale, remova e corrija jogos com o controle, **sem sair do Big Picture e sem reiniciar a Steam**. O botão **Corrigir** na página do jogo tem seletor de correções, detalhes, progresso ao vivo, cancelar com confirmação real, **aplicar e reverter**. As correções online também vêm do próprio **Online-Fix.me**, sem conta e sem limite diário. Quando um jogo não tem correção online, ou ela não funciona, o **BetterOnlineFix** pode montar uma no seu PC. Cada item aparece claramente como **BetterOnlineFix**, **Online-Fix.me**, **LuaTools Fix** ou **Ryuu's Manifest Fix**. No **desktop**, o mesmo botão aparece na página do jogo na biblioteca, ao lado da engrenagem.
+### 2. NOVO: BetterOnlineFix, uma correção online feita no seu PC
+O jogo não tem correção online, ou a que você achou não funciona? O **BetterOnlineFix** monta uma no seu próprio PC, com um clique, como alternativa ao online-fix.
 
-### 3. Fallback Ryuu's Manifest: +50 downloads grátis/dia
+- **Ele olha o jogo, não uma lista de nomes.** Lê os arquivos do jogo para descobrir como funciona o online dele, então **jogos novos também entram**, se forem compatíveis.
+- **Funciona com** jogos que têm as salas na **Steam**, na **Epic** (64 bits) ou no **Photon** (Unity, 64 bits).
+- **Para jogar junto:** todos aplicam e usam a mesma versão do jogo. Depois é só convidar os amigos pela Steam, como sempre.
+- **Dá para desfazer quando quiser:** os arquivos originais ficam guardados, e **Reverter** devolve tudo.
+- **Onde fica:** no botão **Corrigir** da página do jogo, no fim da lista.
+
+É novo e pode não funcionar em todos os jogos; quando há dúvida, a descrição avisa. Não aparece em jogos com anti-cheat ou com salas nos servidores do próprio estúdio.
+
+### 3. Suporte total ao modo Big Picture, sem resets
+Adicione, instale, remova e corrija jogos com o controle, **sem sair do Big Picture e sem reiniciar a Steam**. O botão **Corrigir** na página do jogo tem seletor de correções, detalhes, progresso ao vivo, cancelar com confirmação real, **aplicar e reverter**. As correções online também vêm do próprio **Online-Fix.me**, sem conta e sem limite diário. Cada item aparece claramente como **BetterOnlineFix**, **Online-Fix.me**, **LuaTools Fix** ou **Ryuu's Manifest Fix**. No **desktop**, **Corrigir** e **Remover** aparecem na página do jogo na biblioteca, ao lado da engrenagem. Remover um jogo instalado também o desinstala.
+
+### 4. Fallback Ryuu's Manifest: +50 downloads grátis/dia
 Provedor opcional para downloads de `.lua`, manifestos e correções - **+50 downloads grátis/dia** além dos 25/dia do lua.tools (provedor separado, com limites e termos próprios; a cota do lua.tools nunca é burlada).
 
 - **Configurações > Ryuu's Manifest** (logo abaixo de Conta): conecte com o Discord, copie o `auth_key` em `generator.ryuu.lol/api`, cole e escolha **lua.tools primeiro com fallback no Ryuu** (padrão), **Ryuu primeiro** ou **nunca usar**.

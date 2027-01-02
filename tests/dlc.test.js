@@ -100,7 +100,7 @@ function load(desktop) {
       tickDesktop: tickDesktop, resetPage: resetPage };
     window.t.checkPresence = checkAdded;
     var api = {`), { window, document, navigator: { language: 'en' }, console,
-    Date: { now: () => now }, setTimeout: (fn, ms) => { if (ms === 4000) timers.push(fn); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
+    Date: { now: () => now }, setTimeout: (fn, ms) => { if (ms === 4000 || ms === 1000) timers.push(fn); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
   const t = window.t;
   const answer = async (method, value) => {
     const call = calls.find(c => c.method === method && !c.done);
@@ -281,6 +281,134 @@ test('the desktop library adds the button beside the gear, also for a bought gam
   assert.equal(group.children.map(c => c.getAttribute('data-ltbpm-kind')).join(), 'dlc,fix,');
   f.press(group.children[0]);
   assert.match(f.t.state.modal.btns[0].textContent, /Expansion/);
+});
+
+// ── Remove, and uninstall with it ──
+function desktopPage() {
+  const f = load(true);
+  const bar = new f.Element('div'); f.document.body.appendChild(bar);
+  const group = new f.Element('div'); bar.appendChild(group);
+  f.document.body.getBoundingClientRect = group.getBoundingClientRect = bar.getBoundingClientRect = () => ({ width: 1200, height: 32 });
+  const gear = new f.Element('div'); group.appendChild(gear);
+  f.window.slots = [{ gear, before: gear, group, overview: { appid: 10 } }];
+  f.kinds = () => group.children.map(c => c.getAttribute('data-ltbpm-kind')).filter(Boolean).join();
+  f.button = kind => group.querySelector('[data-ltbpm-kind="' + kind + '"]');
+  f.text = () => f.t.state.modal.dialog.children[1].textContent;
+  f.labels = () => f.t.state.modal.btns.map(b => b.textContent).join('|');
+  f.option = label => f.t.state.modal.btns.find(b => b.textContent.includes(label));
+  f.tick = async () => { f.runTimers(); await settle(); };
+  return f;
+}
+// Steam's command, which is in the window that opened ours.
+function steam(f) {
+  const s = { asked: [], stopped: 0 };
+  f.window.opener = { SteamClient: { Installs: {
+    OpenUninstallWizard: (...args) => s.asked.push(JSON.stringify(args)),
+    RegisterForShowFailedUninstall: cb => { s.refuse = cb; return { unregister: () => s.stopped++ }; },
+  } } };
+  return s;
+}
+const HAS = (exists, installed) => ({ success: true, exists, installed });
+async function askRemoval(f, installed) {
+  f.t.tickDesktop();
+  await f.answer('HasLuaToolsForApp', HAS(true, installed));
+  f.press(f.button('remove'));
+  await f.answer('HasLuaToolsForApp', HAS(true, installed));
+}
+
+test('the desktop library has Remove at the right of Fix, only for an added game', async () => {
+  const f = desktopPage();
+  f.t.tickDesktop();
+  await f.answer('GetGameFixes', { success: true, fixes: [{ id: 'f' }] });
+  f.t.tickDesktop();
+  assert.equal(f.kinds(), 'fix', 'not known yet');
+  await f.answer('HasLuaToolsForApp', HAS(true, true));
+  assert.equal(f.kinds(), 'fix,remove');
+  const g = desktopPage();
+  g.t.tickDesktop();
+  await g.answer('HasLuaToolsForApp', HAS(false, true));
+  g.t.tickDesktop();
+  assert.equal(g.kinds(), '', 'bought');
+});
+
+test('an installed game is uninstalled by Steam first, and removed once it is gone', async () => {
+  const f = desktopPage(), s = steam(f);
+  await askRemoval(f, true);
+  assert.equal(f.labels(), 'Cancel|Remove and uninstall');
+  f.press(f.option('uninstall'));
+  assert.deepEqual(s.asked, ['[[10],"0",true]']);
+  assert.match(f.text(), /Uninstalling/);
+  for (const installed of [true, false, true, false]) {
+    await f.tick();
+    await f.answer('HasLuaToolsForApp', HAS(true, installed));
+    assert.equal(f.count('DeleteLuaToolsForApp'), 0, 'not before it is certain');
+  }
+  await f.tick();
+  await f.answer('HasLuaToolsForApp', HAS(true, false));
+  await f.answer('DeleteLuaToolsForApp', { success: true });
+  assert.match(f.text(), /uninstalled and removed/);
+  assert.equal(f.kinds(), '');
+  assert.equal(s.stopped, 1);
+  assert.equal(f.t.state.removeFlow, null);
+});
+
+test('nothing is removed when Steam does not uninstall', async () => {
+  const f = desktopPage(), s = steam(f);
+  await askRemoval(f, true);
+  f.press(f.option('uninstall'));
+  s.refuse(99); // another game's
+  await f.tick();
+  await f.answer('HasLuaToolsForApp', HAS(true, true));
+  assert.match(f.text(), /Uninstalling/);
+  s.refuse(10);
+  await f.tick();
+  await f.answer('HasLuaToolsForApp', HAS(true, true));
+  assert.match(f.text(), /nothing was removed/);
+  assert.equal(f.count('DeleteLuaToolsForApp'), 0);
+  assert.equal(f.kinds(), 'remove');
+});
+
+test('cancel leaves everything, and asks Steam nothing', async () => {
+  const f = desktopPage(), s = steam(f);
+  await askRemoval(f, true);
+  f.press(f.option('Cancel'));
+  assert.equal(s.asked.length, 0);
+  assert.equal(f.count('DeleteLuaToolsForApp'), 0);
+  assert.equal(f.t.state.removeFlow, null);
+});
+
+for (const [name, installed, withSteam] of [['not installed', false, true], ['without the command of Steam', true, false]]) {
+  test('a game ' + name + ' is only removed', async () => {
+    const f = desktopPage();
+    if (withSteam) steam(f);
+    await askRemoval(f, installed);
+    assert.equal(f.labels(), 'Cancel|Remove');
+    f.press(f.option('Remove'));
+    await f.answer('DeleteLuaToolsForApp', { success: true });
+    assert.match(f.text(), /removed via BetterLuaTools/);
+  });
+}
+
+test('the question does not open over another game', async () => {
+  const f = desktopPage();
+  steam(f);
+  f.t.tickDesktop();
+  await f.answer('HasLuaToolsForApp', HAS(true, true));
+  f.press(f.button('remove'));
+  f.window.slots[0].overview.appid = 20;
+  f.t.tickDesktop();
+  for (const c of f.calls.filter(c => c.method === 'HasLuaToolsForApp' && !c.done)) { c.done = true; c.resolve(HAS(true, true)); }
+  await settle();
+  assert.equal(f.t.state.modal, null);
+});
+
+test('Big Picture asks the same', async () => {
+  const f = gamePage(), s = steam(f);
+  f.t.setAdded(true);
+  f.press(f.button('remove'));
+  await f.answer('HasLuaToolsForApp', HAS(true, true));
+  f.press(f.option('Remove and uninstall'));
+  assert.equal(s.asked.length, 1);
 });
 
 function storePage(bigPicture) {
