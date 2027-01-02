@@ -97,7 +97,7 @@ function load(desktop) {
   vm.runInNewContext(bpm.replace('  var api = {', `
     findDesktopSlots = function () { return window.slots; };
     window.t = { state: state, mountRow: mountRow, setAdded: setAdded, handleAddStatus: handleAddStatus,
-      tickDesktop: tickDesktop, resetPage: resetPage };
+      tickDesktop: tickDesktop, resetPage: resetPage, openFixPicker: openFixPicker };
     window.t.checkPresence = checkAdded;
     var api = {`), { window, document, navigator: { language: 'en' }, console,
     Date: { now: () => now }, setTimeout: (fn, ms) => { if (ms === 4000 || ms === 1000) timers.push(fn); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {} });
@@ -410,6 +410,33 @@ test('Big Picture asks the same', async () => {
   f.press(f.option('Remove and uninstall'));
   assert.equal(s.asked.length, 1);
 });
+
+for (const [name, page] of [['the desktop library', desktopPage], ['Big Picture', gamePage]]) {
+  test('the applied fix can be removed from the list and from another fix, in ' + name, async () => {
+    const f = page();
+    const fixes = [{ id: 'a', title: 'A', hasFix: true, canApply: true },
+      { id: 'onlinefix:B/b.rar', title: 'B', hasFix: true, applied: true, canRevert: true }];
+    f.t.state.appid = 10;
+    f.t.state.fixes = fixes;
+    const labels = () => f.t.state.modal.btns.map(b => b.textContent);
+    f.t.openFixPicker();
+    assert.equal(labels().slice(-2).join('|'), 'Revert fix|Cancel');
+    f.press(f.option('Revert fix'));
+    assert.equal(labels().join('|'), 'Cancel|Revert fix', 'asks first');
+    assert.equal(f.count('RevertGameFix'), 0);
+    f.press(f.option('Cancel'));
+    f.t.openFixPicker();
+    f.press(f.t.state.modal.btns[0]);
+    assert.equal(labels().join('|'), 'Apply fix|Revert fix|Cancel');
+    assert.match(f.text(), /B.*applied/);
+    f.press(f.option('Revert fix'));
+    f.press(f.option('Revert fix'));
+    assert.equal(f.calls.find(c => c.method === 'RevertGameFix').args.fix, 'onlinefix:B/b.rar');
+    f.t.state.fixes = [fixes[0], { ...fixes[1], applied: false, canRevert: false }];
+    f.t.openFixPicker();
+    assert.ok(!labels().includes('Revert fix'), 'nothing applied');
+  });
+}
 
 function storePage(bigPicture) {
   const { document, Element } = makeDom();

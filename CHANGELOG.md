@@ -4,6 +4,12 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.2.1 - 2027-01-02
+
+### Fixed
+
+- The applied fix could only be removed by opening that very fix. **Revert fix** is now in the fix list itself, and inside the other fixes too, on the desktop and in Big Picture.
+
 ## v1.2.0 - 2027-01-02
 
 ### Added
