@@ -117,7 +117,7 @@ public sealed partial class BetterOnlineFix
             if (Known.GetValueOrDefault(appId)?.Kind == OnlineKind.Unsupported) return true;
             var asked = AskStore(appId);
             if (await Task.WhenAny(asked, Task.Delay(patience)) != asked) return false;
-            if (await asked == true) fixes.Add(Listed(appId, "Online Fix", [Resources.Strings.BetterOnline_About, Parts]));
+            if (await asked == true) fixes.Add(Listed(appId, "Online Fix", [Resources.Strings.BetterOnline_About]));
             return true;
         }
         bool applied = recorded.Any(r => Is(r.FixId));
@@ -127,8 +127,6 @@ public sealed partial class BetterOnlineFix
         if (fix is not null) fixes.Add(fix);
         return answered;
     }
-
-    private const string Parts = "uc-online2 " + PartsVersion + " (LukeWarmSodas)";
 
     private static DenuvoFix Listed(long appId, string title, IEnumerable<string> about) => new()
     {
@@ -166,7 +164,7 @@ public sealed partial class BetterOnlineFix
                 else if (OpenedWithIt(installDir)) about.Add(Resources.Strings.BetterOnline_Opened);
             }
             // What two people compare when a room does not show up.
-            about.Add(BuildOf(appId, installDir) is { } build ? string.Format(Resources.Strings.Fixes_Build, build) + " \u00b7 " + Parts : Parts);
+            if (BuildOf(appId, installDir) is { } build) about.Add(string.Format(Resources.Strings.Fixes_Build, build));
             return (Listed(appId, scan.Kind switch { OnlineKind.SteamEpic => "Steam + Epic", OnlineKind.SteamPhoton => "Steam + Photon", OnlineKind.SteamEpicPhoton => "Steam + Epic + Photon", _ => "Steam" }, about), true);
         }
         catch (Exception ex)

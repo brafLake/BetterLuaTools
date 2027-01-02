@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Restart Steam now? This closes Steam and any running games, then relaunches it.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>A game is running. Close it and try again.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows did not give permission, so the BetterLuaTools buttons will not appear in Steam.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>Made by BetterLuaTools on this computer: the game opens as Spacewar, so friends can join each other. Everyone who plays together needs to apply it and have the same version of the game. It may not work in every game, and progress made with it may be kept separately.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Made by BetterLuaTools on this computer as an alternative to online-fix. The game opens as Spacewar, so friends can join each other. Everyone who plays together needs to apply it and have the same version of the game. It may not work in every game, and progress made with it may be kept separately.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>This game did not clearly show how it plays online, so this is only an attempt. If it does not work, revert it.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>The last time it was opened, the game started as Spacewar correctly.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>A game update removed this fix. Revert it and apply it again.</value></data>

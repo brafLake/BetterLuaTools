@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam şimdi yeniden başlatılsın mı? Bu, Steam'i ve çalışan tüm oyunları kapatır, ardından yeniden başlatır.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Bir oyun çalışıyor. Kapatıp tekrar deneyin.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows izin vermedi, bu yüzden BetterLuaTools düğmeleri Steam'de görünmeyecek.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaTools tarafından bu bilgisayarda hazırlandı: oyun Spacewar olarak açılır, böylece arkadaşlar birbirine katılabilir. Birlikte oynayan herkesin bunu uygulaması ve aynı oyun sürümüne sahip olması gerekir. Her oyunda çalışmayabilir ve ilerleme ayrı tutulabilir.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaTools tarafından bu bilgisayarda online-fix'e alternatif olarak hazırlandı. Oyun Spacewar olarak açılır, böylece arkadaşlar birbirine katılabilir. Birlikte oynayan herkesin bunu uygulaması ve aynı oyun sürümüne sahip olması gerekir. Her oyunda çalışmayabilir ve ilerleme ayrı tutulabilir.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Bu oyun çevrimiçi nasıl oynandığını açıkça göstermedi, bu yüzden bu yalnızca bir deneme. Çalışmazsa geri alın.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>Son açılışta oyun doğru şekilde Spacewar olarak başladı.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>Bir oyun güncellemesi bu düzeltmeyi kaldırdı. Geri alın ve yeniden uygulayın.</value></data>

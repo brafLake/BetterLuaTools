@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Käynnistetäänkö Steam nyt uudelleen? Tämä sulkee Steamin ja kaikki käynnissä olevat pelit ja käynnistää sen sitten uudelleen.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Peli on käynnissä. Sulje se ja yritä uudelleen.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ei antanut lupaa, joten BetterLuaTools-painikkeet eivät näy Steamissa.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaToolsin tällä tietokoneella tekemä korjaus: peli avautuu Spacewarina, jolloin kaverit voivat liittyä toistensa peleihin. Kaikkien yhdessä pelaavien on otettava se käyttöön ja käytettävä samaa pelin versiota. Se ei välttämättä toimi kaikissa peleissä, ja edistyminen voidaan tallentaa erikseen.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaToolsin tällä tietokoneella tekemä vaihtoehto online-fixille. Peli avautuu Spacewarina, jolloin kaverit voivat liittyä toistensa peleihin. Kaikkien yhdessä pelaavien on otettava se käyttöön ja käytettävä samaa pelin versiota. Se ei välttämättä toimi kaikissa peleissä, ja edistyminen voidaan tallentaa erikseen.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Pelin verkkopelitapa ei selvinnyt varmasti, joten tämä on vain yritys. Jos se ei toimi, palauta ennalleen.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>Viimeksi avattaessa peli käynnistyi oikein Spacewarina.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>Pelin päivitys poisti tämän korjauksen. Palauta ennalleen ja ota se uudelleen käyttöön.</value></data>

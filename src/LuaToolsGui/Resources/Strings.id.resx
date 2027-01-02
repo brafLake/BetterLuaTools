@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Mulai ulang Steam sekarang? Ini akan menutup Steam dan semua gim yang berjalan, lalu menjalankannya kembali.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Sebuah game sedang berjalan. Tutup lalu coba lagi.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows tidak memberikan izin, jadi tombol BetterLuaTools tidak akan muncul di Steam.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>Dibuat oleh BetterLuaTools di komputer ini: game terbuka sebagai Spacewar sehingga teman dapat saling bergabung. Semua yang bermain bersama harus menerapkannya dan memiliki versi game yang sama. Mungkin tidak berfungsi di semua game, dan progres dapat disimpan terpisah.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Dibuat oleh BetterLuaTools di komputer ini sebagai alternatif untuk online-fix. Game terbuka sebagai Spacewar sehingga teman dapat saling bergabung. Semua yang bermain bersama harus menerapkannya dan memiliki versi game yang sama. Mungkin tidak berfungsi di semua game, dan progres dapat disimpan terpisah.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Game ini tidak menunjukkan dengan jelas cara bermain online-nya, jadi ini hanya percobaan. Jika tidak berfungsi, kembalikan.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>Terakhir kali dibuka, game dimulai dengan benar sebagai Spacewar.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>Pembaruan game menghapus perbaikan ini. Kembalikan lalu terapkan lagi.</value></data>

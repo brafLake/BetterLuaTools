@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Starte Steam på nytt nå? Dette lukker Steam og alle spill som kjører, og starter det deretter på nytt.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Et spill kjører. Lukk det og prøv igjen.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ga ikke tillatelse, så BetterLuaTools-knappene vises ikke i Steam.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>Laget av BetterLuaTools på denne datamaskinen: spillet åpnes som Spacewar, slik at venner kan bli med hverandre. Alle som spiller sammen, må bruke den og ha samme versjon av spillet. Den fungerer kanskje ikke i alle spill, og fremgangen kan lagres separat.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Laget av BetterLuaTools på denne datamaskinen som et alternativ til online-fix. Spillet åpnes som Spacewar, slik at venner kan bli med hverandre. Alle som spiller sammen, må bruke den og ha samme versjon av spillet. Den fungerer kanskje ikke i alle spill, og fremgangen kan lagres separat.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Spillet viste ikke tydelig hvordan det spilles på nett, så dette er bare et forsøk. Angre den hvis den ikke fungerer.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>Sist det ble åpnet, startet spillet riktig som Spacewar.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>En spilloppdatering fjernet denne fiksen. Angre den og bruk den på nytt.</value></data>

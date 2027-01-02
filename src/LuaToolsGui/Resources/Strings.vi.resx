@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Khởi động lại Steam ngay bây giờ? Thao tác này sẽ đóng Steam và mọi trò chơi đang chạy, sau đó khởi chạy lại.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Đang có trò chơi chạy. Hãy đóng trò chơi rồi thử lại.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows chưa được cấp quyền nên các nút của BetterLuaTools sẽ không xuất hiện trong Steam.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>Do BetterLuaTools tạo trên máy tính này: trò chơi sẽ mở dưới dạng Spacewar để bạn bè có thể tham gia cùng nhau. Mọi người chơi chung đều phải áp dụng và có cùng phiên bản trò chơi. Bản này có thể không hoạt động với mọi trò chơi, và tiến trình có thể được lưu riêng.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Do BetterLuaTools tạo trên máy tính này như một lựa chọn thay thế cho online-fix. Trò chơi sẽ mở dưới dạng Spacewar để bạn bè có thể tham gia cùng nhau. Mọi người chơi chung đều phải áp dụng và có cùng phiên bản trò chơi. Bản này có thể không hoạt động với mọi trò chơi, và tiến trình có thể được lưu riêng.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Trò chơi này không cho thấy rõ cách chơi trực tuyến, nên đây chỉ là thử nghiệm. Nếu không hoạt động, hãy hoàn tác.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>Lần mở gần nhất, trò chơi đã khởi động đúng dưới dạng Spacewar.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>Bản cập nhật trò chơi đã xóa bản sửa này. Hãy hoàn tác rồi áp dụng lại.</value></data>

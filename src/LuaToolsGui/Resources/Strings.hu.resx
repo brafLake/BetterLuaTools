@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Újraindítod most a Steamet? Ez bezárja a Steamet és az összes futó játékot, majd újraindítja.</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>Egy játék fut. Zárd be, és próbáld újra.</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>A Windows nem adott engedélyt, ezért a BetterLuaTools gombjai nem jelennek meg a Steamben.</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>A BetterLuaTools készítette ezen a számítógépen: a játék Spacewarként indul, így a barátok csatlakozhatnak egymáshoz. Mindenkinek, aki együtt játszik, alkalmaznia kell, és ugyanazzal a játékverzióval kell rendelkeznie. Nem biztos, hogy minden játékban működik, és az előrehaladás külön tárolódhat.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>A BetterLuaTools készítette ezen a számítógépen, az online-fix alternatívájaként. A játék Spacewarként indul, így a barátok csatlakozhatnak egymáshoz. Mindenkinek, aki együtt játszik, alkalmaznia kell, és ugyanazzal a játékverzióval kell rendelkeznie. Nem biztos, hogy minden játékban működik, és az előrehaladás külön tárolódhat.</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>Ennél a játéknál nem volt egyértelmű, hogyan működik az online mód, ezért ez csak próbálkozás. Ha nem működik, vond vissza.</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>A legutóbbi megnyitáskor a játék megfelelően Spacewarként indult el.</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>Egy játékfrissítés eltávolította ezt a javítást. Vond vissza, majd alkalmazd újra.</value></data>

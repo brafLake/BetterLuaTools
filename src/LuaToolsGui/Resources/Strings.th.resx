@@ -74,7 +74,7 @@
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>รีสตาร์ท Steam ตอนนี้ไหม? การดำเนินการนี้จะปิด Steam และเกมที่กำลังทำงานทั้งหมด แล้วเปิดใหม่อีกครั้ง</value></data>
   <data name="Steam_GameRunning" xml:space="preserve"><value>มีเกมกำลังทำงานอยู่ ปิดเกมแล้วลองอีกครั้ง</value></data>
   <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows ไม่ได้รับอนุญาต ปุ่มของ BetterLuaTools จึงจะไม่แสดงใน Steam</value></data>
-  <data name="BetterOnline_About" xml:space="preserve"><value>สร้างโดย BetterLuaTools บนคอมพิวเตอร์เครื่องนี้ เกมจะเปิดเป็น Spacewar เพื่อให้เพื่อนเข้าร่วมกันได้ ทุกคนที่เล่นด้วยกันต้องใช้ตัวแก้ไขนี้และมีเกมเวอร์ชันเดียวกัน อาจใช้ไม่ได้กับทุกเกม และความคืบหน้าอาจถูกเก็บแยกไว้</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>สร้างโดย BetterLuaTools บนคอมพิวเตอร์เครื่องนี้ เพื่อเป็นทางเลือกแทน online-fix เกมจะเปิดเป็น Spacewar เพื่อให้เพื่อนเข้าร่วมกันได้ ทุกคนที่เล่นด้วยกันต้องใช้ตัวแก้ไขนี้และมีเกมเวอร์ชันเดียวกัน อาจใช้ไม่ได้กับทุกเกม และความคืบหน้าอาจถูกเก็บแยกไว้</value></data>
   <data name="BetterOnline_Unsure" xml:space="preserve"><value>ไม่สามารถระบุได้ชัดเจนว่าเกมนี้เล่นออนไลน์อย่างไร นี่จึงเป็นเพียงการทดลอง หากใช้ไม่ได้ ให้ย้อนกลับ</value></data>
   <data name="BetterOnline_Opened" xml:space="preserve"><value>ครั้งล่าสุดที่เปิด เกมเริ่มเป็น Spacewar ได้อย่างถูกต้อง</value></data>
   <data name="BetterOnline_Undone" xml:space="preserve"><value>การอัปเดตเกมได้ลบตัวแก้ไขนี้ออก ให้ย้อนกลับแล้วใช้อีกครั้ง</value></data>
