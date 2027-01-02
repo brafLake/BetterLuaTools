@@ -31,6 +31,42 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// background thread, so handlers must marshal to the UI thread.</summary>
     public event Action<long>? Installed;
 
+    /// <summary>Raised (with the appid) when a game was taken out, from Steam or from the Manage page. Same
+    /// threading as <see cref="Installed"/>.</summary>
+    public event Action<long>? Removed;
+
+    /// <summary>Take a game out: its lua, a switched-off copy of it, and its "recently added" entry. Steam
+    /// notices by itself. Returns the files deleted; throws when one cannot be.</summary>
+    public IReadOnlyList<string> Remove(long appId)
+    {
+        try { cache.RemoveLoadedAppId(appId); } catch { /* the notification is cosmetic */ }
+        // A build-named lua left there would keep the game in Steam. Its build stays in the vault.
+        IReadOnlyList<string> loose;
+        try { loose = vault.StoreLooseBuildLuas(appId); } catch { loose = []; /* the vault is a convenience */ }
+        IReadOnlyList<string> deleted = steam.StPlugInDir is { } dir ? [.. loose, .. DeleteLuas(dir, appId)] : [];
+        if (deleted.Count > 0)
+            try { Removed?.Invoke(appId); } catch { /* a subscriber must not undo a removal */ }
+        return deleted;
+    }
+
+    internal static IReadOnlyList<string> DeleteLuas(string stPlugInDir, long appId)
+    {
+        var deleted = new List<string>();
+        if (!Directory.Exists(stPlugInDir)) return deleted;
+        // By number, not by name: a hand-named 0220.lua is game 220 too, for Steam and for every list here.
+        foreach (string path in Directory.GetFiles(stPlugInDir, "*.lua*"))
+        {
+            string name = Path.GetFileName(path);
+            if (name.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase)) name = name[..^9];
+            if (!name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
+                || !long.TryParse(name[..^4], out long id) || id != appId) continue;
+            AtomicFile.AllowReplace(path);
+            File.Delete(path);
+            deleted.Add(path);
+        }
+        return deleted;
+    }
+
     // "386940_18234567.lua" → "18234567". A plain "386940.lua" has no build id → null.
     [GeneratedRegex(@"^\s*\d+_(\d+)\s*$")]
     private static partial Regex BuildIdRegex();
@@ -69,6 +105,9 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         try
         {
+            // The file an unsaved edit lived in was just replaced: nothing is left to save back.
+            vault.SetEditBase(appId, null);
+            vault.StoreLooseBuildLuas(appId); // beside the new lua, its pins would win
             if (buildId is not null)
                 vault.Capture(appId, installedPath, LuaVariantKind.Build, buildId, source);
             else
@@ -83,10 +122,24 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// Home/Manage library views refresh (this is the single chokepoint every lua install passes through).</summary>
     private void RecordLoaded(long appId)
     {
-        try { cache.SaveLoadedAppIds(cache.GetLoadedAppIds().Append(appId)); }
+        try { cache.AddLoadedAppId(appId); }
         catch { /* the notification is cosmetic */ }
+        // Big Picture mod: the appinfo shard the running client cached around this add makes Steam's
+        // BuildDepotDependency return 0 depots at the next start ("Invalid content configuration").
+        // Drop it so the restarted client refetches fresh appinfo (see SteamAppInfoCache).
+        try { SteamAppInfoShardCache.Invalidate(steam.EffectivePath, appId); }
+        catch { /* cache invalidation is best-effort */ }
         try { Installed?.Invoke(appId); }
         catch { /* a subscriber blowing up must never fail an install */ }
+    }
+
+    /// <summary>Post-install bookkeeping for a lua written outside <see cref="InstallLua"/> (e.g. a luavault
+    /// fallback copied straight into stplug-in): records the appid for the popup, invalidates the appinfo
+    /// shard and raises <see cref="Installed"/>.</summary>
+    public void NotifyExternalLuaInstalled(long appId)
+    {
+        try { vault.SetEditBase(appId, null); } catch { /* the vault is a convenience */ }
+        RecordLoaded(appId);
     }
 
     // setManifestid(depot, "manifestid", ...). Pins a depot to a fixed version. Commenting it out
@@ -114,19 +167,31 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     /// </summary>
     private void WriteLua(string sourceLuaPath, string dest, bool forceLocked = false)
     {
+        AtomicFile.AllowReplace(dest);
         if (AutoUpdate && !forceLocked)
         {
-            string lua = File.ReadAllText(sourceLuaPath);
-            File.WriteAllText(dest, CommentOutManifestPins(lua));
+            bool ansi = LuaEditor.IsAnsi(File.ReadAllBytes(sourceLuaPath));
+            string lua = LuaEditor.ReadText(sourceLuaPath);
+            AtomicFile.WriteAllBytes(dest, LuaEditor.ToBytes(CommentOutManifestPins(lua), ansi));
         }
         else
         {
-            File.Copy(sourceLuaPath, dest, overwrite: true);
+            AtomicFile.Copy(sourceLuaPath, dest);
         }
         StampNow(dest);
     }
 
     /// <summary>Path of the already-installed &lt;appid&gt;.lua in stplug-in, or null.</summary>
+    public string? LuaPath(long appId) =>
+        steam.StPlugInDir is { } dir ? Path.Combine(dir, $"{appId}.lua") : null;
+
+    /// <summary>The live lua went back to an earlier content. Not a new add: no "recently added" entry.</summary>
+    public void NotifyLuaRestored(long appId)
+    {
+        try { SteamAppInfoShardCache.Invalidate(steam.EffectivePath, appId); } catch { /* best-effort */ }
+        try { Installed?.Invoke(appId); } catch { /* a subscriber must not undo a restore */ }
+    }
+
     public string? ReadInstalledLua(long appId)
     {
         string? dir = steam.StPlugInDir;
@@ -148,6 +213,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             Directory.CreateDirectory(dir);
             string dest = Path.Combine(dir, $"{appId}.lua");
             string? buildId = BuildIdFromFileName(luaPath);
+            if (IsWebAnswer(luaPath))
+                return InstallResult.Fail(string.Format(Resources.Strings.Err_OpenDownloadFailed, Path.GetFileName(dest)));
 
             WriteLua(luaPath, dest, KeepPinsFor(buildId, forceLocked));
             CaptureInstalled(appId, dest, buildId, source); // exactly what Steam now reads → the active build
@@ -169,6 +236,8 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
     {
         try
         {
+            // A copy of a read-only file is read-only too, and could not be updated or removed.
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
             var now = DateTime.Now;
             File.SetCreationTime(path, now);
             File.SetLastWriteTime(path, now);
@@ -249,7 +318,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             // rather than overwrite, which would needlessly fail when Steam has the file open.
             if (!File.Exists(dest))
             {
-                File.Copy(manifestPath, dest, overwrite: false);
+                AtomicFile.Copy(manifestPath, dest);
                 StampNow(dest);
             }
             return new InstallResult(LuaInstalled: false, ManifestCount: 1, Failed: [], Error: null);
@@ -258,6 +327,37 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
         {
             return InstallResult.Fail(ex.Message);
         }
+    }
+
+    /// <summary>The luas of an archive that belong to a game: the ones named after it, or a freely named one
+    /// when there is no doubt about it.</summary>
+    internal static IReadOnlyList<ZipArchiveEntry> LuasFor(ZipArchive archive, long appId)
+    {
+        var all = archive.Entries.Where(e => e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)).ToList();
+        var own = all.Where(e => AppIdFromFileName(e.Name) == appId).ToList();
+        if (own.Count > 0 || all.Count == 1) return own.Count > 0 ? own : all;
+        // Several, none named after the game: only one that adds it can be the right one.
+        var adds = all.Where(e =>
+        {
+            try
+            {
+                using var reader = new StreamReader(e.Open());
+                return Regex.IsMatch(reader.ReadToEnd(), $@"^\s*addappid\s*\(\s*{appId}\s*[,)]",
+                    RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException) { return false; } // damaged
+        }).ToList();
+        return adds.Count == 1 ? adds : [];
+    }
+
+    /// <summary>An error page or a JSON answer sent in place of the file. No lua starts like that.</summary>
+    internal static bool IsWebAnswer(string path)
+    {
+        using var reader = new StreamReader(path);
+        int c;
+        while ((c = reader.Read()) >= 0)
+            if (!char.IsWhiteSpace((char)c)) return c is '<' or '{';
+        return true; // nothing at all
     }
 
     /// <summary>
@@ -285,6 +385,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
             try { Directory.CreateDirectory(plugDir); } catch { /* reported per-file below */ }
             try { Directory.CreateDirectory(depotDir); } catch { }
 
+            var luas = LuasFor(archive, appId);
+            // Its manifests alone would be reported as an added game that never shows up.
+            if (luas.Count == 0 && archive.Entries.Any(e => e.Name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
+                return InstallResult.Fail(Resources.Strings.Add_Err_Download);
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue; // skip directory entries
@@ -293,6 +397,7 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                 bool isLua = name.EndsWith(".lua", StringComparison.OrdinalIgnoreCase);
                 bool isManifest = name.EndsWith(".manifest", StringComparison.OrdinalIgnoreCase);
                 if (!isLua && !isManifest) continue; // ignore anything else
+                if (isLua && !luas.Contains(entry)) continue; // another game's: it would replace this one's
 
                 // The lua is forced to <appid>.lua; manifests keep their (depot_manifest) name.
                 string dest = isLua
@@ -300,9 +405,10 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     : Path.Combine(depotDir, name);
 
                 // Manifest filenames are content-addressed (the id is a hash of the content), so an
-                // existing one is byte-identical. Skip it. Avoids needless work and, importantly, the
-                // "file in use" failure when Steam is running and already has that manifest open.
-                if (isManifest && File.Exists(dest))
+                // existing complete one is byte-identical. Skip it. Avoids needless work and, importantly,
+                // the "file in use" failure when Steam is running and already has that manifest open.
+                // Another length means a damaged extraction left it there: replace it.
+                if (isManifest && File.Exists(dest) && new FileInfo(dest).Length == entry.Length)
                 {
                     manifestCount++;
                     continue;
@@ -330,7 +436,17 @@ public partial class LuaInstaller(SteamService steam, SettingsService settings, 
                     }
                     else
                     {
-                        entry.ExtractToFile(dest, overwrite: true);
+                        // Beside the destination first: a bad archive or a full disk must not leave half
+                        // a manifest under the real name.
+                        string staged = Path.Combine(depotDir, $".luatools-{Guid.NewGuid():N}.tmp");
+                        try
+                        {
+                            entry.ExtractToFile(staged);
+                            if (new FileInfo(staged).Length != entry.Length)
+                                throw new InvalidDataException("ZIP entry is shorter or longer than declared.");
+                            AtomicFile.Replace(staged, dest);
+                        }
+                        finally { try { File.Delete(staged); } catch { /* best effort */ } }
                         StampNow(dest);
                         manifestCount++;
                     }

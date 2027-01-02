@@ -69,7 +69,7 @@ public static partial class LuaFileParser
     // multiple addappid lines into a single match.
     // addappid(123)                    -> id only
     // addappid(123, 1, "key")  -- Name -> id + key + optional trailing comment
-    [GeneratedRegex(@"addappid\s*\(\s*(\d+)\s*(?:,\s*\d+\s*(?:,\s*""([^""]*)"")?)?\s*\)[ \t]*(?:--[ \t]*(.*?)[ \t]*)?$",
+    [GeneratedRegex(@"addappid\s*\(\s*(\d+)\s*(?:,\s*\d+\s*(?:,\s*""([^""]*)"")?)?\s*\)[ \t]*(?:;[ \t]*)?(?:--[ \t]*(.*?)[ \t]*)?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex AddAppIdRegex();
 

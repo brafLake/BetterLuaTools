@@ -44,8 +44,8 @@ public static class ModeMigration
     public static (string? Mode, bool ResetOnboarding) Migrate(string? stored)
     {
         if (string.IsNullOrWhiteSpace(stored)) return (null, false);   // fresh install; onboarding handles it
-        if (Enum.TryParse<UnlockerMode>(stored, out var current))
-            return (current.ToString(), false);                        // already current. Leave it be
+        if (Enum.IsDefined(typeof(UnlockerMode), stored.Trim()))
+            return (stored.Trim(), false);                        // already current. Leave it be
 
         return stored switch
         {

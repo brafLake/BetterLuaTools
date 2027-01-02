@@ -69,7 +69,7 @@ public class LaunchOptionsService
     /// <summary>Full path to Steam's appinfo cache, or null if Steam isn't located.</summary>
     public string? AppInfoPath => _appInfoPath();
 
-    public bool IsAvailable => AppInfoPath is { } p && File.Exists(p);
+    public bool IsAvailable => AppInfoPath is { } p && (AppInfoShard.FilesFor(p).Count > 0 || File.Exists(p));
 
     /// <summary>
     /// Read a game's launch entries. Also re-bases a stored snapshot when Steam has updated the app
@@ -77,14 +77,24 @@ public class LaunchOptionsService
     /// </summary>
     public LaunchState? Read(int appId)
     {
-        if (AppInfoPath is not { } path || !File.Exists(path)) return null;
+        if (AppInfoPath is not { } path || !IsAvailable) return null;
 
-        using var file = new AppInfoFile(path);
-        var body = file.ReadAppBody(appId);
+        VdfTable? body;
+        uint changeNumber;
+        if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+        {
+            if (!AppInfoShard.Find(files, [appId]).TryGetValue(appId, out var hit)) return null;
+            (body, changeNumber) = (hit.Shard.ReadApp(appId).GetTable("appinfo"), hit.Shard.ChangeNumber(appId));
+        }
+        else
+        {
+            using var file = new AppInfoFile(path);
+            body = file.ReadAppBody(appId);
+            changeNumber = body is null ? 0 : file.Entries[appId].ChangeNumber;
+        }
         if (body is null) return null;
 
         var current = LaunchOption.ReadAll(body);
-        uint changeNumber = file.Entries[appId].ChangeNumber;
 
         // If Steam updated the app since we snapshotted it, the snapshot describes a version that no
         // longer exists. Refresh it from what's live now.
@@ -102,7 +112,11 @@ public class LaunchOptionsService
         _store.Save(appId, changeNumber, current, desired);
 
     /// <summary>Stage a return to the snapshot taken before we first edited this game.</summary>
-    public IReadOnlyList<LaunchOption>? StageRestore(int appId) => _store.Get(appId)?.Original;
+    public IReadOnlyList<LaunchOption>? StageRestore(int appId)
+    {
+        RebaseAll([appId]); // the game may have updated since its window was opened
+        return _store.Get(appId)?.Original;
+    }
 
     /// <summary>
     /// Re-apply the staged edits for these apps: what the drift notice's "Re-apply" button runs, given
@@ -111,11 +125,21 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult Reapply(IReadOnlyList<int> appIds, bool restartSteam = true)
     {
+        RebaseAll(appIds);
         var edits = new Dictionary<int, IReadOnlyList<LaunchOption>>();
         foreach (int appId in appIds)
             if (_store.Get(appId) is { } mod) edits[appId] = mod.Desired;
 
         return Apply(edits, restartSteam);
+    }
+
+    /// <summary>A game updated since its edit must not get the entries of its old version. Reading does that;
+    /// what cannot be read is reported by the write that follows.</summary>
+    private void RebaseAll(IEnumerable<int> appIds)
+    {
+        foreach (int appId in appIds)
+            try { Read(appId); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or AppInfoFormatException) { }
     }
 
     /// <summary>
@@ -125,6 +149,7 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult RestoreAll(bool restartSteam = true)
     {
+        RebaseAll(_store.All.Select(m => m.AppId));
         var mods = _store.All;
         var result = Apply(mods.ToDictionary(m => m.AppId, m => (IReadOnlyList<LaunchOption>)m.Original), restartSteam);
         if (result.Ok)
@@ -143,16 +168,23 @@ public class LaunchOptionsService
     /// </summary>
     public ApplyResult Apply(IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits, bool restartSteam)
     {
-        if (AppInfoPath is not { } path || !File.Exists(path))
+        if (AppInfoPath is not { } path || !IsAvailable)
             return new ApplyResult(false, "Steam's appinfo cache wasn't found.");
         if (edits.Count == 0) return new ApplyResult(true);
 
         bool wasRunning = _isSteamRunning();
-        if (wasRunning) _stopSteam();
+        try { if (wasRunning) _stopSteam(); }
+        catch (InvalidOperationException ex) { return new ApplyResult(false, ex.Message); }
 
         string tmp = path + ".luatools.tmp";
         try
         {
+            if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+            {
+                ApplyToShards(files, edits);
+                return new ApplyResult(true, null, wasRunning);
+            }
+
             Backup(path, _backupDir ?? DefaultBackupDir(path));
 
             var replacements = new Dictionary<int, VdfTable>();
@@ -163,7 +195,7 @@ public class LaunchOptionsService
                     var root = file.ReadApp(appId);
                     var body = root?.GetTable("appinfo");
                     if (root is null || body is null) continue;   // app vanished from appinfo. Skip it
-                    LaunchOption.WriteAll(body, options);
+                    WriteOptions(appId, body, options);
                     replacements[appId] = root;
                 }
 
@@ -187,16 +219,59 @@ public class LaunchOptionsService
         }
     }
 
+    /// <summary>Always built from Steam's own entries: after the first write those in the file are ours, with other
+    /// numbers, and their hidden details would end up on the wrong option.</summary>
+    private void WriteOptions(int appId, VdfTable body, IReadOnlyList<LaunchOption> options)
+    {
+        var mod = _store.Get(appId);
+        if (mod is { OriginalTable: null } && body.GetTable("config")?.GetTable("launch") is { } launch
+            && !LaunchModStore.Differs(LaunchOption.ReadAll(body), mod.Original))
+        {
+            using var copy = new MemoryStream();
+            BinaryVdf.Write(copy, launch, _ => 0, indexedKeys: false);
+            _store.KeepOriginalTable(appId, copy.ToArray());
+        }
+        using var kept = mod?.OriginalTable is { } table ? new MemoryStream(table) : null;
+        LaunchOption.WriteAll(body, options, kept is null ? null : BinaryVdf.Read(kept, [], indexedKeys: false));
+    }
+
+    /// <summary>No copy is kept: only the edited apps change, their originals are in <see cref="LaunchModStore"/>,
+    /// and Steam fetches a piece that is missing again.</summary>
+    private void ApplyToShards(IReadOnlyList<string> files, IReadOnlyDictionary<int, IReadOnlyList<LaunchOption>> edits)
+    {
+        foreach (var piece in AppInfoShard.Find(files, edits.Keys.ToList()).GroupBy(f => f.Value.File))
+        {
+            var shard = piece.First().Value.Shard;
+            var replacements = new Dictionary<int, VdfTable>();
+            foreach (int appId in piece.Select(f => f.Key))
+            {
+                var root = shard.ReadApp(appId);
+                if (root.GetTable("appinfo") is not { } body) continue;
+                WriteOptions(appId, body, edits[appId]);
+                replacements[appId] = root;
+            }
+            if (replacements.Count > 0) AtomicFile.WriteAllBytes(piece.Key, shard.With(replacements));
+        }
+    }
+
     /// <summary>
     /// Which staged edits no longer match what's in appinfo, i.e. Steam has overwritten them. Runs off
     /// the UI thread; returns an empty list when nothing is staged so the common case costs nothing.
     /// </summary>
     public IReadOnlyList<int> FindDrifted()
     {
-        if (_store.IsEmpty || AppInfoPath is not { } path || !File.Exists(path)) return [];
+        if (_store.IsEmpty || AppInfoPath is not { } path || !IsAvailable) return [];
 
         try
         {
+            if (AppInfoShard.FilesFor(path) is { Count: > 0 } files)
+            {
+                var mods = _store.All.ToDictionary(m => m.AppId);
+                return AppInfoShard.Find(files, mods.Keys).Where(f =>
+                    f.Value.Shard.ReadApp(f.Key).GetTable("appinfo") is { } body
+                    && LaunchModStore.Differs(LaunchOption.ReadAll(body), mods[f.Key].Desired)).Select(f => f.Key).ToList();
+            }
+
             using var file = new AppInfoFile(path);
             var drifted = new List<int>();
             foreach (var mod in _store.All)

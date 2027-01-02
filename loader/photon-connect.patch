@@ -1,0 +1,111 @@
+diff --git a/plugins/photon_universal/photon_universal_plugin.cpp b/plugins/photon_universal/photon_universal_plugin.cpp
+index f61fb20..606098f 100644
+--- a/plugins/photon_universal/photon_universal_plugin.cpp
++++ b/plugins/photon_universal/photon_universal_plugin.cpp
+@@ -192,6 +192,13 @@ static void ApplyLocalSettings(void* settings, Fn_NewStr newStr, Fn_SetField set
+     #undef SETF
+     LOG("%s LocalMode: ConnectUsingSettings -> 127.0.0.1:5058 (UDP) [%d/%d fields]", tag, ok, total);
+ }
++// The same for a LoadBalancingClient about to connect without an AppSettings.
++static void UseLocalNameServer(void* client, Fn_NewStr newStr, Fn_SetField setField, const char* tag)
++{
++    void* host = client ? newStr("127.0.0.1") : nullptr;
++    if (!host || !setField(client, "NameServerHost", &host, true)) LOG("%s LocalMode: NameServerHost not set", tag);
++    else LOG("%s LocalMode: NameServer -> 127.0.0.1", tag);
++}
+ static const unsigned int kAuthTypeNone = 255;   // Photon CustomAuthenticationType.None
+ 
+ static const char* PhotonOpName(uint8_t op)
+@@ -729,6 +736,31 @@ static bool __fastcall Hooked_ConnectUsingSettings(void* pThis, void* settings,
+     return g_pfnOrigConnectUsingSettings(pThis, settings, mi);
+ }
+ 
++// Most PUN games never reach the method above: PhotonNetwork.ConnectUsingSettings copies the
++// settings itself and calls ConnectToNameServer or ConnectToRegionMaster, and a game can call
++// those on its own. The first gets the same settings, the other two the local NameServer host.
++typedef bool (__fastcall *Fn_PunConnect)(void* settings, uint8_t offline, const void* mi);
++typedef bool (__fastcall *Fn_ToNameServer)(void* pThis, const void* mi);
++typedef bool (__fastcall *Fn_ToRegion)(void* pThis, void* region, const void* mi);
++static Fn_PunConnect   g_pfnOrigPunConnect = nullptr;
++static Fn_ToNameServer g_pfnOrigToNameServer = nullptr;
++static Fn_ToRegion     g_pfnOrigToRegion = nullptr;
++static bool __fastcall Hooked_PunConnect(void* settings, uint8_t offline, const void* mi)
++{
++    ApplyLocalSettings(settings, &NewStrIL2CPP, &SetFieldIL2CPP, "[PUN]");
++    return g_pfnOrigPunConnect(settings, offline, mi);
++}
++static bool __fastcall Hooked_ToNameServer(void* pThis, const void* mi)
++{
++    UseLocalNameServer(pThis, &NewStrIL2CPP, &SetFieldIL2CPP, "[Realtime]");
++    return g_pfnOrigToNameServer(pThis, mi);
++}
++static bool __fastcall Hooked_ToRegion(void* pThis, void* region, const void* mi)
++{
++    UseLocalNameServer(pThis, &NewStrIL2CPP, &SetFieldIL2CPP, "[Realtime]");
++    return g_pfnOrigToRegion(pThis, region, mi);
++}
++
+ // LocalMode + Photon Bolt: Bolt's Photon platform first tries a direct (STUN punch-through)
+ // connection and only then relays through the room. Under LocalMode the relay IS the
+ // connection (over Steam), and the doomed direct attempt fires Bolt's ConnectFailed --
+@@ -915,6 +947,15 @@ static bool TryInstall()
+             "LoadBalancingClient", "ConnectUsingSettings", 1);
+         if (InstallHook(fn, (void*)&Hooked_ConnectUsingSettings,
+             (void**)&g_pfnOrigConnectUsingSettings, "ConnectUsingSettings (LocalMode)")) ++installed;
++        fn = IL2CPP_FindMethodPtr("PhotonUnityNetworking", "Photon.Pun", "PhotonNetwork", "ConnectUsingSettings", 2);
++        if (fn && InstallHook(fn, (void*)&Hooked_PunConnect,
++            (void**)&g_pfnOrigPunConnect, "PhotonNetwork.ConnectUsingSettings (LocalMode)")) ++installed;
++        fn = IL2CPP_FindMethodPtr("PhotonRealtime", "Photon.Realtime", "LoadBalancingClient", "ConnectToNameServer", 0);
++        if (fn && InstallHook(fn, (void*)&Hooked_ToNameServer,
++            (void**)&g_pfnOrigToNameServer, "ConnectToNameServer (LocalMode)")) ++installed;
++        fn = IL2CPP_FindMethodPtr("PhotonRealtime", "Photon.Realtime", "LoadBalancingClient", "ConnectToRegionMaster", 1);
++        if (fn && InstallHook(fn, (void*)&Hooked_ToRegion,
++            (void**)&g_pfnOrigToRegion, "ConnectToRegionMaster (LocalMode)")) ++installed;
+         // Bolt only; absent in plain PUN/Realtime games, so no log when missing.
+         fn = IL2CPP_FindMethodPtr("udpkit.platform.photon", "UdpKit.Platform",
+             "PhotonPlatformConfig", "ToPhotonAppSettings", 0);
+@@ -1201,6 +1242,28 @@ static bool __fastcall Hooked_ConnectUsingSettings(void* pThis, void* settings)
+     ApplyLocalSettings(settings, &NewStrMono, &SetFieldMono, "[Realtime/Mono]");
+     return g_pfnOrigConnectUsingSettings(pThis, settings);
+ }
++// See the IL2CPP module: the ways most PUN games connect.
++typedef bool (__fastcall *Fn_PunConnect)(void* settings, uint8_t offline);
++typedef bool (__fastcall *Fn_ToNameServer)(void* pThis);
++typedef bool (__fastcall *Fn_ToRegion)(void* pThis, void* region);
++static Fn_PunConnect   g_pfnOrigPunConnect = nullptr;
++static Fn_ToNameServer g_pfnOrigToNameServer = nullptr;
++static Fn_ToRegion     g_pfnOrigToRegion = nullptr;
++static bool __fastcall Hooked_PunConnect(void* settings, uint8_t offline)
++{
++    ApplyLocalSettings(settings, &NewStrMono, &SetFieldMono, "[PUN/Mono]");
++    return g_pfnOrigPunConnect(settings, offline);
++}
++static bool __fastcall Hooked_ToNameServer(void* pThis)
++{
++    UseLocalNameServer(pThis, &NewStrMono, &SetFieldMono, "[Realtime/Mono]");
++    return g_pfnOrigToNameServer(pThis);
++}
++static bool __fastcall Hooked_ToRegion(void* pThis, void* region)
++{
++    UseLocalNameServer(pThis, &NewStrMono, &SetFieldMono, "[Realtime/Mono]");
++    return g_pfnOrigToRegion(pThis, region);
++}
+ 
+ static bool TryInstall()
+ {
+@@ -1255,6 +1318,15 @@ static bool TryInstall()
+         if (fn && MH_CreateHook(fn, (void*)&Hooked_ConnectUsingSettings, (void**)&g_pfnOrigConnectUsingSettings) == MH_OK)
+             { MH_EnableHook(fn); LOG("[Realtime/Mono] ConnectUsingSettings hook @ %p (LocalMode)", fn); }
+         else LOG("[Realtime/Mono] LocalMode: ConnectUsingSettings NOT found -- the game will still try Photon Cloud");
++        fn = MONO_FindMethodPtr("PhotonUnityNetworking", "Photon.Pun", "PhotonNetwork", "ConnectUsingSettings", 2);
++        if (fn && MH_CreateHook(fn, (void*)&Hooked_PunConnect, (void**)&g_pfnOrigPunConnect) == MH_OK)
++            { MH_EnableHook(fn); LOG("[PUN/Mono] PhotonNetwork.ConnectUsingSettings hook @ %p (LocalMode)", fn); }
++        fn = MONO_FindMethodPtr("Photon.Realtime", "Photon.Realtime", "LoadBalancingClient", "ConnectToNameServer", 0);
++        if (fn && MH_CreateHook(fn, (void*)&Hooked_ToNameServer, (void**)&g_pfnOrigToNameServer) == MH_OK)
++            { MH_EnableHook(fn); LOG("[Realtime/Mono] ConnectToNameServer hook @ %p (LocalMode)", fn); }
++        fn = MONO_FindMethodPtr("Photon.Realtime", "Photon.Realtime", "LoadBalancingClient", "ConnectToRegionMaster", 1);
++        if (fn && MH_CreateHook(fn, (void*)&Hooked_ToRegion, (void**)&g_pfnOrigToRegion) == MH_OK)
++            { MH_EnableHook(fn); LOG("[Realtime/Mono] ConnectToRegionMaster hook @ %p (LocalMode)", fn); }
+     }
+     InstallResponseLogging();
+     LOG("[Realtime/Mono] module active");

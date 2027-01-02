@@ -76,8 +76,10 @@ public sealed class VdfTable
     public void SetText(string name, string? value)
     {
         if (string.IsNullOrEmpty(value)) { Remove(name); return; }
-        if (Find(name) is { } existing) existing.Value = Encoding.UTF8.GetBytes(value);
-        else Items.Add(VdfProperty.Text(name, value));
+        if (Find(name) is not { } existing) Items.Add(VdfProperty.Text(name, value));
+        else if (existing.Type == VdfType.String) existing.Value = Encoding.UTF8.GetBytes(value);
+        // Steam stores some values as numbers: untouched they stay so, changed they become text.
+        else if (existing.AsText() != value) Items[Items.IndexOf(existing)] = VdfProperty.Text(existing.Name, value);
     }
 
     public void Remove(string name)

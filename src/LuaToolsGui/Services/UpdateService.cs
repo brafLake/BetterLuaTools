@@ -96,19 +96,36 @@ public class UpdateService
         return UpdateCheckResult.Failed;
     }
 
-    /// <summary>Apply the staged update now and relaunch into the new version. <paramref name="restartArgs"/>
-    /// are passed to the relaunched process (e.g. the loader's --minimized --tray-locked) so the new
-    /// instance keeps its session semantics.</summary>
-    public void ApplyAndRestart(string[]? restartArgs = null)
+    /// <summary>Followed by the version an update was meant to bring.</summary>
+    public const string TriedArg = "--tried-update";
+
+    private bool _handedOver; // the updater already waits for this process to end
+
+    /// <summary>This process was started by an update to the staged version, and is still the old one: the
+    /// files could not be replaced. Restarting by itself again would only repeat that, without end.</summary>
+    public bool StagedVersionFailed => _staged is not null && Tried(Environment.GetCommandLineArgs()) == StagedVersion;
+
+    internal static string? Tried(string[] args)
     {
-        if (_stagedMgr is not null && _staged is not null)
-            _stagedMgr.ApplyUpdatesAndRestart(_staged, restartArgs);
+        int at = Array.IndexOf(args, TriedArg);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+    }
+
+    /// <summary>Have the staged update applied and the new version started as soon as this process ends. The
+    /// caller then closes the app the normal way (within a minute), so running work is stopped properly.
+    /// <paramref name="restartArgs"/> are passed to the new process (e.g. the loader's --minimized
+    /// --tray-locked) so it keeps the session semantics.</summary>
+    public bool PrepareRestart(params string[] restartArgs)
+    {
+        if (_stagedMgr is null || _staged is null || _handedOver) return false;
+        _stagedMgr.WaitExitThenApplyUpdates(_staged, silent: false, restart: true, [.. restartArgs, TriedArg, StagedVersion!]);
+        return _handedOver = true;
     }
 
     /// <summary>Apply the staged update after the app exits (no forced restart).</summary>
     public void ApplyOnExit()
     {
-        if (_stagedMgr is not null && _staged is not null)
+        if (_stagedMgr is not null && _staged is not null && !_handedOver)
             _stagedMgr.WaitExitThenApplyUpdates(_staged, silent: true, restart: false);
     }
 }

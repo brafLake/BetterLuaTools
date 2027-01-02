@@ -72,6 +72,12 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Misafir olarak geziniyor</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Giriş yapıldı</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Steam şimdi yeniden başlatılsın mı? Bu, Steam'i ve çalışan tüm oyunları kapatır, ardından yeniden başlatır.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Bir oyun çalışıyor. Kapatıp tekrar deneyin.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows izin vermedi, bu yüzden BetterLuaTools düğmeleri Steam'de görünmeyecek.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>BetterLuaTools tarafından bu bilgisayarda online-fix'e alternatif olarak hazırlandı. Oyun Spacewar olarak açılır, böylece arkadaşlar birbirine katılabilir. Birlikte oynayan herkesin bunu uygulaması ve aynı oyun sürümüne sahip olması gerekir. Her oyunda çalışmayabilir ve ilerleme ayrı tutulabilir.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Bu oyun çevrimiçi nasıl oynandığını açıkça göstermedi, bu yüzden bu yalnızca bir deneme. Çalışmazsa geri alın.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Son açılışta oyun doğru şekilde Spacewar olarak başladı.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Bir oyun güncellemesi bu düzeltmeyi kaldırdı. Geri alın ve yeniden uygulayın.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Ayarlar</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>HESAP</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>GENEL</value></data>
@@ -113,11 +119,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Her zaman Cloudflare kullan</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Yalnızca sistem DNS'ini kullan</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>HAKKINDA</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Güncellemeler denetleniyor…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Güncelleme hazır</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>{0} sürümü indirildi. Güncellemeyi tamamlamak için yeniden başlatın ya da LuaTools'u kapattığınızda yüklenecek.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bu derleme kendini güncelleyemez. Güncelleme almak için LuaTools'u lua.tools üzerinden yükleyin.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>{0} sürümü indirildi. Güncellemeyi tamamlamak için yeniden başlatın ya da BetterLuaTools'u kapattığınızda yüklenecek.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Bu derleme kendini güncelleyemez. Güncelleme almak için BetterLuaTools'u GitHub üzerinden yükleyin.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Araçlar</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Depolarını, başarımlarını, istatistiklerini, başlatma seçeneklerini ve oynama süresini yönetmek için soldan bir oyun seçin.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Başarımlar</value></data>
@@ -126,7 +132,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Ana oyun</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Başarım ara</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Aramanızla eşleşen başarım yok.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam bu oyunun başarım listesini henüz indirmedi. Steam'i açıp geri gelin, LuaTools listeyi alacak.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam bu oyunun başarım listesini henüz indirmedi. Steam'i açıp geri gelin, BetterLuaTools listeyi alacak.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Başarım listesi Steam'den alınıyor…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Başarım listesi Steam'den alınamadı ({0}). Tekrar denemek için Yenile'ye basın.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Bu bilgisayarda Steam oturumu bulunamadı.</value></data>
@@ -164,7 +170,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Dil değiştirildi</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Yeni dili uygulamak için uygulamayı yeniden başlatın.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Şimdi yeniden başlat</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>LuaTools'a hoş geldiniz</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>BetterLuaTools'a hoş geldiniz</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Eklenen Lua'lar</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Eklenti durumu</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Son eklenenler</value></data>
@@ -178,7 +184,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Hiçbir mod seçilmedi</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Mod · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Mod</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>LuaTools ile eklenen oyunların kilidini açmak için kullanılan arka ucu değiştirin — aynı anda yalnızca biri etkin.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>BetterLuaTools ile eklenen oyunların kilidini açmak için kullanılan arka ucu değiştirin — aynı anda yalnızca biri etkin.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Güncellemeleri denetle</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>ETKİN</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>ÖNERİLEN</value></data>
@@ -203,13 +209,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Etkinleştirildi — uygulamak için Steam'i yeniden başlatın.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Devre dışı bırakıldı — uygulamak için Steam'i yeniden başlatın.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Güncellendi — uygulamak için Steam'i yeniden başlatın.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>LuaTools uygulamasına hoş geldiniz!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>BetterLuaTools uygulamasına hoş geldiniz!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Oyun ve düzeltme eklemeyi açmak için giriş yapın.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Giriş yapıldı ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Önerilen ayarları uygula</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Mod: BetterSteamTools · FastFetch açık</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Ünlü eklentimizi yükle</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Steam mağaza sayfalarına "Add via LuaTools" düğmesini ekler.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Steam mağaza sayfalarına "Add via BetterLuaTools" düğmesini ekler.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Evet, lütfen</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Hayır, teşekkürler</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Hadi başlayalım!</value></data>
@@ -379,6 +385,7 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Bu DLC'nin ana oyunu belirlenemedi</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Bir şeyler ters gitti — bağlantınızı kontrol edip tekrar deneyin.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>İndirme başarısız — bağlantınızı kontrol edip tekrar deneyin.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam bu oyunu bir erişim kodunun arkasında gizliyor ve şu anda hiçbir kaynakta bu kod yok. Kod olmadan Steam geçersiz yükleme yolu hatasında duruyor, bu yüzden oyun eklenmedi. Daha sonra tekrar deneyin veya başka bir kaynak seçin.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>"{0}" değiştirilsin mi?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Depo/DLC değişikliği yok — aynı içerik.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Kurulum iptal edildi — mevcut dosyalar değiştirilmedi.</value></data>
@@ -394,24 +401,28 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Değiştir</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>BAŞLANGIÇ</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Windows ile başlat</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Windows başladığında LuaTools'u otomatik olarak başlat.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Windows başladığında BetterLuaTools'u otomatik olarak başlat.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Sistem tepsisine küçült</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Pencereyi kapattığınızda çıkmak yerine LuaTools'u sistem tepsisinde çalışır durumda tutun. Geri yüklemek için tepsi simgesine çift tıklayın.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>LuaTools'u aç</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Pencereyi kapattığınızda çıkmak yerine BetterLuaTools'u sistem tepsisinde çalışır durumda tutun. Geri yüklemek için tepsi simgesine çift tıklayın.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>BetterLuaTools'u aç</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Çıkış</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>İlk kullanılabilir kaynaktan otomatik indir</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Bu oyun için kullanılabilir kaynak bulunamadı</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· {0} aracılığıyla</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>LuaTools Eklentisi</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>LuaTools Steam eklentisi! — Artık Shittenium yerine LuaLoader kullanıyor</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>yerel kopya</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam güncellendi ve bu sürüm henüz desteklenmiyor, bu yüzden eklenen oyunlar şimdilik kaybolabilir. BetterLuaTools denetlemeye devam ediyor ve hazır olunca haber verecek.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Yeni Steam sürümü artık destekleniyor. Eklediğin oyunların geri gelmesi için Steam'i yeniden başlat.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools güncellendi. Steam'i yeniden başlatıp tamamlamak için buraya tıklayın. Aksi halde Steam'i bir sonraki açışınızda tamamlanır.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>BetterLuaTools Eklentisi</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>BetterLuaTools Steam eklentisi! — Artık Shittenium yerine LuaLoader kullanıyor</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Durum</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Güncelleme mevcut</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Kurulu sürüm</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Ön yüz</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Yükleyici (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium algılandı — LuaTools onun yanında çalışır. Kurulum, yalnızca LuaLoader enjekte etsin diye bu eklentinin Millennium'a ait kopyasını devre dışı bırakır.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium algılandı — BetterLuaTools onun yanında çalışır. Kurulum, yalnızca LuaLoader enjekte etsin diye bu eklentinin Millennium'a ait kopyasını devre dışı bırakır.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader, Steam klasörünüze kurulur. Bu uygulama arka uç olarak çalışır — sistem tepsisinden kapatırsanız eklenti artık çalışmaz!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Kur</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Güncelle</value></data>
@@ -442,7 +453,7 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>{0} karma doğrulaması başarısız oldu.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip, public/luatools.js dosyasını içermiyordu.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Öne çıkan özellikler</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Steam mağaza sayfalarına bir “Add via LuaTools” düğmesi ekler</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Steam mağaza sayfalarına bir “Add via BetterLuaTools” düğmesi ekler</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Kendini otomatik olarak günceller</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Millennium olsun ya da olmasın çalışır</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…ya da o oyunu eklemek için bir SteamDB / Steam mağaza bağlantısı sürükleyin.</value></data>
@@ -495,7 +506,7 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Başlatma seçenekleri</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Steam'in uygulama önbelleği okunuyor…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam'de bu oyun için henüz önbelleğe alınmış bilgi yok. Steam'i bir kez açın, sonra tekrar deneyin.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steam'in uygulama önbelleği bu sürümün anlamadığı bir biçimde ({0}). LuaTools'u güncelleyin.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Steam'in uygulama önbelleği bu sürümün anlamadığı bir biçimde ({0}). BetterLuaTools'u güncelleyin.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Steam'in uygulama önbelleği okunamadı. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Her başlatma seçeneği için bir çalıştırılabilir dosya gerekir.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Ekle</value></data>
@@ -511,7 +522,7 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Yalnızca DLC sahipliğinde (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Kurulum yolu: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Özgün hâline döndür</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>LuaTools değiştirmeden önce Steam'in getirdiği başlatma seçeneklerini geri koyar.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>BetterLuaTools değiştirmeden önce Steam'in getirdiği başlatma seçeneklerini geri koyar.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Özgün başlatma seçenekleri geri yüklensin mi?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Bu, başlatma seçeneklerini Steam'deki hâline döndürür ve değişikliklerinizi siler. Steam kapatılıp yeniden açılacak. Devam edilsin mi?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Bu oyun değiştirilmemiş, dolayısıyla geri yüklenecek bir şey yok.</value></data>
@@ -651,6 +662,7 @@ Hayır - durdur ama dosyaları koru
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Bu düzeltmenin uygulandığına dair kayıt yok. Zaten geri alınmış olabilir.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Düzeltme güvenle geri alınamıyor</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>Bu düzeltme uygulandıktan sonra {0} değişti; geri yüklemek bu değişikliklerin üzerine yazar. Üstüne başka bir düzeltme uyguladıysanız önce onu geri alın. {1} dosya etkilendi.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Düzeltmeden sonra değişen dosyalar olduğu gibi bırakıldı: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Düzeltme kısmen geri alındı</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} dosya geri yüklenemedi. Oyunu kapatıp tekrar deneyin.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +677,47 @@ Hayır - durdur ama dosyaları koru
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Bu bir LuaCloud anahtarı değil. lua.tools/cloud adresinden kopyala; lc_ ile başlar.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Önce LuaTools'a giriş yap veya anahtarını lua.tools/cloud adresinden yapıştır.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud kuruldu. Eşitlemeyi başlatmak için Steam'i yeniden başlat.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (günde +50 ücretsiz indirme · isteğe bağlı yedek)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>Ryuu's Manifest auth_key</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Manifestler ve .lua indirmeleri için isteğe bağlı ikinci kaynak. Aşağıdaki Discord bağlantısına tıkla, giriş yap (Ryuu'nun Discord sunucusunda olman gerekir), generator.ryuu.lol/api adresindeki auth_key'i kopyala ve buraya yapıştır. Ücretsiz plan: günde 50 indirme; Ryuu'nun kendi sınırları ve şartları geçerlidir.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>auth_key'ini yapıştır</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Sağlayıcı (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>önce lua.tools, yedek olarak Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>önce Ryuu's Manifest, yedek olarak lua.tools</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Ryuu's Manifest'i asla kullanma</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Discord ile bağlan ve auth_key'i kopyala</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — ikinci indirme seçeneğin</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Manifestler ve .lua dosyaları için ücretsiz yedek (günde +50 ücretsiz indirme)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Discord ile Bağlan'a tıkla (gerekirse Ryuu Discord sunucusuna katıl) ve giriş yap.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. generator.ryuu.lol/api adresindeki auth_key'i kopyala ve Ayarlar &gt; Ryuu's Manifest (Hesap'ın hemen altında) bölümüne yapıştır.</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Modu seç: önce lua.tools + Ryuu yedeği (önerilir), önce Ryuu veya asla kullanma.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>lua.tools günlük 25 sınırına ulaştığında, anahtarın varsa BetterLuaTools otomatik olarak Ryuu's Manifest'i kullanır. Ryuu'nun ücretsiz planı kendi şartlarıyla günde 50 indirmeye izin verir. İsteğe bağlıdır — istediğin zaman kapatabilirsin.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Discord ile bağlan ve auth_key'i kopyala</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Ayarları aç</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Anladım</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 yeni DLC</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} yeni DLC</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>DLC'leri yükle</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>{0} için yeni liste indirilsin mi?
+
+{1}
+
+Bu, bugünkü indirmelerden birini kullanır.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>{0} oyununa eklenen DLC'ler: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Kaynakta {0} için yeni DLC henüz yok. Hiçbir şey değişmedi.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Yeni liste indirilemedi. Hiçbir şey değişmedi.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Uygulanmış bir düzeltme oyunun sürümünü sabitliyor. DLC'leri güncellemek için düzeltmeyi geri alın.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Bu oyun için zaten bir indirme sürüyor.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>DLC güncellemesinden önce ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· açık</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· kapatılmış</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· eksik</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Tüm DLC'ler zaten açık.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Eklenmeyenler: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>{0} oyununun bu DLC'leri yeniden açılsın mı?
+
+{1}
+
+İndirme hakkı kullanılmaz.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Eklenme: {0}</value></data>
 </root>

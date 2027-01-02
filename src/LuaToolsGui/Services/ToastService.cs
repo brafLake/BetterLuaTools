@@ -14,6 +14,12 @@ public class ToastService
     private readonly SnackbarService _snackbar = new();
     private SnackbarPresenter? _presenter;
 
+    // The prompt still waiting for an answer, and the bar showing it (null while a toast is over it).
+    private Action? _showPrompt;
+    private Snackbar? _promptBar;
+    private System.Windows.Threading.DispatcherTimer? _promptReturn;
+    private static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(3);
+
     /// <summary>Wire the presenter that hosts the toasts (called once after the window is built).</summary>
     public void Attach(SnackbarPresenter presenter)
     {
@@ -27,11 +33,24 @@ public class ToastService
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null) return;
 
-        void Post() => _snackbar.Show(
-            title, message,
-            error ? ControlAppearance.Caution : ControlAppearance.Secondary,
-            null,
-            TimeSpan.FromSeconds(3));
+        void Post()
+        {
+            // A toast takes the place of whatever is showing. The prompt comes back after it: the user has
+            // not answered it, and nothing else would offer it again.
+            if (_showPrompt is not null)
+            {
+                _promptBar = null;
+                _promptReturn ??= new(ToastTime + TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Normal,
+                    (_, _) => { _promptReturn!.Stop(); if (_promptBar is null) _showPrompt?.Invoke(); }, dispatcher);
+                _promptReturn.Stop();
+                _promptReturn.Start();
+            }
+            _snackbar.Show(
+                title, message,
+                error ? ControlAppearance.Caution : ControlAppearance.Secondary,
+                null,
+                ToastTime);
+        }
 
         if (dispatcher.CheckAccess()) Post();
         else dispatcher.Invoke(Post);
@@ -45,6 +64,12 @@ public class ToastService
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null) return;
+
+        void Ask()
+        {
+            _showPrompt = Post; // only one prompt at a time: the newest
+            Post();
+        }
 
         void Post()
         {
@@ -69,8 +94,16 @@ public class ToastService
                 Margin = new Thickness(0, 8, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left,
             };
-            // The action (restart) tears down the app anyway; the close button handles manual dismiss.
-            actionBtn.Click += (_, _) => onAction();
+            // One answer per prompt: a second click would start the action twice (two restarts).
+            actionBtn.Click += (_, _) =>
+            {
+                actionBtn.IsEnabled = false;
+                _showPrompt = null;
+                _ = _presenter.HideCurrent();
+                onAction();
+            };
+            // Closed by the user, as opposed to replaced by a toast.
+            bar.Closed += (_, _) => { if (ReferenceEquals(_promptBar, bar)) { _promptBar = null; _showPrompt = null; } };
 
             bar.Content = new StackPanel
             {
@@ -80,10 +113,11 @@ public class ToastService
                     actionBtn,
                 },
             };
+            _promptBar = bar;
             bar.Show();
         }
 
-        if (dispatcher.CheckAccess()) Post();
-        else dispatcher.Invoke(Post);
+        if (dispatcher.CheckAccess()) Ask();
+        else dispatcher.Invoke(Ask);
     }
 }

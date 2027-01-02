@@ -72,6 +72,12 @@
   <data name="Nav_Footer_Guest" xml:space="preserve"><value>Menjelajah sebagai tamu</value></data>
   <data name="Nav_Footer_LoggedIn" xml:space="preserve"><value>Sudah masuk</value></data>
   <data name="Main_RestartSteam_Ask" xml:space="preserve"><value>Mulai ulang Steam sekarang? Ini akan menutup Steam dan semua gim yang berjalan, lalu menjalankannya kembali.</value></data>
+  <data name="Steam_GameRunning" xml:space="preserve"><value>Sebuah game sedang berjalan. Tutup lalu coba lagi.</value></data>
+  <data name="Steam_PermissionDeclined" xml:space="preserve"><value>Windows tidak memberikan izin, jadi tombol BetterLuaTools tidak akan muncul di Steam.</value></data>
+  <data name="BetterOnline_About" xml:space="preserve"><value>Dibuat oleh BetterLuaTools di komputer ini sebagai alternatif untuk online-fix. Game terbuka sebagai Spacewar sehingga teman dapat saling bergabung. Semua yang bermain bersama harus menerapkannya dan memiliki versi game yang sama. Mungkin tidak berfungsi di semua game, dan progres dapat disimpan terpisah.</value></data>
+  <data name="BetterOnline_Unsure" xml:space="preserve"><value>Game ini tidak menunjukkan dengan jelas cara bermain online-nya, jadi ini hanya percobaan. Jika tidak berfungsi, kembalikan.</value></data>
+  <data name="BetterOnline_Opened" xml:space="preserve"><value>Terakhir kali dibuka, game dimulai dengan benar sebagai Spacewar.</value></data>
+  <data name="BetterOnline_Undone" xml:space="preserve"><value>Pembaruan game menghapus perbaikan ini. Kembalikan lalu terapkan lagi.</value></data>
   <data name="Settings_Title" xml:space="preserve"><value>Pengaturan</value></data>
   <data name="Settings_Section_Account" xml:space="preserve"><value>AKUN</value></data>
   <data name="Settings_Section_General" xml:space="preserve"><value>UMUM</value></data>
@@ -113,11 +119,11 @@
   <data name="Settings_Dns_Always" xml:space="preserve"><value>Selalu gunakan Cloudflare</value></data>
   <data name="Settings_Dns_Never" xml:space="preserve"><value>Hanya gunakan DNS sistem</value></data>
   <data name="Settings_Section_About" xml:space="preserve"><value>TENTANG</value></data>
-  <data name="Settings_Version" xml:space="preserve"><value>LuaTools {0}</value></data>
+  <data name="Settings_Version" xml:space="preserve"><value>BetterLuaTools {0}</value></data>
   <data name="Settings_Update_Checking" xml:space="preserve"><value>Memeriksa pembaruan…</value></data>
   <data name="Settings_Update_ReadyTitle" xml:space="preserve"><value>Pembaruan siap</value></data>
-  <data name="Settings_Update_Ready" xml:space="preserve"><value>Versi {0} sudah diunduh. Mulai ulang untuk menyelesaikan pembaruan, atau akan dipasang saat Anda menutup LuaTools.</value></data>
-  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Build ini tidak dapat memperbarui dirinya sendiri. Pasang LuaTools dari lua.tools untuk mendapatkan pembaruan.</value></data>
+  <data name="Settings_Update_Ready" xml:space="preserve"><value>Versi {0} sudah diunduh. Mulai ulang untuk menyelesaikan pembaruan, atau akan dipasang saat Anda menutup BetterLuaTools.</value></data>
+  <data name="Settings_Update_DevBuild" xml:space="preserve"><value>Build ini tidak dapat memperbarui dirinya sendiri. Pasang BetterLuaTools dari GitHub untuk mendapatkan pembaruan.</value></data>
   <data name="Nav_GameTools" xml:space="preserve"><value>Alat</value></data>
   <data name="GameTools_PickGame" xml:space="preserve"><value>Pilih game di kiri untuk mengelola depot, pencapaian, statistik, opsi peluncuran, dan waktu bermainnya.</value></data>
   <data name="GameTools_Tab_Achievements" xml:space="preserve"><value>Pencapaian</value></data>
@@ -126,7 +132,7 @@
   <data name="GameTools_Set_Base" xml:space="preserve"><value>Game dasar</value></data>
   <data name="GameTools_SearchAchievements" xml:space="preserve"><value>Cari pencapaian</value></data>
   <data name="GameTools_NoAchievementMatch" xml:space="preserve"><value>Tidak ada pencapaian yang cocok dengan pencarian.</value></data>
-  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam belum mengunduh daftar pencapaian game ini. Buka Steam lalu kembali, LuaTools akan mengambilnya.</value></data>
+  <data name="GameTools_NoSchema" xml:space="preserve"><value>Steam belum mengunduh daftar pencapaian game ini. Buka Steam lalu kembali, BetterLuaTools akan mengambilnya.</value></data>
   <data name="GameTools_FetchingSchema" xml:space="preserve"><value>Mengambil daftar pencapaian dari Steam…</value></data>
   <data name="GameTools_FetchFailed" xml:space="preserve"><value>Tidak dapat mengambil daftar pencapaian dari Steam ({0}). Tekan Segarkan untuk mencoba lagi.</value></data>
   <data name="GameTools_NoAccount" xml:space="preserve"><value>Tidak ditemukan login Steam di PC ini.</value></data>
@@ -164,7 +170,7 @@
   <data name="Lang_Changed_Title" xml:space="preserve"><value>Bahasa diubah</value></data>
   <data name="Lang_Changed_Body" xml:space="preserve"><value>Mulai ulang aplikasi untuk menerapkan bahasa baru.</value></data>
   <data name="Lang_Changed_Restart" xml:space="preserve"><value>Mulai ulang sekarang</value></data>
-  <data name="Home_Welcome" xml:space="preserve"><value>Selamat datang di LuaTools</value></data>
+  <data name="Home_Welcome" xml:space="preserve"><value>Selamat datang di BetterLuaTools</value></data>
   <data name="Home_LuasOnBoard" xml:space="preserve"><value>Lua yang ada</value></data>
   <data name="Home_PluginStatus" xml:space="preserve"><value>Status plugin</value></data>
   <data name="Home_RecentlyAdded" xml:space="preserve"><value>Baru ditambahkan</value></data>
@@ -178,7 +184,7 @@
   <data name="Home_NoModeSelected" xml:space="preserve"><value>Tidak ada mode yang dipilih</value></data>
   <data name="Home_ModeIs" xml:space="preserve"><value>Mode · {0}</value></data>
   <data name="Mode_Title" xml:space="preserve"><value>Mode</value></data>
-  <data name="Mode_Subtitle" xml:space="preserve"><value>Alihkan backend yang digunakan untuk membuka kunci gim yang ditambahkan dengan LuaTools — hanya satu yang aktif pada satu waktu.</value></data>
+  <data name="Mode_Subtitle" xml:space="preserve"><value>Alihkan backend yang digunakan untuk membuka kunci gim yang ditambahkan dengan BetterLuaTools — hanya satu yang aktif pada satu waktu.</value></data>
   <data name="Mode_CheckForUpdates" xml:space="preserve"><value>Periksa pembaruan</value></data>
   <data name="Mode_Active" xml:space="preserve"><value>AKTIF</value></data>
   <data name="Mode_Recommended" xml:space="preserve"><value>DIREKOMENDASIKAN</value></data>
@@ -203,13 +209,13 @@
   <data name="Mode_CloudRedirect_Toast_Enabled" xml:space="preserve"><value>Diaktifkan — mulai ulang Steam untuk menerapkan.</value></data>
   <data name="Mode_CloudRedirect_Toast_Disabled" xml:space="preserve"><value>Dinonaktifkan — mulai ulang Steam untuk menerapkan.</value></data>
   <data name="Mode_CloudRedirect_Toast_Updated" xml:space="preserve"><value>Diperbarui — mulai ulang Steam untuk menerapkan.</value></data>
-  <data name="Onboarding_Title" xml:space="preserve"><value>Selamat datang di aplikasi LuaTools!</value></data>
+  <data name="Onboarding_Title" xml:space="preserve"><value>Selamat datang di aplikasi BetterLuaTools!</value></data>
   <data name="Onboarding_SignIn_Blurb" xml:space="preserve"><value>Masuk untuk membuka fitur menambahkan game dan perbaikan.</value></data>
   <data name="Onboarding_SignedIn" xml:space="preserve"><value>Sudah masuk ✓</value></data>
   <data name="Onboarding_Recommended_Title" xml:space="preserve"><value>Terapkan pengaturan yang disarankan</value></data>
   <data name="Onboarding_Recommended_Detail" xml:space="preserve"><value>Mode: BetterSteamTools · FastFetch aktif</value></data>
   <data name="Onboarding_Plugin_Title" xml:space="preserve"><value>Pasang plugin terkenal kami</value></data>
-  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Menambahkan tombol "Add via LuaTools" ke halaman toko Steam.</value></data>
+  <data name="Onboarding_Plugin_Detail" xml:space="preserve"><value>Menambahkan tombol "Add via BetterLuaTools" ke halaman toko Steam.</value></data>
   <data name="Onboarding_Yes" xml:space="preserve"><value>Ya, silakan</value></data>
   <data name="Onboarding_No" xml:space="preserve"><value>Tidak, terima kasih</value></data>
   <data name="Onboarding_Go" xml:space="preserve"><value>Ayo mulai!</value></data>
@@ -379,6 +385,7 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Tidak dapat menentukan gim dasar untuk DLC ini</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Terjadi kesalahan — periksa koneksi Anda dan coba lagi.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>Unduhan gagal — periksa koneksi Anda dan coba lagi.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam menyembunyikan game ini di balik kode akses, dan saat ini tidak ada sumber yang memilikinya. Tanpa kode itu Steam berhenti dengan jalur instalasi tidak valid, jadi game tidak ditambahkan. Coba lagi nanti atau pilih sumber lain.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>Ganti "{0}"?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Tidak ada perubahan depot/DLC — konten sama.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Pemasangan dibatalkan — file yang ada tidak berubah.</value></data>
@@ -394,24 +401,28 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Confirm_Replace" xml:space="preserve"><value>Ganti</value></data>
   <data name="Settings_Section_Startup" xml:space="preserve"><value>MULAI</value></data>
   <data name="Settings_StartWithWindows" xml:space="preserve"><value>Mulai bersama Windows</value></data>
-  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Jalankan LuaTools secara otomatis saat Windows dimulai.</value></data>
+  <data name="Settings_StartWithWindows_Hint" xml:space="preserve"><value>Jalankan BetterLuaTools secara otomatis saat Windows dimulai.</value></data>
   <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Kecilkan ke System Tray</value></data>
-  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Saat Anda menutup jendela, biarkan LuaTools tetap berjalan di system tray alih-alih keluar. Klik dua kali ikon tray untuk memulihkan.</value></data>
-  <data name="Tray_Open" xml:space="preserve"><value>Buka LuaTools</value></data>
+  <data name="Settings_MinimizeToTray_Hint" xml:space="preserve"><value>Saat Anda menutup jendela, biarkan BetterLuaTools tetap berjalan di system tray alih-alih keluar. Klik dua kali ikon tray untuk memulihkan.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Buka BetterLuaTools</value></data>
   <data name="Tray_Exit" xml:space="preserve"><value>Keluar</value></data>
 
   <data name="Add_FastFetch" xml:space="preserve"><value>FastFetch™️</value></data>
   <data name="Add_FastFetch_Hint" xml:space="preserve"><value>Unduh otomatis dari sumber pertama yang tersedia</value></data>
   <data name="Add_FastFetch_NoSource" xml:space="preserve"><value>Tidak ada sumber tersedia yang ditemukan untuk game ini</value></data>
   <data name="Add_FastFetch_Via" xml:space="preserve"><value>· melalui {0}</value></data>
-  <data name="Plugin_Title" xml:space="preserve"><value>Plugin LuaTools</value></data>
-  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin LuaTools untuk Steam! — Kini memakai LuaLoader alih-alih Shittenium</value></data>
+  <data name="Provider_LocalCache" xml:space="preserve"><value>salinan lokal</value></data>
+  <data name="SteamCompat_Waiting" xml:space="preserve"><value>Steam telah diperbarui dan versi ini belum didukung, jadi game yang ditambahkan mungkin hilang untuk sementara. BetterLuaTools terus memeriksa dan akan memberi tahu saat sudah siap.</value></data>
+  <data name="SteamCompat_Ready" xml:space="preserve"><value>Dukungan untuk versi Steam yang baru sudah tersedia. Mulai ulang Steam agar game yang ditambahkan kembali.</value></data>
+  <data name="Update_SteamPending" xml:space="preserve"><value>BetterLuaTools telah diperbarui. Klik di sini untuk memulai ulang Steam dan menyelesaikannya. Jika tidak, ini akan selesai saat Anda membuka Steam lagi.</value></data>
+  <data name="Plugin_Title" xml:space="preserve"><value>Plugin BetterLuaTools</value></data>
+  <data name="Plugin_Subtitle" xml:space="preserve"><value>Plugin BetterLuaTools untuk Steam! — Kini memakai LuaLoader alih-alih Shittenium</value></data>
   <data name="Plugin_CardTitle" xml:space="preserve"><value>Status</value></data>
   <data name="Plugin_Badge_UpdateAvailable" xml:space="preserve"><value>Pembaruan tersedia</value></data>
   <data name="Plugin_Row_InstalledVersion" xml:space="preserve"><value>Versi terpasang</value></data>
   <data name="Plugin_Row_Frontend" xml:space="preserve"><value>Frontend</value></data>
   <data name="Plugin_Row_Loader" xml:space="preserve"><value>Pemuat (winmm.dll)</value></data>
-  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium terdeteksi — LuaTools berjalan berdampingan dengannya. Pemasangan menonaktifkan salinan plugin ini milik Millennium sehingga hanya LuaLoader yang menyuntikkan.</value></data>
+  <data name="Plugin_Millennium_Coexisting" xml:space="preserve"><value>Millennium terdeteksi — BetterLuaTools berjalan berdampingan dengannya. Pemasangan menonaktifkan salinan plugin ini milik Millennium sehingga hanya LuaLoader yang menyuntikkan.</value></data>
   <data name="Plugin_Footer" xml:space="preserve"><value>LuaLoader dipasang ke folder Steam Anda. Aplikasi ini berfungsi sebagai backend — jika Anda menutupnya dari tray, plugin tidak akan berfungsi lagi!</value></data>
   <data name="Plugin_Btn_Install" xml:space="preserve"><value>Pasang</value></data>
   <data name="Plugin_Btn_Update" xml:space="preserve"><value>Perbarui</value></data>
@@ -442,7 +453,7 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Plugin_Err_VerifyFailed" xml:space="preserve"><value>Verifikasi hash {0} gagal.</value></data>
   <data name="Plugin_Err_NoLuatoolsJs" xml:space="preserve"><value>plugin.zip tidak berisi public/luatools.js.</value></data>
   <data name="Plugin_About_Header" xml:space="preserve"><value>Fitur penting</value></data>
-  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Menambahkan tombol “Add via LuaTools” ke halaman toko Steam</value></data>
+  <data name="Plugin_Feature_StoreButton" xml:space="preserve"><value>Menambahkan tombol “Add via BetterLuaTools” ke halaman toko Steam</value></data>
   <data name="Plugin_Feature_AutoUpdate" xml:space="preserve"><value>Memperbarui diri secara otomatis</value></data>
   <data name="Plugin_Feature_Millennium" xml:space="preserve"><value>Berfungsi dengan atau tanpa Millennium</value></data>
   <data name="Drop_LinkHint" xml:space="preserve"><value>…atau seret tautan SteamDB / toko Steam untuk menambahkan game itu.</value></data>
@@ -495,7 +506,7 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Launch_Title" xml:space="preserve"><value>Opsi peluncuran</value></data>
   <data name="Launch_Loading" xml:space="preserve"><value>Membaca cache aplikasi Steam…</value></data>
   <data name="Launch_NotFound" xml:space="preserve"><value>Steam belum punya informasi cache untuk game ini. Jalankan Steam sekali, lalu coba lagi.</value></data>
-  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Cache aplikasi Steam dalam format yang tidak dipahami versi ini ({0}). Perbarui LuaTools.</value></data>
+  <data name="Launch_UnsupportedFormat" xml:space="preserve"><value>Cache aplikasi Steam dalam format yang tidak dipahami versi ini ({0}). Perbarui BetterLuaTools.</value></data>
   <data name="Launch_ReadFailed" xml:space="preserve"><value>Tidak bisa membaca cache aplikasi Steam. {0}</value></data>
   <data name="Launch_ExecutableRequired" xml:space="preserve"><value>Setiap opsi peluncuran membutuhkan berkas yang dapat dieksekusi.</value></data>
   <data name="Launch_Add" xml:space="preserve"><value>Tambah</value></data>
@@ -511,7 +522,7 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Launch_Field_OwnsDlc" xml:space="preserve"><value>Hanya jika memiliki DLC (App ID)</value></data>
   <data name="Launch_InstallPath" xml:space="preserve"><value>Jalur instalasi: {0}</value></data>
   <data name="Launch_Restore" xml:space="preserve"><value>Pulihkan asli</value></data>
-  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Mengembalikan opsi peluncuran bawaan Steam, sebelum diubah oleh LuaTools.</value></data>
+  <data name="Launch_Restore_Tip" xml:space="preserve"><value>Mengembalikan opsi peluncuran bawaan Steam, sebelum diubah oleh BetterLuaTools.</value></data>
   <data name="Launch_Restore_Title" xml:space="preserve"><value>Pulihkan opsi peluncuran asli?</value></data>
   <data name="Launch_Restore_Body" xml:space="preserve"><value>Ini mengembalikan opsi peluncuran seperti yang dimiliki Steam dan membuang perubahan Anda. Steam akan ditutup dan dibuka kembali. Lanjutkan?</value></data>
   <data name="Launch_NothingToRestore" xml:space="preserve"><value>Game ini belum pernah diubah, jadi tidak ada yang bisa dipulihkan.</value></data>
@@ -651,6 +662,7 @@ Batal - lanjutkan mengunduh</value></data>
   <data name="Fixes_Revert_NoRecord" xml:space="preserve"><value>Tidak ada catatan perbaikan ini pernah diterapkan. Mungkin sudah dikembalikan.</value></data>
   <data name="Fixes_Revert_Conflict" xml:space="preserve"><value>Fix tidak dapat dikembalikan dengan aman</value></data>
   <data name="Fixes_Revert_Conflict_Body" xml:space="preserve"><value>{0} telah berubah sejak fix ini diterapkan, jadi memulihkannya akan menimpa perubahan tersebut. Jika Anda menerapkan fix lain di atasnya, kembalikan yang itu dulu. {1} berkas terpengaruh.</value></data>
+  <data name="Fixes_Revert_Kept" xml:space="preserve"><value>Berkas yang berubah setelah perbaikan dibiarkan apa adanya: {0}.</value></data>
   <data name="Fixes_Revert_Partial" xml:space="preserve"><value>Perbaikan dikembalikan sebagian</value></data>
   <data name="Fixes_Revert_Partial_Body" xml:space="preserve"><value>{0} berkas tidak dapat dipulihkan. Tutup game lalu coba lagi.</value></data>
   <data name="LuaCloud_Button" xml:space="preserve"><value>LuaCloud™</value></data>
@@ -665,4 +677,47 @@ Batal - lanjutkan mengunduh</value></data>
   <data name="LuaCloud_InvalidKey" xml:space="preserve"><value>Itu bukan kunci LuaCloud. Salin dari lua.tools/cloud; kuncinya diawali lc_.</value></data>
   <data name="LuaCloud_SignInFirst" xml:space="preserve"><value>Masuk ke LuaTools dulu, atau tempel kunci dari lua.tools/cloud.</value></data>
   <data name="LuaCloud_Saved" xml:space="preserve"><value>LuaCloud sudah disiapkan. Mulai ulang Steam untuk mulai menyinkronkan.</value></data>
+  <data name="Settings_Section_Ryuu" xml:space="preserve"><value>Ryuu's Manifest (+50 unduhan gratis/hari · fallback opsional)</value></data>
+  <data name="Settings_RyuuKey" xml:space="preserve"><value>auth_key Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuKey_Hint" xml:space="preserve"><value>Sumber kedua opsional untuk manifes dan unduhan .lua. Klik tautan Discord di bawah, masuk (Anda harus tergabung di server Discord Ryuu), salin auth_key dari generator.ryuu.lol/api dan tempel di sini. Paket gratis: 50 unduhan/hari; batas dan ketentuan Ryuu berlaku.</value></data>
+  <data name="Settings_RyuuKeyPlaceholder" xml:space="preserve"><value>Tempel auth_key Anda</value></data>
+  <data name="Settings_RyuuMode_Label" xml:space="preserve"><value>Penyedia (lua.tools / Ryuu's Manifest)</value></data>
+  <data name="Settings_RyuuMode_Fallback" xml:space="preserve"><value>lua.tools dulu, Ryuu's Manifest sebagai fallback</value></data>
+  <data name="Settings_RyuuMode_Primary" xml:space="preserve"><value>Ryuu's Manifest dulu, lua.tools sebagai fallback</value></data>
+  <data name="Settings_RyuuMode_Off" xml:space="preserve"><value>Jangan pernah gunakan Ryuu's Manifest</value></data>
+  <data name="Settings_RyuuConnect" xml:space="preserve"><value>Hubungkan dengan Discord dan salin auth_key</value></data>
+  <data name="RyuuIntro_Title" xml:space="preserve"><value>Ryuu's Manifest — opsi unduhan kedua Anda</value></data>
+  <data name="RyuuIntro_Subtitle" xml:space="preserve"><value>Cadangan gratis untuk manifes dan file .lua (+50 unduhan gratis/hari)</value></data>
+  <data name="RyuuIntro_Step1" xml:space="preserve"><value>1. Klik Hubungkan dengan Discord (gabung server Discord Ryuu bila perlu) dan masuk.</value></data>
+  <data name="RyuuIntro_Step2" xml:space="preserve"><value>2. Salin auth_key dari generator.ryuu.lol/api dan tempel di Pengaturan &gt; Ryuu's Manifest (tepat di bawah Akun).</value></data>
+  <data name="RyuuIntro_Step3" xml:space="preserve"><value>3. Pilih mode: lua.tools dulu dengan fallback Ryuu (disarankan), Ryuu dulu, atau jangan pernah.</value></data>
+  <data name="RyuuIntro_Note" xml:space="preserve"><value>Saat lua.tools mencapai batas 25/hari, BetterLuaTools otomatis memakai Ryuu's Manifest jika Anda punya kunci. Paket gratis Ryuu mengizinkan 50 unduhan/hari sesuai ketentuannya. Opsional — bisa dinonaktifkan kapan saja.</value></data>
+  <data name="RyuuIntro_Connect" xml:space="preserve"><value>Hubungkan dengan Discord dan salin auth_key</value></data>
+  <data name="RyuuIntro_OpenSettings" xml:space="preserve"><value>Buka Pengaturan</value></data>
+  <data name="RyuuIntro_Close" xml:space="preserve"><value>Mengerti</value></data>
+  <data name="Manage_Dlc_One" xml:space="preserve"><value>1 DLC baru</value></data>
+  <data name="Manage_Dlc_Many" xml:space="preserve"><value>{0} DLC baru</value></data>
+  <data name="Manage_Action_UpdateDlc" xml:space="preserve"><value>Pasang DLC</value></data>
+  <data name="Manage_Dlc_Confirm_Body" xml:space="preserve"><value>Unduh daftar baru untuk {0}?
+
+{1}
+
+Ini memakai satu jatah unduhan hari ini.</value></data>
+  <data name="Dlc_Status_Added" xml:space="preserve"><value>DLC ditambahkan ke {0}: {1}</value></data>
+  <data name="Dlc_Status_SourceLacks" xml:space="preserve"><value>Sumber belum memiliki DLC baru untuk {0}. Tidak ada yang berubah.</value></data>
+  <data name="Dlc_Err_Download" xml:space="preserve"><value>Daftar baru tidak dapat diunduh. Tidak ada yang berubah.</value></data>
+  <data name="Dlc_Err_Fix" xml:space="preserve"><value>Perbaikan yang diterapkan mengunci versi game ini. Batalkan perbaikan untuk memperbarui DLC.</value></data>
+  <data name="Dlc_Err_Busy" xml:space="preserve"><value>Game ini sudah memiliki unduhan yang berjalan.</value></data>
+  <data name="Dlc_Vault_Label" xml:space="preserve"><value>Sebelum pembaruan DLC ({0})</value></data>
+  <data name="Dlc_State_Included" xml:space="preserve"><value>· terbuka</value></data>
+  <data name="Dlc_State_Off" xml:space="preserve"><value>· dimatikan</value></data>
+  <data name="Dlc_State_Missing" xml:space="preserve"><value>· belum ada</value></data>
+  <data name="Dlc_All_Included" xml:space="preserve"><value>Semua DLC sudah terbuka.</value></data>
+  <data name="Dlc_Status_Missing" xml:space="preserve"><value>Tidak ditambahkan: {0}.</value></data>
+  <data name="Manage_Dlc_Confirm_Free" xml:space="preserve"><value>Aktifkan lagi DLC {0} ini?
+
+{1}
+
+Tidak memakai jatah unduhan.</value></data>
+  <data name="Manage_Added" xml:space="preserve"><value>Ditambahkan {0}</value></data>
 </root>
