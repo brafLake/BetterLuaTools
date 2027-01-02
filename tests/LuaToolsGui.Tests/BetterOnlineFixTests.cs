@@ -71,12 +71,29 @@ public sealed class BetterOnlineFixTests : IDisposable
     [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient Fusion.Runtime.dll")]
     [InlineData("AntiCheatExpert/AntiCheatExpert.exe", "x")]
     [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient QuantumRunner")]
-    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "..PlayFabSettings..")]
     public void ProtectedGamesAndOtherServicesAreRefused(string file, string text)
     {
         UnityGame();
         Put(file, text);
         Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Scan(Game).Kind);
+    }
+
+    [Theory]
+    [InlineData("SteamMatchmaking", "PlayFabSettings", OnlineKind.Steam, true)]
+    [InlineData("SteamMatchmaking", "Unity.Services.Relay", OnlineKind.Steam, true)]
+    [InlineData("LoadBalancingClient", "PlayFabClientAPI", OnlineKind.SteamPhoton, true)]
+    [InlineData("LoadBalancingClient", "Unity.Services.Authentication", OnlineKind.SteamPhoton, false)]
+    [InlineData("x", "PlayFabSettings", OnlineKind.Unsupported, true)]
+    [InlineData("x", "Unity.Services.Lobbies", OnlineKind.Unsupported, true)]
+    public void GameWithAnotherServiceIsRefusedOnlyWhenNothingElseCanHoldItsRooms(string rooms, string service, object kind, bool doubt)
+    {
+        UnityGame(rooms + " " + service);
+        var scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal((OnlineKind)kind, scan.Kind);
+        Assert.Equal(doubt, scan.Doubt);
+        if (scan.Kind != OnlineKind.Steam) return;
+        Assert.False(BetterOnlineFix.Tuned(892970, scan).Doubt);
+        Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Tuned(275850, scan).Kind);
     }
 
     [Theory]
