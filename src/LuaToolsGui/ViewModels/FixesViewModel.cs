@@ -494,7 +494,7 @@ public partial class FixesViewModel : PagedListViewModel<FixGameCardVm>
             // it's file I/O — off the UI thread. Resolved once here rather than per fix row.
             long gameAppId = 0;
             string? installDir = long.TryParse(game.AppId, out gameAppId)
-                ? await Task.Run(() => library.GetInstallDir(gameAppId))
+                ? await Task.Run(() => library.GetReadyDir(gameAppId))
                 : null;
             if (Replaced()) return;
             var recorded = ManifestJobFactory.RecordedFixes(gameAppId, installDir);

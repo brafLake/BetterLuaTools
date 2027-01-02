@@ -179,7 +179,6 @@ public sealed class BetterOnlineFixTests : IDisposable
 
         list = [];
         await Fix("""{"categories":[{"id":2}]}""").AppendAsync(list, 42, Game, [], Wait); // plays alone
-        await Fix().AppendAsync(list, 42, null, [], Wait);                               // not installed
         Put("union-crax.ini");                                                      // put there by hand
         await Fix().AppendAsync(list, 42, Game, [], Wait);
         Assert.Empty(list);
@@ -198,6 +197,38 @@ public sealed class BetterOnlineFixTests : IDisposable
         var fix = Fix();
         Assert.Null((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
         File.Delete(Path.Combine(Game, "union-crax.ini"));
+        Assert.NotNull((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
+    }
+
+    [Fact]
+    public async Task ListedBeforeTheGameIsInstalledWhenTheStoreSaysItPlaysOnline()
+    {
+        List<DenuvoFix> list = [];
+        var fix = Fix("""{"name":"Big Game","categories":[{"id":38}]}""");
+        Assert.True(await fix.AppendAsync(list, 42, null, [], Wait));
+        Assert.Equal("betteronline:42", Assert.Single(list).Id);
+        Assert.Equal("Big Game", fix.StoreName(42));
+        list = [];
+        await fix.AppendAsync(list, 2300320, null, [], Wait);                                   // known not to work
+        await Fix("""{"categories":[{"id":2}]}""").AppendAsync(list, 42, null, [], Wait);      // plays alone
+        await Fix(null).AppendAsync(list, 42, null, [], Wait);                                  // no page
+        Assert.Empty(list);
+    }
+
+    [Theory]
+    [InlineData("\"StateFlags\"\t\t\"4\"", true)]
+    [InlineData("\"StateFlags\"\t\t\"1030\"", true)]  // installed, updating
+    [InlineData("\"StateFlags\"\t\t\"1026\"", false)] // first download
+    [InlineData("\"installdir\" \"x\"", true)]
+    public void GameStillDownloadingIsNotReady(string manifest, bool ready) => Assert.Equal(ready, SteamLibraryService.IsReady(manifest));
+
+    [Fact]
+    public async Task OfferedAsSoonAsTheDownloadEnds()
+    {
+        Directory.CreateDirectory(Game); // Steam makes the folder first
+        var fix = Fix();
+        Assert.Null((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
+        UnityGame();
         Assert.NotNull((await fix.OfferAsync(42, Game, applied: false, Wait)).Fix);
     }
 

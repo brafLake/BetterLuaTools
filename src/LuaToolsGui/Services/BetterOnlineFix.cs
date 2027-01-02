@@ -105,7 +105,15 @@ public sealed partial class BetterOnlineFix
     /// is always there, so that it can be reverted. False while the store has not answered yet.</summary>
     internal async Task<bool> AppendAsync(List<DenuvoFix> fixes, long appId, string? installDir, IReadOnlyList<DenuvoFixRecord> recorded, TimeSpan patience)
     {
-        if (installDir is null) return true;
+        if (installDir is null)
+        {
+            // Listed like the others, which can only be applied once the game is here. By then its files tell more.
+            if (Known.GetValueOrDefault(appId)?.Kind == OnlineKind.Unsupported) return true;
+            var asked = AskStore(appId);
+            if (await Task.WhenAny(asked, Task.Delay(patience)) != asked) return false;
+            if (await asked == true) fixes.Add(Listed(appId, "Online Fix", [Resources.Strings.BetterOnline_About, Parts]));
+            return true;
+        }
         bool applied = recorded.Any(r => Is(r.FixId));
         // Over another online fix it is listed like the others are: applying it says what to revert first.
         bool other = recorded.Any(r => r.Files.Any(f => ManifestJobFactory.IsOnlineFixFile(f.RelativePath)));
@@ -113,6 +121,18 @@ public sealed partial class BetterOnlineFix
         if (fix is not null) fixes.Add(fix);
         return answered;
     }
+
+    private const string Parts = "uc-online2 " + PartsVersion + " (LukeWarmSodas)";
+
+    private static DenuvoFix Listed(long appId, string title, IEnumerable<string> about) => new()
+    {
+        Id = IdOf(appId),
+        Title = title,
+        Description = string.Join("\n\n", about),
+        HasFix = true,
+        FixFilename = Label + ".zip",
+        Tags = [RyuuFixes.ToTag("Online", null)],
+    };
 
     /// <summary>The file every game with this fix has.</summary>
     internal static bool IsOurFile(string path) => Path.GetFileName(path).Equals(ConfigName, StringComparison.OrdinalIgnoreCase);
@@ -140,17 +160,8 @@ public sealed partial class BetterOnlineFix
                 else if (OpenedWithIt(installDir)) about.Add(Resources.Strings.BetterOnline_Opened);
             }
             // What two people compare when a room does not show up.
-            string parts = "uc-online2 " + PartsVersion + " (LukeWarmSodas)";
-            about.Add(BuildOf(appId, installDir) is { } build ? string.Format(Resources.Strings.Fixes_Build, build) + " \u00b7 " + parts : parts);
-            return (new DenuvoFix
-            {
-                Id = IdOf(appId),
-                Title = scan.Kind switch { OnlineKind.SteamEpic => "Steam + Epic", OnlineKind.SteamPhoton => "Steam + Photon", OnlineKind.SteamEpicPhoton => "Steam + Epic + Photon", _ => "Steam" },
-                Description = string.Join("\n\n", about),
-                HasFix = true,
-                FixFilename = Label + ".zip",
-                Tags = [RyuuFixes.ToTag("Online", null)],
-            }, true);
+            about.Add(BuildOf(appId, installDir) is { } build ? string.Format(Resources.Strings.Fixes_Build, build) + " \u00b7 " + Parts : Parts);
+            return (Listed(appId, scan.Kind switch { OnlineKind.SteamEpic => "Steam + Epic", OnlineKind.SteamPhoton => "Steam + Photon", OnlineKind.SteamEpicPhoton => "Steam + Epic + Photon", _ => "Steam" }, about), true);
         }
         catch (Exception ex)
         {
@@ -184,12 +195,26 @@ public sealed partial class BetterOnlineFix
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            online = SaysOnline(await _storePage(id, limit.Token));
+            string? page = await _storePage(id, limit.Token);
+            if (NameIn(page) is { } name) _names[id] = name;
+            online = SaysOnline(page);
         }
         catch { /* not known */ }
         if (online is null) _asked.TryRemove(id, out _); // asked again next time
         return online;
     }));
+
+    private readonly ConcurrentDictionary<long, string> _names = new();
+
+    /// <summary>The game's name in the store, once it has answered.</summary>
+    internal string? StoreName(long appId) => _names.GetValueOrDefault(appId);
+
+    private static string? NameIn(string? details)
+    {
+        if (string.IsNullOrWhiteSpace(details)) return null;
+        using var doc = JsonDocument.Parse(details);
+        return doc.RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() is { Length: > 0 } s ? s : null;
+    }
 
     /// <summary>What the store page says: false for a game with no online play, or with a protection this cannot
     /// (and must not) get past. Null when there is no page.</summary>
@@ -213,8 +238,9 @@ public sealed partial class BetterOnlineFix
         lock (_gate)
             if (_scans.TryGetValue(installDir, out var known) && Environment.TickCount64 - known.At < 30_000) return known.Scan;
         var scan = Scan(installDir);
-        // Not kept when something is in the way: it is looked for again once that is gone.
-        if (!scan.Taken) lock (_gate) _scans[installDir] = (Environment.TickCount64, scan);
+        // Not kept when something is in the way: it is looked for again once that is gone. Nor when there is no
+        // game to speak of: Steam may be just about to put the files there.
+        if (!scan.Taken && scan.Kind != OnlineKind.None) lock (_gate) _scans[installDir] = (Environment.TickCount64, scan);
         return scan;
     }
 

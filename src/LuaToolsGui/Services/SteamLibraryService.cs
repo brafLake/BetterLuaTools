@@ -33,27 +33,41 @@ public partial class SteamLibraryService(SteamService steam)
     /// Full path to the game's install folder (…\steamapps\common\&lt;installdir&gt;) if it exists on
     /// disk, else null (game not installed / Steam not found / unreadable).
     /// </summary>
-    public string? GetInstallDir(long appId)
+    public string? GetInstallDir(long appId) => Find(appId).Dir;
+
+    /// <summary>The same, but null too while Steam is still downloading the game for the first time: a fix put in
+    /// half a game would be overwritten, or read wrong.</summary>
+    public string? GetReadyDir(long appId) => Find(appId) is { Ready: true } found ? found.Dir : null;
+
+    /// <summary>"Fully installed" stays set while an installed game updates.</summary>
+    internal static bool IsReady(string manifest) =>
+        !(StateFlagsRegex().Match(manifest) is { Success: true } m && long.TryParse(m.Groups[1].Value, out long flags)) || (flags & 4) != 0;
+
+    [GeneratedRegex("\"StateFlags\"\\s+\"(\\d+)\"", RegexOptions.IgnoreCase)]
+    private static partial Regex StateFlagsRegex();
+
+    private (string? Dir, bool Ready) Find(long appId)
     {
         try
         {
             string? steamRoot = steam.EffectivePath;
-            if (steamRoot is null) return null;
+            if (steamRoot is null) return default;
 
             foreach (string library in GetLibraryRoots(steamRoot))
             {
                 string acf = Path.Combine(library, "steamapps", $"appmanifest_{appId}.acf");
                 if (!File.Exists(acf)) continue;
 
-                var m = InstallDirRegex().Match(File.ReadAllText(acf));
+                string manifest = File.ReadAllText(acf);
+                var m = InstallDirRegex().Match(manifest);
                 if (!m.Success) continue;
 
                 string installDir = Unescape(m.Groups[1].Value);
-                if (Inside(Path.Combine(library, "steamapps"), installDir) is { } full && Directory.Exists(full)) return full;
+                if (Inside(Path.Combine(library, "steamapps"), installDir) is { } full && Directory.Exists(full)) return (full, IsReady(manifest));
             }
         }
         catch { /* unreadable VDF/ACF or odd path. Treat as not found */ }
-        return null;
+        return default;
     }
 
     /// <summary>A game's folder is always one below "common": a damaged appmanifest must not make fixes and

@@ -907,15 +907,21 @@ public class HttpServerService : IHostedService
         var ryuuTask = GetRyuuFixesForAppAsync(api, appId);
         var onlineTask = GetOnlineFixesForAppAsync(appId, OnlineFixPatience);
         string? installDir = null;
-        try { installDir = library.GetInstallDir(appId); } catch { }
+        try { installDir = library.GetReadyDir(appId); } catch { }
         var betterOnline = _services.GetService<BetterOnlineFix>();
-        if (installDir is not null) _ = betterOnline?.AskStore(appId);
+        var store = betterOnline?.AskStore(appId);
         var (apiOk, data) = await _fixLookup.GetAsync(appId, FixListPatience);
         var ryuuFixes = await ryuuTask;
         var onlineFixes = await onlineTask;
-        // Not installed yet, so Steam has no name for it here: lua.tools' one leads to the fixes too.
-        if (onlineFixes is { Count: 0 } && data is { Fixes.Count: > 0, Name.Length: > 0 } && _services.GetService<OnlineFixSite>() is { } site)
-            onlineFixes = await site.FindAsync(data.Name, TimeSpan.FromMilliseconds(
+        // Not installed yet, so Steam has no name for it here: lua.tools' one leads to the fixes too, or the store's.
+        string? otherName = data is { Fixes.Count: > 0, Name.Length: > 0 } ? data.Name : null;
+        if (onlineFixes is { Count: 0 } && otherName is null && installDir is null && store is not null)
+        {
+            await Task.WhenAny(store, Task.Delay(1000));
+            otherName = betterOnline!.StoreName(appId);
+        }
+        if (onlineFixes is { Count: 0 } && otherName is not null && _services.GetService<OnlineFixSite>() is { } site)
+            onlineFixes = await site.FindAsync(otherName, TimeSpan.FromMilliseconds(
                 Math.Clamp(7000 - (Environment.TickCount64 - started), 100, OnlineFixPatience.TotalMilliseconds)));
         var recorded = ManifestJobFactory.RecordedFixes(appId, installDir);
 
@@ -1019,14 +1025,15 @@ public class HttpServerService : IHostedService
             catch { }
         }
         if (isOnline) fix = (await GetOnlineFixesForAppAsync(appId, ApplyPatience))?.FirstOrDefault(f => f.Id == fixId);
-        if (isBetterOnline && fixId == BetterOnlineFix.IdOf(appId) && library.GetInstallDir(appId) is { } gameDir
+        if (isBetterOnline && fixId == BetterOnlineFix.IdOf(appId) && library.GetReadyDir(appId) is { } gameDir
             && _services.GetService<BetterOnlineFix>() is { } betterOnline)
             fix = (await betterOnline.OfferAsync(appId, gameDir, applied: false, ApplyPatience)).Fix;
+        if (fix is null && isBetterOnline && library.GetReadyDir(appId) is null) return (200, JsonErr(Resources.Strings.Fixes_NotInstalled_Hint));
         if (fix is null) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
         if (!fix.HasManifest && !fix.HasFix) return (200, JsonErr(Resources.Strings.Fixes_Empty_None));
 
         string? installDir = null;
-        try { installDir = library.GetInstallDir(appId); } catch { }
+        try { installDir = library.GetReadyDir(appId); } catch { }
         // A fix with a "fix" (files) slot writes into the game folder: it requires the game installed even
         // when the fix also has a manifest slot (the manifest is chained, never applied on its own).
         if (fix.HasFix && installDir is null)
