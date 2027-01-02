@@ -7,6 +7,8 @@
   var DESKTOP = window.__LUATOOLS_DESKTOP_LIBRARY__ === true;
   var DESK_CLASS = "ltbpm-desk";
   var DESK_COMPACT_BELOW = 900;
+  // With its words, Remove would push out the play time and the achievements Steam shows in the same bar.
+  var DESK_REMOVE_COMPACT_BELOW = 1120;
   var ROW_ID = "ltbpm-row";
   var STYLE_ID = "ltbpm-style";
   var TICK_MIN_MS = 450;
@@ -2751,12 +2753,13 @@
           have[el.getAttribute("data-ltbpm-kind") || "fix"] = el;
         }
         var bar = s.group.parentElement && s.group.parentElement.parentElement;
-        var narrow = !!bar && bar.getBoundingClientRect().width < DESK_COMPACT_BELOW;
+        var barWidth = bar ? bar.getBoundingClientRect().width : Infinity;
         var next = s.before;
         // Right to left, so each missing button goes just before the one that follows it.
         for (var w = wanted.length - 1; w >= 0; w--) {
           var kind = wanted[w].kind;
           var label = wanted[w].label;
+          var narrow = barWidth < (kind === "remove" ? DESK_REMOVE_COMPACT_BELOW : DESK_COMPACT_BELOW);
           var btn = have[kind];
           if (!btn) {
             btn = makeDesktopButton(s, kind);
