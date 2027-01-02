@@ -68,7 +68,8 @@ public sealed class BetterOnlineFixTests : IDisposable
     [InlineData("EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe", "x")]
     [InlineData("BattlEye/BEClient_x64.dll", "x")]
     [InlineData("Game_Data/Managed/Fusion.Runtime.dll", "x")]
-    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient NetworkRunner")]
+    [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient Fusion.Runtime.dll")]
+    [InlineData("AntiCheatExpert/AntiCheatExpert.exe", "x")]
     [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "LoadBalancingClient QuantumRunner")]
     [InlineData("Game_Data/il2cpp_data/Metadata/global-metadata.dat", "..PlayFabSettings..")]
     public void ProtectedGamesAndOtherServicesAreRefused(string file, string text)
@@ -89,7 +90,11 @@ public sealed class BetterOnlineFixTests : IDisposable
         Assert.Equal(OnlineKind.SteamPhoton, scan.Kind);
         Assert.Contains("PluginsFolder=plugins\r\n\r\n[Realtime]\r\nLocalMode=1", BetterOnlineFix.Config(42, scan));
         Put("EOSSDK-Win64-Shipping.dll");
-        Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Scan(Game).Kind);
+        scan = BetterOnlineFix.Scan(Game);
+        Assert.Equal(OnlineKind.SteamEpicPhoton, scan.Kind);
+        string both = BetterOnlineFix.Config(42, scan);
+        Assert.Contains("PassthroughTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", both);
+        Assert.EndsWith("\r\n\r\n[Realtime]\r\nLocalMode=1\r\n", both);
     }
 
     [Fact]
@@ -227,8 +232,32 @@ public sealed class BetterOnlineFixTests : IDisposable
         Assert.Contains("AppId=480\r\nogAppId=42\r\nGetStubbedLol=true\r\nEmulateTicket=true", steam);
         Assert.DoesNotContain("[EOS]", steam);
         string epic = BetterOnlineFix.Config(1631270, new(OnlineKind.SteamEpic, [], [""], false, false));
-        Assert.Contains("PassthroughTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", epic);
-        Assert.Contains("NoPresence=1", epic);
+        Assert.Contains("EmulateTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", epic);
+        Assert.DoesNotContain("PassthroughTicket", epic);
+        Assert.Contains("KeepGameApp=1\r\nNoPresence=1", epic);
+        Assert.Contains("RealAppIdEnv=true", BetterOnlineFix.Config(892970, new(OnlineKind.Steam, [], [""], false, false)));
+    }
+
+    [Fact]
+    public void KnownGamesGoByWhatWasConfirmedButNeverPastAProtection()
+    {
+        static OnlineKind Kind(long appId, OnlineKind found) => BetterOnlineFix.Tuned(appId, new(found, [], [], false, false)).Kind;
+        Assert.Equal(OnlineKind.Steam, Kind(1435790, OnlineKind.SteamPhoton));
+        Assert.Equal(OnlineKind.SteamPhoton, Kind(2186680, OnlineKind.SteamEpicPhoton));
+        Assert.Equal(OnlineKind.Unsupported, Kind(2186680, OnlineKind.Unsupported));
+        Assert.Equal(OnlineKind.Unsupported, Kind(2300320, OnlineKind.Steam));
+        Assert.Equal(OnlineKind.SteamEpic, Kind(42, OnlineKind.SteamEpic));
+    }
+
+    [Fact]
+    public void CodeInOtherAssembliesIsReadButNotSteamsWrapper()
+    {
+        UnityGame("nothing");
+        Put("Game_Data/Managed/com.rlabrecque.steamworks.net.dll", "SteamMatchmaking");
+        Put("Game_Data/Managed/CodeStage.AntiCheat.Runtime.dll");
+        Assert.Equal(OnlineKind.Unsure, BetterOnlineFix.Scan(Game).Kind);
+        Put("Game_Data/Managed/FizzySteamworks.dll", "SteamMatchmaking");
+        Assert.Equal(OnlineKind.Steam, BetterOnlineFix.Scan(Game).Kind);
     }
 
     [Fact]

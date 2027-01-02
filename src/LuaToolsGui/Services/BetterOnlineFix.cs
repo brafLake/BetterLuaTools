@@ -15,7 +15,7 @@ using LuaToolsGui.Services.Downloads;
 namespace LuaToolsGui.Services;
 
 /// <summary>How a game plays online, as far as its files tell.</summary>
-internal enum OnlineKind { None, Unsure, Steam, SteamEpic, SteamPhoton, Unsupported }
+internal enum OnlineKind { None, Unsure, Steam, SteamEpic, SteamPhoton, SteamEpicPhoton, Unsupported }
 
 /// <summary>What was found in a game's folder. Paths are relative to it, with forward slashes.</summary>
 internal sealed record OnlineScan(OnlineKind Kind, IReadOnlyList<string> SteamDlls, IReadOnlyList<string> ConfigDirs, bool SteamStub, bool Taken);
@@ -47,12 +47,28 @@ public sealed partial class BetterOnlineFix
 
     internal static readonly Part Photon = new("plugins/photon_universal.dll", "3d751dc2afdeae89fbf1350663d3c8b616d9ccca6d1165884b165ae55c8fc0db");
 
-    // What the project's own guide says these games need besides the usual.
-    private static readonly Dictionary<long, string> EpicExtras = new()
+    /// <summary>What a game needs besides the usual, as the people who play it with these parts confirmed.</summary>
+    private sealed record Tuning(string[]? Settings = null, string[]? Epic = null, OnlineKind? Kind = null);
+    private static readonly Dictionary<long, Tuning> Known = new()
     {
-        [632360] = "AnonAuth=1",    // Risk of Rain 2
-        [1631270] = "NoPresence=1", // StarRupture
+        [383980] = new(Settings: ["Client=017"]),                                  // Rivals of Aether: made for an old Steam
+        [892970] = new(Settings: ["RealAppIdEnv=true"]),                           // Valheim: closes unless it sees its own number
+        [632360] = new(Epic: ["AnonAuth=1"]),                                      // Risk of Rain 2
+        [1631270] = new(Settings: ["EmulateTicket=true"], Epic: ["KeepGameApp=1", "NoPresence=1"]), // StarRupture
+        [1904480] = new(Epic: ["KeepGameApp=1", "SteamAccounts=1"]),               // Absolum
+        [1435790] = new(Kind: OnlineKind.Steam),                                   // Escape Simulator: Photon is there, rooms are Steam's
+        [2186680] = new(Kind: OnlineKind.SteamPhoton),                             // Rogue Trader: Epic is only for other stores
+        [4108000] = new(Kind: OnlineKind.Steam),                                   // Machine Party: its files do not show it
+        [2300320] = new(Kind: OnlineKind.Unsupported),                             // Farming Simulator 25: its server checks who owns it
+        [1867240] = new(Kind: OnlineKind.Unsupported),                             // WARDOGS: same
     };
+
+    /// <summary>The kind to go by. What is known about a game never makes up for what its files rule out.</summary>
+    internal static OnlineScan Tuned(long appId, OnlineScan scan) =>
+        scan.Kind is not (OnlineKind.None or OnlineKind.Unsupported) && Known.GetValueOrDefault(appId)?.Kind is { } kind ? scan with { Kind = kind } : scan;
+
+    private static bool UsesEpic(OnlineKind kind) => kind is OnlineKind.SteamEpic or OnlineKind.SteamEpicPhoton;
+    private static bool UsesPhoton(OnlineKind kind) => kind is OnlineKind.SteamPhoton or OnlineKind.SteamEpicPhoton;
 
     private readonly HttpClient _http;
     private readonly string _partsDir;
@@ -102,7 +118,7 @@ public sealed partial class BetterOnlineFix
     {
         try
         {
-            var scan = await Task.Run(() => ScanCached(installDir));
+            var scan = Tuned(appId, await Task.Run(() => ScanCached(installDir)));
             if (!applied)
             {
                 if ((scan.Taken && !overAnother) || scan.Kind is OnlineKind.None or OnlineKind.Unsupported) return (null, true);
@@ -112,7 +128,8 @@ public sealed partial class BetterOnlineFix
                 if (online == false || (scan.Kind == OnlineKind.Unsure && online is null)) return (null, true);
             }
             var about = new List<string> { Resources.Strings.BetterOnline_About };
-            if (scan.Kind == OnlineKind.Unsure) about.Add(Resources.Strings.BetterOnline_Unsure);
+            // The three together were never confirmed by anyone.
+            if (scan.Kind is OnlineKind.Unsure or OnlineKind.SteamEpicPhoton) about.Add(Resources.Strings.BetterOnline_Unsure);
             if (applied)
             {
                 var record = ManifestJobFactory.ReadFixRecord(ManifestJobFactory.GetFixRecordPath(installDir, IdOf(appId)));
@@ -125,7 +142,7 @@ public sealed partial class BetterOnlineFix
             return (new DenuvoFix
             {
                 Id = IdOf(appId),
-                Title = scan.Kind switch { OnlineKind.SteamEpic => "Steam + Epic", OnlineKind.SteamPhoton => "Steam + Photon", _ => "Steam" },
+                Title = scan.Kind switch { OnlineKind.SteamEpic => "Steam + Epic", OnlineKind.SteamPhoton => "Steam + Photon", OnlineKind.SteamEpicPhoton => "Steam + Epic + Photon", _ => "Steam" },
                 Description = string.Join("\n\n", about),
                 HasFix = true,
                 FixFilename = Label + ".zip",
@@ -201,14 +218,19 @@ public sealed partial class BetterOnlineFix
     private void Forget(string installDir) { lock (_gate) _scans.Remove(installDir); }
 
     private static readonly string[] AntiCheats =
-        ["easyanticheat", "start_protected_game", "beclient", "beservice", "eaanticheat", "eaantiche", "xigncode", "gameguard", "mhyprot", "equ8", "faceit"];
+        ["easyanticheat", "start_protected_game", "beclient", "beservice", "eaanticheat", "eaantiche", "xigncode", "gameguard", "mhyprot", "equ8", "faceit",
+         "anticheat", "ace-base", "sguard", "nprotect", "pnkbstr", "randgrid", "uncheater", "ucldr", "xhunter"];
     // Photon's Fusion and Quantum need its own servers, which take part in the match.
     private static readonly string[] PhotonDlls = ["photonrealtime.dll", "photonunitynetworking.dll", "bolt.dll", "photon.bolt.dll", "photonbolt.dll"];
     private static readonly string[] OtherBackends =
         ["fusion.realtime.dll", "fusion.runtime.dll", "photonquantum.dll", "quantum.core.dll", "coherence.toolkit.dll", "combined.schema", "partywin.dll"];
-    private static readonly byte[][] OtherBackendNames = Ascii("NetworkRunner", "QuantumRunner", "PlayFabSettings", "PlayFabClientAPI", "OnlineSubsystemPlayFab", "CoherenceBridge");
+    private static readonly byte[][] OtherBackendNames = Ascii("Fusion.Runtime", "Fusion.Realtime", "QuantumRunner", "PlayFabSettings", "PlayFabClientAPI", "OnlineSubsystemPlayFab", "CoherenceBridge");
     private static readonly byte[][] PhotonNames = Ascii("PhotonNetwork", "LoadBalancingClient", "Photon.Bolt", "BoltRuntimeSettings");
     private static readonly byte[][] SteamLobbyNames = Ascii("SteamMatchmaking", "SteamMatchMaking0", "OnlineSubsystemSteam");
+
+    // Assemblies of the engine and of Steam's wrappers: the wrappers name the lobbies in every game that has them.
+    private static readonly string[] NotTheGame = ["unityengine", "unity.", "system", "mscorlib", "netstandard", "mono.", "microsoft.", "newtonsoft.",
+        "com.rlabrecque.steamworks", "facepunch.steamworks", "steamworks.net"];
 
     private static byte[][] Ascii(params string[] names) => names.Select(Encoding.ASCII.GetBytes).ToArray();
 
@@ -233,9 +255,12 @@ public sealed partial class BetterOnlineFix
             else if (OtherBackends.Contains(name) || (name.StartsWith("playfab") && name.EndsWith(".dll"))) other = true;
             else if (name is ConfigName or "onlinefix64.dll" or "onlinefix.dll" or "steamfix64.dll" or "steamfix.dll") taken = true;
             else if (name.EndsWith(".exe") && !name.Contains("crashreport") && !name.Contains("crashhandler")) exes.Add(path);
+            // A game's code can be in assemblies of any name.
+            if (name.EndsWith(".dll") && Path.GetFileName(Path.GetDirectoryName(path)!).Equals("Managed", StringComparison.OrdinalIgnoreCase)
+                && !NotTheGame.Any(n => name.StartsWith(n, StringComparison.Ordinal))) code.Add(path);
             if (name is "global-metadata.dat" or "assembly-csharp.dll")
             {
-                code.Add(path);
+                if (name.EndsWith(".dat")) code.Add(path);
                 // <Game>_Data\Managed\x.dll, or <Game>_Data\il2cpp_data\Metadata\x.dat
                 for (var dir = Path.GetDirectoryName(path); dir is not null && dir.Length > installDir.Length; dir = Path.GetDirectoryName(dir))
                     if (dir.EndsWith("_Data", StringComparison.OrdinalIgnoreCase) && !dir.EndsWith("il2cpp_data", StringComparison.OrdinalIgnoreCase)) { unityData.Add(dir); break; }
@@ -263,9 +288,9 @@ public sealed partial class BetterOnlineFix
             photon |= isPhoton;
             lobbies |= hasLobbies;
         }
-        // The parts for Epic and Photon are 64-bit, Photon's only for Unity, and the two were never seen together.
-        var kind = guarded || other || ((epic || photon) && !is64) || (photon && (epic || !unity)) ? OnlineKind.Unsupported
-            : photon ? OnlineKind.SteamPhoton : epic ? OnlineKind.SteamEpic : lobbies ? OnlineKind.Steam : OnlineKind.Unsure;
+        // The parts for Epic and Photon are 64-bit, and Photon's is only for Unity.
+        var kind = guarded || other || ((epic || photon) && !is64) || (photon && !unity) ? OnlineKind.Unsupported
+            : photon && epic ? OnlineKind.SteamEpicPhoton : photon ? OnlineKind.SteamPhoton : epic ? OnlineKind.SteamEpic : lobbies ? OnlineKind.Steam : OnlineKind.Unsure;
         return new(kind, dlls.Select(d => Relative(installDir, d)).ToList(),
             programs.Select(p => Relative(installDir, Path.GetDirectoryName(p)!)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             programs.Any(HasSteamStub), taken);
@@ -357,13 +382,15 @@ public sealed partial class BetterOnlineFix
     public async Task<DownloadedFile> BuildAsync(long appId, string installDir, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
         Forget(installDir); // what is there now
-        var scan = await Task.Run(() => ScanCached(installDir), ct);
+        var scan = Tuned(appId, await Task.Run(() => ScanCached(installDir), ct));
         if (scan.Kind is OnlineKind.None or OnlineKind.Unsupported) throw Failed($"{appId} is {scan.Kind}");
         var parts = new List<Part>();
         if (scan.SteamDlls.Any(Is64)) parts.Add(Steam64);
         if (scan.SteamDlls.Any(d => !Is64(d))) parts.Add(Steam32);
-        var plugin = scan.Kind switch { OnlineKind.SteamEpic => Epic, OnlineKind.SteamPhoton => Photon, _ => null };
-        if (plugin is not null) parts.Add(plugin);
+        var plugins = new List<Part>();
+        if (UsesEpic(scan.Kind)) plugins.Add(Epic);
+        if (UsesPhoton(scan.Kind)) plugins.Add(Photon);
+        parts.AddRange(plugins);
         try { await FetchAsync(parts, ct); }
         catch (Exception ex) when (ex is not ApiException && !ct.IsCancellationRequested) { throw Failed(ex.Message); }
 
@@ -377,7 +404,7 @@ public sealed partial class BetterOnlineFix
             foreach (string folder in scan.ConfigDirs)
             {
                 string at = folder.Length == 0 ? "" : folder + "/";
-                if (plugin is not null) zip.CreateEntryFromFile(PartPath(plugin), at + plugin.Name);
+                foreach (var plugin in plugins) zip.CreateEntryFromFile(PartPath(plugin), at + plugin.Name);
                 Write(at + ConfigName, config);
                 // The DLL writes this very file when the game starts. As part of the fix, it goes away with it.
                 Write(at + "steam_appid.txt", "480\n");
@@ -397,22 +424,21 @@ public sealed partial class BetterOnlineFix
 
     internal static string Config(long appId, OnlineScan scan)
     {
-        bool epic = scan.Kind == OnlineKind.SteamEpic;
+        var known = Known.GetValueOrDefault(appId);
+        bool epic = UsesEpic(scan.Kind), photon = UsesPhoton(scan.Kind);
+        string[] settings = known?.Settings ?? [];
         var lines = new List<string>
         {
             "[Settings]", "AppId=480", $"ogAppId={appId.ToString(CultureInfo.InvariantCulture)}",
             $"GetStubbedLol={(scan.SteamStub ? "true" : "false")}",
-            // Between players the ticket is checked by the other player. Epic's servers get an anonymous login instead.
-            epic ? "PassthroughTicket=true" : "EmulateTicket=true",
         };
-        if (epic)
-        {
-            lines.Add("PluginsFolder=plugins");
-            lines.AddRange(["", "[EOS]", "DisplayName=Player " + Random.Shared.Next(1000, 10000)]);
-            if (EpicExtras.TryGetValue(appId, out var extra)) lines.Add(extra);
-        }
+        // Between players the ticket is checked by the other player. Epic's servers get an anonymous login instead.
+        if (!settings.Any(l => l.StartsWith("EmulateTicket=", StringComparison.Ordinal))) lines.Add(epic ? "PassthroughTicket=true" : "EmulateTicket=true");
+        lines.AddRange(settings);
+        if (epic || photon) lines.Add("PluginsFolder=plugins");
+        if (epic) lines.AddRange(["", "[EOS]", "DisplayName=Player " + Random.Shared.Next(1000, 10000), .. known?.Epic ?? []]);
         // Each player's game is its own Photon server, reached over Steam: nobody needs an account there.
-        if (scan.Kind == OnlineKind.SteamPhoton) lines.AddRange(["PluginsFolder=plugins", "", "[Realtime]", "LocalMode=1"]);
+        if (photon) lines.AddRange(["", "[Realtime]", "LocalMode=1"]);
         return string.Join("\r\n", lines) + "\r\n";
     }
 
