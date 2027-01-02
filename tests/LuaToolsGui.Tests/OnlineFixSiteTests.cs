@@ -52,6 +52,9 @@ public sealed class OnlineFixSiteTests : IDisposable
     [InlineData("Hollow Knight: Silksong", "Hollow Knight: Silksong|Hollow Knight Silksong")]
     [InlineData("DRAGON BALL\u2122: Sparking! ZERO", "DRAGON BALL: Sparking! ZERO|DRAGON BALL Sparking! ZERO")]
     [InlineData("Baldur's Gate 3", "Baldur's Gate 3|Baldurs Gate 3")]
+    [InlineData("Pizza House Simulator\U0001F355", "Pizza House Simulator")]
+    [InlineData("\u2764\uFE0F Game \u2605 2", "Game 2")]
+    [InlineData("\u6771\u65B9 Pok\u00E9", "\u6771\u65B9 Pok\u00E9")]
     [InlineData("..", "")]
     [InlineData("a/b", "")]
     [InlineData(null, "")]
@@ -126,11 +129,21 @@ public sealed class OnlineFixSiteTests : IDisposable
     public async Task ASiteThatFailsIsEmptyAndNotAskedAgainAtOnce()
     {
         var site = new Site(_ => new HttpResponseMessage(HttpStatusCode.BadGateway));
-        var source = new OnlineFixSite(new HttpClient(site));
+        var source = new OnlineFixSite(new HttpClient(site)) { Pause = TimeSpan.Zero };
 
         Assert.Empty((await source.FindAsync("Test Game", Long))!);
         Assert.Empty((await source.FindAsync("Test Game", Long))!);
-        Assert.Single(site.Asked);
+        Assert.Equal(2, site.Asked.Count); // tried twice, then left alone
+    }
+
+    [Fact]
+    public async Task OneBadAnswerDoesNotHideTheFixes()
+    {
+        int asked = 0;
+        var site = new Site(_ => ++asked == 1 ? new HttpResponseMessage(HttpStatusCode.BadGateway)
+            : Page("<a href=\"Test_Fix_Repair_Steam.rar\">x</a> 01-Jan-2026 10:00 5M"));
+        var source = new OnlineFixSite(new HttpClient(site)) { Pause = TimeSpan.Zero };
+        Assert.Single((await source.FindAsync("Test Game", Long))!);
     }
 
     [Fact]

@@ -32,6 +32,9 @@ public sealed partial class OnlineFixSite
     private const string ArchivePassword = "online-fix.me";
     private const long MaxArchiveBytes = 2L << 30, MaxUnpackedBytes = 8L << 30;
 
+    /// <summary>Before asking again a site that failed.</summary>
+    internal TimeSpan Pause { private get; init; } = TimeSpan.FromSeconds(1);
+
     private readonly HttpClient _http;
     private readonly object _gate = new();
     private readonly Dictionary<string, (long At, Task<List<DenuvoFix>?> Fixes)> _lookups = [];
@@ -61,10 +64,16 @@ public sealed partial class OnlineFixSite
         Task<List<DenuvoFix>?> lookup;
         lock (_gate)
         {
-            // An answer holds for 10 minutes; a site that is down is not asked again for one.
+            // An answer holds for 10 minutes, and "none" for 2; a site that is down is not asked again for one.
             if (!_lookups.TryGetValue(folders[0], out var known) || Environment.TickCount64 - known.At >
-                (known.Fixes is { IsCompletedSuccessfully: true, Result: null } ? 60_000 : 600_000))
-                _lookups[folders[0]] = known = (Environment.TickCount64, Task.Run(() => LookUpAsync(folders)));
+                (!known.Fixes.IsCompletedSuccessfully || known.Fixes.Result is { Count: > 0 } ? 600_000 : known.Fixes.Result is null ? 60_000 : 120_000))
+                _lookups[folders[0]] = known = (Environment.TickCount64, Task.Run(async () =>
+                {
+                    // One bad answer is not the site being down.
+                    if (await LookUpAsync(folders) is { } first) return first;
+                    await Task.Delay(Pause);
+                    return await LookUpAsync(folders);
+                }));
             lookup = known.Fixes;
         }
         return await Task.WhenAny(lookup, Task.Delay(patience)) == lookup ? await lookup ?? [] : null;
@@ -93,7 +102,9 @@ public sealed partial class OnlineFixSite
     /// <summary>The folder names a game may have: the site drops the colon, and sometimes the apostrophe.</summary>
     internal static IReadOnlyList<string> FolderNames(string? gameName)
     {
-        string name = Tidy(MarksRegex().Replace(gameName ?? "", "")), plain = Tidy(name.Replace(':', ' '));
+        // No folder has the emoji some games carry in their name ("Pizza House Simulator\U0001F355").
+        string name = Tidy(string.Concat(MarksRegex().Replace(gameName ?? "", "").Where(c => CharUnicodeInfo.GetUnicodeCategory(c)
+            is not (UnicodeCategory.OtherSymbol or UnicodeCategory.Surrogate or UnicodeCategory.Format) && c != '\uFE0F'))), plain = Tidy(name.Replace(':', ' '));
         return new[] { name, plain, Tidy(plain.Replace("'", "").Replace("\u2019", "")) }
             .Where(IsSegment).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 

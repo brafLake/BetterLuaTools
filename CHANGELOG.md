@@ -20,6 +20,7 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ### Fixed
 
+- The fixes from online-fix.me were missing for games with an emoji in their name, and after a single bad answer from the site or a slow one from the Steam store.
 - A few games stopped at "Invalid install path" in Steam because their lua came without an access code. The code is now taken from another copy when there is one. When there is none, the app says so instead of adding a game that cannot be installed.
 
 ## v1.1.9 - 2027-01-01

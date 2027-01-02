@@ -939,6 +939,9 @@ public class HttpServerService : IHostedService
         if (betterOnline is not null)
             storeAnswered = await betterOnline.AppendAsync(allFixes, appId, installDir, recorded, TimeSpan.FromSeconds(1));
         ManifestJobFactory.AddUnlisted(allFixes, recorded);
+        // The store told the name too late to ask online-fix.me with it: the next call does.
+        if (otherName is null && installDir is null && onlineFixes is { Count: 0 } && betterOnline?.StoreName(appId) is not null)
+            onlineFixes = null;
 
         if (!apiOk && storeAnswered && allFixes.Count == 0)
             return (200, Json(new { success = false, error = Resources.Strings.Fixes_Err_Load }));
