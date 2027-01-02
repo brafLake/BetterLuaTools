@@ -262,7 +262,8 @@ public sealed partial class BetterOnlineFix
     private static readonly byte[][] MaybeRoomNames = Ascii("PlayFabSettings", "PlayFabClientAPI", "OnlineSubsystemPlayFab",
         "Unity.Services.Relay", "Unity.Services.Lobbies", "Unity.Services.Multiplayer");
     private static readonly byte[][] PhotonNames = Ascii("PhotonNetwork", "LoadBalancingClient", "Photon.Bolt", "BoltRuntimeSettings");
-    private static readonly byte[][] SteamLobbyNames = Ascii("SteamMatchmaking", "SteamMatchMaking0", "OnlineSubsystemSteam");
+    // Some games, like Raft, join a friend over Steam's network without a lobby.
+    private static readonly byte[][] SteamLobbyNames = Ascii("SteamMatchmaking", "SteamMatchMaking0", "OnlineSubsystemSteam", "SteamNetworking");
 
     // Assemblies of the engine and of Steam's wrappers: the wrappers name the lobbies in every game that has them.
     private static readonly string[] NotTheGame = ["unityengine", "unity.", "system", "mscorlib", "netstandard", "mono.", "microsoft.", "newtonsoft.",

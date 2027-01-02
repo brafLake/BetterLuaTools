@@ -81,6 +81,7 @@ public sealed class BetterOnlineFixTests : IDisposable
     [Theory]
     [InlineData("SteamMatchmaking", "PlayFabSettings", OnlineKind.Steam, true)]
     [InlineData("SteamMatchmaking", "Unity.Services.Relay", OnlineKind.Steam, true)]
+    [InlineData("SteamNetworking", "PlayFabClientAPI", OnlineKind.Steam, true)]
     [InlineData("LoadBalancingClient", "PlayFabClientAPI", OnlineKind.SteamPhoton, true)]
     [InlineData("LoadBalancingClient", "Unity.Services.Authentication", OnlineKind.SteamPhoton, false)]
     [InlineData("x", "PlayFabSettings", OnlineKind.Unsupported, true)]

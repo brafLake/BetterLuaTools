@@ -451,6 +451,7 @@ This deletes the .lua files from Steam\config\stplug-in.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Could not resolve the base game for this DLC</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Something went wrong. Check your connection and try again.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>Download failed. Check your connection and try again.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam hides this game behind an access code, and no source has that code right now. Without it Steam stops at "Invalid install path", so the game was not added. Try again later or pick another source.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>Replace "{0}"?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>No depot/DLC changes. Same content.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Install cancelled. Existing files left unchanged.</value></data>

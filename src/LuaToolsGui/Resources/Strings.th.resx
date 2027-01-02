@@ -385,6 +385,7 @@
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>ไม่สามารถระบุเกมหลักของ DLC นี้ได้</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>มีบางอย่างผิดพลาด — ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>การดาวน์โหลดล้มเหลว — ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam ซ่อนเกมนี้ไว้หลังรหัสการเข้าถึง และตอนนี้ยังไม่มีแหล่งใดมีรหัสนั้น หากไม่มีรหัส Steam จะหยุดที่เส้นทางการติดตั้งไม่ถูกต้อง จึงไม่ได้เพิ่มเกมนี้ ลองใหม่ภายหลังหรือเลือกแหล่งอื่น</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>แทนที่ "{0}" หรือไม่?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>ไม่มีการเปลี่ยนแปลง depot/DLC — เนื้อหาเหมือนเดิม</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>ยกเลิกการติดตั้งแล้ว — ไฟล์ที่มีอยู่ไม่เปลี่ยนแปลง</value></data>

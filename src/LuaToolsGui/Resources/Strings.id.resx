@@ -385,6 +385,7 @@ Ini menghapus berkas .lua dari Steam\config\stplug-in.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Tidak dapat menentukan gim dasar untuk DLC ini</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Terjadi kesalahan — periksa koneksi Anda dan coba lagi.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>Unduhan gagal — periksa koneksi Anda dan coba lagi.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam menyembunyikan game ini di balik kode akses, dan saat ini tidak ada sumber yang memilikinya. Tanpa kode itu Steam berhenti dengan jalur instalasi tidak valid, jadi game tidak ditambahkan. Coba lagi nanti atau pilih sumber lain.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>Ganti "{0}"?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Tidak ada perubahan depot/DLC — konten sama.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Pemasangan dibatalkan — file yang ada tidak berubah.</value></data>

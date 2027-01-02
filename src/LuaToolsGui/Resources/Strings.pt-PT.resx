@@ -385,6 +385,7 @@ Isto elimina os ficheiros .lua de Steam\config\stplug-in.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Não foi possível determinar o jogo base deste DLC</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Algo correu mal — verifique a sua ligação e tente novamente.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>Falha na transferência — verifique a sua ligação e tente novamente.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>A Steam esconde este jogo atrás de um código de acesso e nenhuma fonte tem esse código neste momento. Sem ele, a Steam para em "Caminho de instalação inválido", por isso o jogo não foi adicionado. Tente mais tarde ou escolha outra fonte.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>Substituir "{0}"?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Sem alterações de depósito/DLC — mesmo conteúdo.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Instalação cancelada — os ficheiros existentes não foram alterados.</value></data>

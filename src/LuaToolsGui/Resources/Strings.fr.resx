@@ -385,6 +385,7 @@ Cela supprime les fichiers .lua de Steam\config\stplug-in.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Impossible de déterminer le jeu de base de ce DLC</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Une erreur s'est produite — vérifiez votre connexion et réessayez.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>Échec du téléchargement — vérifiez votre connexion et réessayez.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam cache ce jeu derrière un code d’accès qu’aucune source ne possède pour le moment. Sans lui, Steam s’arrête sur un chemin d’installation non valide : le jeu n’a donc pas été ajouté. Réessayez plus tard ou choisissez une autre source.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>Remplacer « {0} » ?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Aucun changement de dépôt/DLC — même contenu.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Installation annulée — les fichiers existants sont inchangés.</value></data>

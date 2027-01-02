@@ -385,6 +385,7 @@ Bu, .lua dosyalarını Steam\config\stplug-in konumundan siler.</value></data>
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>Bu DLC'nin ana oyunu belirlenemedi</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>Bir şeyler ters gitti — bağlantınızı kontrol edip tekrar deneyin.</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>İndirme başarısız — bağlantınızı kontrol edip tekrar deneyin.</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam bu oyunu bir erişim kodunun arkasında gizliyor ve şu anda hiçbir kaynakta bu kod yok. Kod olmadan Steam geçersiz yükleme yolu hatasında duruyor, bu yüzden oyun eklenmedi. Daha sonra tekrar deneyin veya başka bir kaynak seçin.</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>"{0}" değiştirilsin mi?</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>Depo/DLC değişikliği yok — aynı içerik.</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>Kurulum iptal edildi — mevcut dosyalar değiştirilmedi.</value></data>

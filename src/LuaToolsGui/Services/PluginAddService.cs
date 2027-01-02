@@ -655,7 +655,8 @@ public class PluginAddService(
                     // lua.tools daily quota exhausted (25/day) or the source is unreachable: if a
                     // previously downloaded copy of this app's lua is in the local luavault, apply it
                     // instead of failing the add. This makes no server request.
-                    if (!row.NeedsKey && state.Dlc is null && await ApplyVaultIfActiveAsync(appId, state))
+                    // A copy without the access code Steam asks for would only fail later.
+                    if (!row.NeedsKey && state.Dlc is null && failure != Resources.Strings.Add_Err_AccessCode && await ApplyVaultIfActiveAsync(appId, state))
                     {
                         PluginLog.Log($"PluginAdd.Download appid={appId} source='{row.Name}' failed ({failure}) -> used local luavault copy");
                     }

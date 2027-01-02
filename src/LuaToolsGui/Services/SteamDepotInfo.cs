@@ -42,6 +42,9 @@ public record AppDepotInfo(long AppId, IReadOnlyList<ContentDepot> Depots, IRead
 {
     /// <summary>The languages the game has, in Steam's words ("brazilian"). Null when Steam does not say.</summary>
     public IReadOnlyCollection<string>? Languages { get; init; }
+
+    /// <summary>Steam tells nothing about the game, not even its folder, without an access code.</summary>
+    public bool NeedsAccessCode { get; init; }
 }
 
 public class SteamDepotInfo
@@ -169,7 +172,10 @@ public class SteamDepotInfo
                 && common.TryGetProperty("languages", out var langs) && langs.ValueKind == JsonValueKind.Object
                 ? langs.EnumerateObject().Where(l => l.Value.ToString() != "0").Select(l => l.Name.ToLowerInvariant()).ToArray() : null;
 
-            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId) { Languages = languages });
+            return Cache(appId, new AppDepotInfo(appId, depots, dlcIds, launchExes, publicBuildId) {
+                Languages = languages,
+                NeedsAccessCode = app.TryGetProperty("_missing_token", out var missing) && missing.ValueKind == JsonValueKind.True,
+            });
         }
         catch { return Cache(appId, null); }
         finally { _inFlight.TryRemove(appId, out _); }

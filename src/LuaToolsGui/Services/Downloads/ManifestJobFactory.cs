@@ -49,9 +49,9 @@ public class ManifestJobFactory(
             title,
             SourceMeta.Get(sourceName).DisplayName ?? sourceName,
             covers.GetLocalPath(appId),
-            (_, progress, ct) => needsKey
-                ? hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
-                : DownloadManifestWithFallbackAsync(appId, sourceName, gameName, progress, ct),
+            async (_, progress, ct) => await WithAccessCodeAsync(appId, needsKey
+                ? await hubcap.DownloadManifestAsync(appId.ToString(), settings.HubcapApiKey ?? "", progress, ct)
+                : await DownloadManifestWithFallbackAsync(appId, sourceName, gameName, progress, ct), ct),
             (file, _, ct) =>
             {
                 if (install is null) return Task.FromResult(InstallManifest(file, appId, title));
@@ -366,6 +366,66 @@ public class ManifestJobFactory(
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
         catch { return null; }
+    }
+
+    /// <summary>Whether Steam needs an access code for a game; false when it cannot be told. Tests replace it.</summary>
+    internal Func<long, CancellationToken, Task<bool>> NeedsAccessCode { get; init; } = async (appId, ct) =>
+    {
+        if (depotInfo is null) return false;
+        var info = depotInfo.GetAsync(appId, ct);
+        return await Task.WhenAny(info, Task.Delay(TimeSpan.FromSeconds(8), ct)) == info && await info is { NeedsAccessCode: true };
+    };
+
+    /// <summary>
+    /// A few games cannot be installed without the line <c>addtoken(appid, "code")</c>: Steam gives no folder for
+    /// them and stops at "Invalid install path". A lua that came without it gets the line from another copy of the
+    /// game's lua. When no copy has it nothing is added, and the message says why.
+    /// </summary>
+    private async Task<DownloadedFile> WithAccessCodeAsync(long appId, DownloadedFile file, CancellationToken ct)
+    {
+        try
+        {
+            if (AccessCode.ReadLua(file.FilePath, appId) is not { } lua || AccessCode.LineIn(lua, appId) is not null
+                || !await NeedsAccessCode(appId, ct)) return file;
+
+            string? live = installer?.ReadInstalledLua(appId);
+            string? line = live is null ? null : AccessCode.LineIn(File.ReadAllText(live), appId);
+            string from = "the lua in use";
+            if (line is null && vault is not null)
+            {
+                from = "a saved copy";
+                line = vault.GetVariants(appId).Select(v => AccessCode.LineIn(vault.ReadText(appId, v.Hash), appId)).FirstOrDefault(l => l is not null);
+            }
+            if (line is null && file.Provider?.StartsWith("Ryuu", StringComparison.OrdinalIgnoreCase) != true
+                && settings.RyuuAuthKey is { } key && !string.IsNullOrWhiteSpace(key)
+                && !string.Equals(settings.RyuuMode, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                from = "Ryuu's Manifest";
+                string? other = null;
+                try
+                {
+                    other = (await api.DownloadRyuuLuaAsync(appId.ToString(), key, null, ct)).FilePath;
+                    line = AccessCode.ReadLua(other, appId) is { } text ? AccessCode.LineIn(text, appId) : null;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    PluginLog.Log($"ManifestDownload appid={appId}: no access code from Ryuu's Manifest ({ex.Message})");
+                }
+                finally { if (other is not null) DeleteStaged(other); }
+            }
+            if (line is not null)
+            {
+                AccessCode.Append(file.FilePath, appId, line);
+                PluginLog.Log($"ManifestDownload appid={appId}: access code added from {from}");
+                return file;
+            }
+            // Steam already knows an installed game: its update goes on as before.
+            if (live is not null && library?.GetInstallDir(appId) is not null) return file;
+            PluginLog.Log($"ManifestDownload appid={appId}: Steam needs an access code and no source has it");
+        }
+        catch { DeleteStaged(file.FilePath); throw; }
+        DeleteStaged(file.FilePath);
+        throw new ApiException(Resources.Strings.Add_Err_AccessCode);
     }
 
     private async Task<DownloadedFile> DownloadManifestWithFallbackAsync(

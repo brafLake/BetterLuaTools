@@ -403,6 +403,7 @@
   <data name="Add_Err_BaseGame" xml:space="preserve"><value>无法确定此 DLC 的本体游戏</value></data>
   <data name="Add_Err_Generic" xml:space="preserve"><value>出了点问题——请检查你的网络连接后重试。</value></data>
   <data name="Add_Err_Download" xml:space="preserve"><value>下载失败——请检查你的网络连接后重试。</value></data>
+  <data name="Add_Err_AccessCode" xml:space="preserve"><value>Steam 用访问代码隐藏了此游戏，目前没有任何来源拥有该代码。没有它，Steam 会停在“安装路径无效”的错误，因此未添加此游戏。请稍后再试或选择其他来源。</value></data>
   <data name="Add_Confirm_Replace" xml:space="preserve"><value>替换"{0}"？</value></data>
   <data name="Add_Confirm_NoChanges" xml:space="preserve"><value>仓库/DLC 无变化——内容相同。</value></data>
   <data name="Add_Status_Cancelled" xml:space="preserve"><value>安装已取消——现有文件保持不变。</value></data>
