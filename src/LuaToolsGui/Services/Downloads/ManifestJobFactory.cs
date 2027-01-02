@@ -1296,12 +1296,18 @@ public class ManifestJobFactory(
                         ct.ThrowIfCancellationRequested();
                         // Written down before the file changes, so a killed process leaves proof.
                         AppendJournal(JournalPath(recordPath, record.PendingId!.Value), recordEntry);
+                        // Only this file, and only when our own fix asks for it: see BetterOnlineFix.
+                        if (BetterOnlineFix.Is(fixId) && Path.GetFileName(dest).Equals("steam_appid.txt", StringComparison.OrdinalIgnoreCase))
+                        {
+                            AtomicFile.AllowReplace(dest);
+                            if ((entry.ExternalAttributes & (int)FileAttributes.ReadOnly) != 0) File.SetAttributes(staged, FileAttributes.ReadOnly);
+                        }
                         File.Move(staged, dest, overwrite: bakRel is not null || previous.ContainsKey(relPath));
                         ownsStaged = false;
                     }
                     finally
                     {
-                        if (ownsStaged) try { File.Delete(staged); } catch { /* best effort */ }
+                        if (ownsStaged) try { AtomicFile.AllowReplace(staged); File.Delete(staged); } catch { /* best effort */ }
                     }
                     applied.Add(recordEntry);
                 }
@@ -1600,6 +1606,7 @@ public class ManifestJobFactory(
                         // Leaving them means a retry just re-copies, which is idempotent.
                         // Whole or not at all: a copy that stops halfway would leave a file that is neither
                         // the fix's nor the original, or none.
+                        AtomicFile.AllowReplace(dest);
                         AtomicFile.Copy(bakAbs, dest);
                         restored++;
                     }
@@ -1619,6 +1626,7 @@ public class ManifestJobFactory(
                                 conflictFile ??= entry.RelativePath;
                                 continue;
                             }
+                            AtomicFile.AllowReplace(dest);
                             File.Delete(dest);
                             deleted++;
                         }

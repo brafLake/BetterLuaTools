@@ -53,7 +53,7 @@ public sealed partial class BetterOnlineFix
     {
         [383980] = new(Settings: ["Client=017"]),                                  // Rivals of Aether: made for an old Steam
         [892970] = new(Settings: ["RealAppIdEnv=true"], Kind: OnlineKind.Steam),   // Valheim: closes unless it sees its own number; PlayFab is for crossplay
-        [648800] = new(Kind: OnlineKind.Steam),                                    // Raft: same, with crossplay off
+        [648800] = new(Kind: OnlineKind.Unsupported),                              // Raft: PlayFab lets in only who logs in with its own number
         [632360] = new(Epic: ["AnonAuth=1"]),                                      // Risk of Rain 2
         [1631270] = new(Settings: ["EmulateTicket=true"], Epic: ["KeepGameApp=1", "NoPresence=1"]), // StarRupture
         [1904480] = new(Epic: ["KeepGameApp=1", "SteamAccounts=1"]),               // Absolum
@@ -397,7 +397,7 @@ public sealed partial class BetterOnlineFix
     {
         try
         {
-            log ??= Path.Combine(Path.GetTempPath(), "uc_online2.log");
+            log ??= LogPath;
             if (!File.Exists(log)) return false;
             using var file = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             file.Position = Math.Max(0, file.Length - (8 << 20)); // it is never emptied, and can take hundreds of MB
@@ -418,6 +418,37 @@ public sealed partial class BetterOnlineFix
         }
         catch { /* cannot tell */ }
         return false;
+    }
+
+    private static string LogPath => Path.Combine(Path.GetTempPath(), "uc_online2.log");
+    private const int LogKept = 8 << 20;
+
+    /// <summary>Some games make the parts add two lines per frame to that log, which is about 90 MB an hour and is
+    /// never emptied. Keep its end, which is what <see cref="OpenedWithIt"/> reads.</summary>
+    internal static void TrimLog(string? log = null)
+    {
+        try
+        {
+            log ??= LogPath;
+            if (!File.Exists(log) || new FileInfo(log).Length < 4 * LogKept) return;
+            // A game that is open adds to it line by line, and opens it each time.
+            using var file = new FileStream(log, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            var end = new byte[LogKept];
+            file.Position = file.Length - LogKept;
+            file.ReadExactly(end);
+            int line = Array.IndexOf(end, (byte)'\n') + 1;
+            file.Position = 0;
+            file.Write(end, line, end.Length - line);
+            file.SetLength(file.Position);
+        }
+        catch { /* in use: the next time */ }
+    }
+
+    /// <summary>Look at the log now and then for as long as the app is open.</summary>
+    internal static async Task WatchLogAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+        do TrimLog(); while (await timer.WaitForNextTickAsync());
     }
 
     // ── Build ────────────────────────────────────────────────────────
@@ -451,12 +482,16 @@ public sealed partial class BetterOnlineFix
                 foreach (var plugin in plugins) zip.CreateEntryFromFile(PartPath(plugin), at + plugin.Name);
                 if (WantsLoader(appId, scan, Path.Combine(installDir, folder))) zip.CreateEntryFromFile(LoaderPath, at + "version.dll");
                 Write(at + ConfigName, config);
-                // The DLL writes this very file when the game starts. As part of the fix, it goes away with it.
-                Write(at + "steam_appid.txt", "480\n");
+                // The DLL writes this very file when the game starts. As part of the fix, it goes away with it. A game
+                // that reads it to check its own number needs that one, kept from the DLL by being read-only.
+                bool own = Known.GetValueOrDefault(appId)?.Settings?.Contains("RealAppIdEnv=true") == true;
+                Write(at + "steam_appid.txt", own ? appId + "\n" : "480\n", own);
             }
-            void Write(string name, string text)
+            void Write(string name, string text, bool readOnly = false)
             {
-                using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+                var entry = zip.CreateEntry(name);
+                if (readOnly) entry.ExternalAttributes = (int)FileAttributes.ReadOnly;
+                using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
                 writer.Write(text);
             }
         }

@@ -697,6 +697,8 @@ public partial class App : Application
         // Games with an online fix open in Steam's language. Again whenever Steam opens, see the recheck above.
         _ = Task.Run(() => _host.Services.GetRequiredService<Services.Downloads.ManifestJobFactory>().SyncFixLanguagesAsync());
 
+        _ = Task.Run(BetterOnlineFix.WatchLogAsync);
+
         // Tell the user when a Steam update is not supported yet, and when it is. See the service.
         var compat = _host.Services.GetRequiredService<SteamCompatibilityService>();
         _ = Task.Run(() => compat.RunAsync(m => Dispatcher.Invoke(() => window.ShowInstallNotification(m, error: false))));

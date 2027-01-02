@@ -95,6 +95,7 @@ public sealed class BetterOnlineFixTests : IDisposable
         if (scan.Kind != OnlineKind.Steam) return;
         Assert.False(BetterOnlineFix.Tuned(892970, scan).Doubt);
         Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Tuned(275850, scan).Kind);
+        Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Tuned(648800, scan).Kind);
     }
 
     [Theory]
@@ -340,6 +341,22 @@ public sealed class BetterOnlineFixTests : IDisposable
         Assert.True(BetterOnlineFix.OpenedWithIt(Game, log));
         File.AppendAllText(log, start + "[t] AppID forced to 480\n"); // its last run got no further
         Assert.False(BetterOnlineFix.OpenedWithIt(Game, log));
+    }
+
+    [Fact]
+    public void AHugeLogKeepsOnlyItsEnd()
+    {
+        string log = Path.Combine(_root, "log.txt");
+        File.WriteAllText(log, "small\n");
+        BetterOnlineFix.TrimLog(log);
+        Assert.Equal("small\n", File.ReadAllText(log));
+        string line = new string('x', 1023) + "\n";
+        using (var w = new StreamWriter(log)) { for (int i = 0; i < 40 * 1024; i++) w.Write(line); w.Write("the end\n"); }
+        BetterOnlineFix.TrimLog(log);
+        Assert.InRange(new FileInfo(log).Length, 7 << 20, 8 << 20);
+        string[] kept = File.ReadAllLines(log);
+        Assert.Equal(1023, kept[0].Length);
+        Assert.Equal("the end", kept[^1]);
     }
 
     [Theory]

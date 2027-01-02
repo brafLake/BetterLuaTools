@@ -75,6 +75,40 @@ public sealed class FixExtractionTests : IDisposable
         Assert.False(File.Exists(ManifestJobFactory.GetFixRecordPath(game, "test")));
     }
 
+    [Theory]
+    [InlineData("betteronline:42", true)]
+    [InlineData("test", false)]
+    public void ReadOnlyNumberFileIsAppliedTwiceAndRemoved(string fixId, bool readOnly)
+    {
+        string apps = Path.Combine(_root, "steamapps"), game = Path.Combine(apps, "common", "TestGame");
+        Directory.CreateDirectory(game);
+        File.WriteAllText(Path.Combine(apps, "appmanifest_42.acf"), "\"installdir\" \"TestGame\"");
+        var settings = new SettingsService(Path.Combine(_root, "settings")) { SteamPathOverride = _root };
+        var library = new SteamLibraryService(new SteamService(settings));
+        var index = new AppliedFixIndexService(library, Microsoft.Extensions.Logging.Abstractions.NullLogger<AppliedFixIndexService>.Instance, _root);
+        var factory = new ManifestJobFactory(null!, null!, settings, null!, library, null!,
+            new ToastService(), null!, null!, null!, index, null!);
+        var apply = typeof(ManifestJobFactory).GetMethod("ApplyDenuvoFix", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        string number = Path.Combine(game, "steam_appid.txt");
+        for (int i = 0; i < 2; i++)
+        {
+            string archive = Path.Combine(_root, i + ".zip");
+            using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("steam_appid.txt");
+                entry.ExternalAttributes = (int)FileAttributes.ReadOnly;
+                using var w = new StreamWriter(entry.Open());
+                w.Write("42");
+            }
+            var result = (JobResult)apply.Invoke(factory, [new DownloadedFile(archive, "fix.zip"), 42L, fixId, "TestGame", CancellationToken.None])!;
+            Assert.True(result.Ok, result.Message);
+            Assert.Equal(readOnly, File.GetAttributes(number).HasFlag(FileAttributes.ReadOnly));
+        }
+        var reverted = factory.RevertDenuvoFix(42, fixId, "TestGame");
+        Assert.True(reverted.Ok, reverted.Message);
+        Assert.False(File.Exists(number));
+    }
+
     [Fact]
     public void UnfinishedPlanCannotDeleteAnUnrelatedFile()
     {
