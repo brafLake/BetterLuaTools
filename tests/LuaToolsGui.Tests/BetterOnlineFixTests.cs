@@ -78,6 +78,23 @@ public sealed class BetterOnlineFixTests : IDisposable
         Assert.Equal(OnlineKind.Unsupported, BetterOnlineFix.Scan(Game).Kind);
     }
 
+    [Fact]
+    public async Task SlowLookAtAGameDoesNotHoldTheListBack()
+    {
+        UnityGame();
+        using var go = new ManualResetEventSlim();
+        int looks = 0;
+        var fix = new BetterOnlineFix(new HttpClient(new Server(_ => new HttpResponseMessage(HttpStatusCode.NotFound))), Path.Combine(_root, "parts"), (_, _) => Task.FromResult<string?>(Online))
+            { Look = dir => { Interlocked.Increment(ref looks); go.Wait(); return BetterOnlineFix.Scan(dir); } };
+        var list = new List<DenuvoFix> { new() { Id = "other" } };
+        for (int i = 0; i < 2; i++) Assert.False(await fix.AppendAsync(list, 42, Game, [], TimeSpan.FromMilliseconds(50)));
+        Assert.Equal("other", Assert.Single(list).Id);
+        go.Set();
+        Assert.True(await fix.AppendAsync(list, 42, Game, [], Wait));
+        Assert.Equal(["other", BetterOnlineFix.IdOf(42)], list.Select(f => f.Id));
+        Assert.Equal(1, looks);
+    }
+
     [Theory]
     [InlineData("PhotonRealtime.dll", OnlineKind.SteamPhoton)]
     [InlineData("Fusion.Runtime.dll", OnlineKind.Unsupported)]
@@ -331,10 +348,10 @@ public sealed class BetterOnlineFixTests : IDisposable
         string steam = BetterOnlineFix.Config(42, new(OnlineKind.Steam, [], [""], SteamStub: true, false));
         Assert.Contains("AppId=480\r\nogAppId=42\r\nGetStubbedLol=true\r\nEmulateTicket=true", steam);
         Assert.DoesNotContain("[EOS]", steam);
-        string epic = BetterOnlineFix.Config(1631270, new(OnlineKind.SteamEpic, [], [""], false, false));
-        Assert.Contains("EmulateTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", epic);
-        Assert.DoesNotContain("PassthroughTicket", epic);
-        Assert.Contains("KeepGameApp=1\r\nNoPresence=1", epic);
+        string epic = BetterOnlineFix.Config(632360, new(OnlineKind.SteamEpic, [], [""], false, false));
+        Assert.Contains("PassthroughTicket=true\r\nPluginsFolder=plugins\r\n\r\n[EOS]\r\n", epic);
+        Assert.DoesNotContain("EmulateTicket", epic);
+        Assert.EndsWith("AnonAuth=1\r\n", epic);
         Assert.Contains("RealAppIdEnv=true", BetterOnlineFix.Config(892970, new(OnlineKind.Steam, [], [""], false, false)));
     }
 

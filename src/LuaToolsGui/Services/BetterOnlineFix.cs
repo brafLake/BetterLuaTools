@@ -25,7 +25,7 @@ internal sealed record OnlineScan(OnlineKind Kind, IReadOnlyList<string> SteamDl
 /// lobbies any Steam account can use. Everyone who plays together needs it.
 /// </summary>
 /// <remarks>
-/// The parts are those of uc-online2 (github.com/LukeWarmSodas/uc-online2). They are not in our package: the ones
+/// The parts are those of uc-online2 (github.com/LukeWarmSodas/uc-online2). Only Photon's is in our package: the others
 /// a game needs are taken from that project's release on first use, and used only when they are exactly the files
 /// that were checked. What is built is a ZIP like that of any other fix, so applying, backing up and reverting
 /// are the same.
@@ -55,8 +55,8 @@ public sealed partial class BetterOnlineFix
         [892970] = new(Settings: [OwnNumberSetting], Kind: OnlineKind.Steam),   // Valheim: closes unless it sees its own number; PlayFab is for crossplay
         [648800] = new(Kind: OnlineKind.Unsupported),                              // Raft: PlayFab lets in only who logs in with its own number
         [632360] = new(Epic: ["AnonAuth=1"]),                                      // Risk of Rain 2
-        [1631270] = new(Settings: ["EmulateTicket=true"], Epic: ["KeepGameApp=1", "NoPresence=1"]), // StarRupture
-        [1904480] = new(Epic: ["KeepGameApp=1", "SteamAccounts=1"]),               // Absolum
+        [1631270] = new(Kind: OnlineKind.Unsupported),                             // StarRupture: its rooms are in its studio's own Epic service
+        [1904480] = new(Kind: OnlineKind.Unsupported),                             // Absolum: same
         [1435790] = new(Kind: OnlineKind.Steam),                                   // Escape Simulator: Photon is there, rooms are Steam's
         [2186680] = new(Kind: OnlineKind.SteamPhoton),                             // Rogue Trader: Epic is only for other stores
         [4108000] = new(Kind: OnlineKind.Steam),                                   // Machine Party: its files do not show it
@@ -84,7 +84,7 @@ public sealed partial class BetterOnlineFix
     private readonly Func<long, CancellationToken, Task<string?>> _storePage;
     private readonly SemaphoreSlim _partsGate = new(1, 1);
     private readonly object _gate = new();
-    private readonly Dictionary<string, (long At, OnlineScan Scan)> _scans = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (long Until, OnlineScan Scan)> _scans = new(StringComparer.OrdinalIgnoreCase);
 
     public BetterOnlineFix(SteamAppInfoCache store) : this(AppHttp.Create(TimeSpan.FromSeconds(60)),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LuaToolsGui", "betteronlinefix", PartsVersion),
@@ -145,7 +145,10 @@ public sealed partial class BetterOnlineFix
     {
         try
         {
-            var scan = Tuned(appId, await Task.Run(() => ScanCached(installDir)));
+            // A big game on a slow disk must not hold back the fixes of the others.
+            var look = LookAsync(installDir);
+            if (await Task.WhenAny(look, Task.Delay(patience)) != look) return (null, false);
+            var scan = Tuned(appId, await look);
             if (!applied)
             {
                 if ((scan.Taken && !overAnother) || scan.Kind is OnlineKind.None or OnlineKind.Unsupported) return (null, true);
@@ -237,14 +240,32 @@ public sealed partial class BetterOnlineFix
 
     // ── Look at the game ─────────────────────────────────────────────
 
+    private readonly Dictionary<string, Task<OnlineScan>> _looking = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tests replace it.</summary>
+    internal Func<string, OnlineScan> Look { private get; init; } = Scan;
+
+    /// <summary>One look at a time for each game, whoever asks.</summary>
+    private Task<OnlineScan> LookAsync(string installDir)
+    {
+        lock (_gate)
+            return _looking.TryGetValue(installDir, out var running) ? running : _looking[installDir] = Task.Run(() =>
+            {
+                try { return ScanCached(installDir); }
+                finally { lock (_gate) _looking.Remove(installDir); }
+            });
+    }
+
     private OnlineScan ScanCached(string installDir)
     {
         lock (_gate)
-            if (_scans.TryGetValue(installDir, out var known) && Environment.TickCount64 - known.At < 30_000) return known.Scan;
-        var scan = Scan(installDir);
+            if (_scans.TryGetValue(installDir, out var known) && Environment.TickCount64 < known.Until) return known.Scan;
+        long started = Environment.TickCount64;
+        var scan = Look(installDir);
         // Not kept when something is in the way: it is looked for again once that is gone. Nor when there is no
         // game to speak of: Steam may be just about to put the files there.
-        if (!scan.Taken && scan.Kind != OnlineKind.None) lock (_gate) _scans[installDir] = (Environment.TickCount64, scan);
+        if (!scan.Taken && scan.Kind != OnlineKind.None) lock (_gate)
+            _scans[installDir] = (Environment.TickCount64 + Math.Max(30_000, 60 * (Environment.TickCount64 - started)), scan); // longer for what took long
         return scan;
     }
 

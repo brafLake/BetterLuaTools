@@ -48,6 +48,14 @@ public sealed class AccessCodeTests : IDisposable
         Assert.Null(AccessCode.ReadLua(zip, 8));
     }
 
+    [Fact]
+    public async Task FileThatCannotBeReadGoesOnToTheInstall()
+    {
+        string file = Lua("PK this is no archive");
+        Assert.Equal(file, (await Complete(file, needed: true)).FilePath);
+        Assert.True(File.Exists(file));
+    }
+
     private static async Task<DownloadedFile> Complete(string file, bool needed)
     {
         var jobs = new ManifestJobFactory(null!, null!, new SettingsService(Path.Combine(Path.GetTempPath(), "accesscode-settings")), null!, null!, null!, null!, null!, null!, null!, null!, null!)

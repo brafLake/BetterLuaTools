@@ -385,8 +385,18 @@ public class ManifestJobFactory(
     {
         try
         {
-            if (AccessCode.ReadLua(file.FilePath, appId) is not { } lua || AccessCode.LineIn(lua, appId) is not null
-                || !await NeedsAccessCode(appId, ct)) return file;
+            // Only a clear yes stops an add: a file this cannot read goes on to the install, which judges it.
+            bool missing;
+            try
+            {
+                missing = AccessCode.ReadLua(file.FilePath, appId) is { } lua && AccessCode.LineIn(lua, appId) is null && await NeedsAccessCode(appId, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                PluginLog.Log($"ManifestDownload appid={appId}: access code not checked ({ex.Message})");
+                return file;
+            }
+            if (!missing) return file;
 
             string? live = installer?.ReadInstalledLua(appId);
             string? line = live is null ? null : AccessCode.LineIn(File.ReadAllText(live), appId);

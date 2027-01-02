@@ -4,6 +4,24 @@ All notable changes to BetterLuaTools. Dates are in YYYY-MM-DD.
 
 ## Unreleased
 
+## v1.2.0 - 2027-01-02
+
+### Added
+
+- **BetterOnlineFix**, a new option at the end of the fix list: BetterLuaTools puts an online fix together on your PC, as an alternative to online-fix. It reads the game's files to tell whether it can help, so new games work too. It covers games with Steam, Epic or Photon rooms, and can be reverted like any other fix.
+  - Everyone who plays together needs to apply it and have the same version of the game.
+  - It is new and may not work in every game. When the files leave a doubt, the description says so.
+  - It is not offered for games with anti-cheat or with rooms on the studio's own servers.
+
+### Changed
+
+- The fix list shows every option before the game is installed. Applying one still needs the game installed.
+- Fixes wait until the game has finished downloading.
+
+### Fixed
+
+- A few games stopped at "Invalid install path" in Steam because their lua came without an access code. The code is now taken from another copy when there is one. When there is none, the app says so instead of adding a game that cannot be installed.
+
 ## v1.1.9 - 2027-01-01
 
 ### Changed
